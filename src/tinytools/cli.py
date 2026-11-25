@@ -29,6 +29,8 @@ Commands (``tinytools <command> --help`` for each one's flags):
                     --reading tagfree: on the tag-free reading
     sft-followup    section 5's follow-ups: ToolACE's no-call wording, BFCL no-call
                     replies and the parameters they ask for, right pooled (no model)
+    toolace-overlap ToolACE (the SFT data) vs our test set and BFCL eval: requests found
+                    verbatim, our 11 tools by name and by kind, shared names (no model)
     grpo-check      post 10, before training: the starts' digests, the reward truth
                     table, the shuffle check, the prompt plan, SFT-same's set
     grpo-train      post 10: one GRPO run (--arm rl or control) from a verified start
@@ -2133,6 +2135,12 @@ def cmd_sft_followup(args) -> None:
     sys.exit(followup.run(ROOT, ROOT / args.source))
 
 
+def cmd_toolace_overlap(args) -> None:
+    from . import overlap
+
+    overlap.run(ROOT)
+
+
 def cmd_grpo_check(args) -> None:
     from . import rlrun
 
@@ -2449,6 +2457,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--from", dest="source", default="runs/2026-11-23-main/outputs/main",
                    help="the arm tree to read (read-only; default: the main run's)")
     s.set_defaults(fn=cmd_sft_followup)
+
+    sub.add_parser("toolace-overlap", help="ToolACE vs our test set and BFCL: verbatim "
+                   "requests, our tools by name and kind, shared names (no model)"
+                   ).set_defaults(fn=cmd_toolace_overlap)
 
     grpo_quick = ("Qwen2.5-0.5B + the quick base-arm SFT adapter (outputs/base-quick/"
                   "real-seed1), 4 prompts x 8, 96 tokens, 3 steps; outputs/grpo-quick/ "

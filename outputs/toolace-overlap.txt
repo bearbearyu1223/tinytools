@@ -1,0 +1,111 @@
+==========================================================================
+tinytools toolace-overlap
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+The training data
+--------------------------------------------------------------------------
+  file                               data/sft/real.jsonl
+  sha256                             2cf7f25a4545d4d0
+    is sft-data's real set           yes
+  rows                               8504
+  distinct tool names (normalized)   14001
+  distinct user turns (normalized)   8503
+
+--------------------------------------------------------------------------
+Training requests vs test requests
+--------------------------------------------------------------------------
+  Rule: a request is found if, with runs of whitespace collapsed to
+  one space and lowercased, it equals a user turn of a training row.
+
+  our test requests (n=1000)         0 found
+
+  BFCL eval items, by category (found: any of its user turns):
+  category           items  found
+  ---------------------------------
+  simple               360      0
+  multiple             180      0
+  parallel             180      0
+  parallel_multiple    180      0
+  irrelevance          216      0
+
+  Contrast: the same rule where repeats exist, and where our task
+  generator keeps them out:
+    ToolACE rows repeating a request 136 (first user turns; 68 texts)
+    test in our train (n=5000)       0 found
+
+--------------------------------------------------------------------------
+Our 11 tools by name in the training data
+--------------------------------------------------------------------------
+  same name: rows offering a tool with exactly this normalized name
+  (lowercased, all but a-z and 0-9 removed: Get Stock Price is
+  get_stock_price). rows: rows offering any tool whose normalized
+  name contains the keyword (a row counts once); names: how many
+  distinct such names. Out of 8504 rows.
+
+  tool                         role  same name   keyword  rows  names
+  ---------------------------------------------------------------------
+  calculator              task tool          0  calculat   340    245
+  search_contacts         task tool          3   contact    75     33
+  get_calendar_event      task tool          0  calendar    97     36
+  create_calendar_event   task tool          0  calendar    97     36
+  search_documents        task tool          1  document   126     69
+  send_email             distractor          5     email   211    103
+  delete_calendar_event  distractor          0  calendar    97     36
+  get_weather            distractor          3   weather    68     69
+  set_reminder           distractor          0  reminder     1      1
+  get_stock_price        distractor         10     stock   365    186
+  translate_text         distractor          2  translat    88     41
+
+  A keyword match is a rough "same kind" signal: it also catches
+  tools of another kind that share the word. The most-offered names
+  per keyword, as spelled in ToolACE, so a reader can judge:
+    calculat Calculate BMI; distance_calculator; Estimated Due Date
+             Calculator; Body Mass Index Calculator
+    contact  Get Contacts; contact/save; Get Instagram User Contact Info;
+             Get All Contacts
+    calendar Calendar Events; Economic Events Calendar; Get Hebrew
+             Calendar Components; Calendar of Prices for a Month
+    document GetDocumentPopupAnnotations; Get Supported Document Formats;
+             Download Translated Document; GetDocumentComboBoxFields
+    email    Valistring Email; Verify Email; Email Validation; check_email
+    weather  Weather Forecast API; Weather Forecast; Complete Weather API;
+             ecoweather
+    reminder HydrationReminder.setReminder
+    stock    Historical Stock Prices; Get Stock Price; Get Stock Market
+             News; Get Stock Cash Flow Statement
+    translat Translate; Get Teams Translations; Translation API; Download
+             Translated Document
+
+--------------------------------------------------------------------------
+BFCL eval items offering a function ToolACE also names
+--------------------------------------------------------------------------
+  A BFCL function's name: its last dotted part (math.factorial is
+  factorial), normalized as above; found if a training row offers a
+  tool with that normalized name.
+
+  category           items sharing a name  items
+  ------------------------------------------------
+  simple                               48    360
+  multiple                             49    180
+  parallel                             28    180
+  parallel_multiple                    44    180
+  irrelevance                          17    216
+  all                                 186   1116
+
+  distinct shared names              67
+  The 8 in the most BFCL items (BFCL items / ToolACE rows):
+  name (normalized)     BFCL items  ToolACE rows
+  ------------------------------------------------
+  convert                       18            13
+  calculatebmi                  14             9
+  search                        10           103
+  getstockprice                  9            10
+  weatherforecast                9             5
+  calculatefuturevalue           7             1
+  sentimentanalysis              7             3
+  calculatedistance              6             4
