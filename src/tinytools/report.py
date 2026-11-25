@@ -65,8 +65,10 @@ class Report:
             self._file.close()
             self._file = None
 
-    def print(self, line: str = "") -> None:
-        wide = [x for x in line.split("\n") if len(x) > WIDTH]
+    def print(self, line: str = "", wide_ok: bool = False) -> None:
+        """One line (or several, joined by newlines). ``wide_ok`` lets a table that is
+        meant to scroll sideways in the post print past WIDTH, unfolded."""
+        wide = [] if wide_ok else [x for x in line.split("\n") if len(x) > WIDTH]
         if wide:
             if os.environ.get(STRICT_ENV) == "1":  # the tests set it (tests/conftest.py)
                 raise ValueError(f"a report line is {len(wide[0])} columns, over {WIDTH}: "

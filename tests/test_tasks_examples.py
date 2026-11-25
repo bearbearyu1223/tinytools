@@ -3,7 +3,6 @@
 from tinytools import tools
 from tinytools.data_examples import (CONTACT_COLUMNS, EVENT_COLUMNS, cell, example_lines,
                                      extra_fields, pick_contacts, table_lines)
-from tinytools.report import WIDTH
 
 
 def _c(i, tricky):
@@ -29,6 +28,7 @@ def test_cell_lists():
     assert cell([]) == "(none)"
     assert cell(["A", "B"]) == "A, B"
     assert cell(60) == "60"
+    assert cell(True) == "yes" and cell(False) == "no"
 
 
 def test_table_columns_sized_to_content():
@@ -38,7 +38,7 @@ def test_table_columns_sized_to_content():
 
 def test_extra_fields_reported():
     recs = [dict(_c(1, False), birthday="x")]
-    assert extra_fields(recs, CONTACT_COLUMNS, ("phone", "tricky_spelling")) == ["birthday"]
+    assert extra_fields(recs, CONTACT_COLUMNS) == ["birthday"]
     lines = example_lines(recs, [], [])
     assert lines[-1] == "  Contacts also have: birthday (not shown)."
 
@@ -52,8 +52,10 @@ def test_real_data_block():
     assert first_tricky["email"] in lines[4]
     assert f"  calendar events (2 of {len(cal)})" in lines
     assert f"  documents (3 of {len(docs)})" in lines
+    assert "phone" in lines[1] and "tricky spelling" in lines[1]
+    assert lines[4].rstrip().endswith("yes") and lines[2].rstrip().endswith("no")
     for line in lines:
-        assert len(line) <= WIDTH and line == line.rstrip()
+        assert line == line.rstrip()
     # every field of the real records is either shown or accounted for
     assert extra_fields(cal, EVENT_COLUMNS) == []
     assert not any("also have:" in x for x in lines)

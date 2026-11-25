@@ -13,15 +13,16 @@ from typing import Sequence
 N_CONTACTS, N_EVENTS, N_DOCUMENTS = 2, 2, 3
 
 # (record key, column label), in printed order
-CONTACT_COLUMNS = [("id", "id"), ("name", "name"), ("team", "team"), ("email", "email")]
+CONTACT_COLUMNS = [("id", "id"), ("name", "name"), ("team", "team"), ("email", "email"),
+                   ("phone", "phone"), ("tricky_spelling", "tricky spelling")]
 EVENT_COLUMNS = [("id", "id"), ("date", "date"), ("start_time", "start"),
                  ("duration_minutes", "minutes"), ("title", "title"),
                  ("attendees", "attendees")]
 DOCUMENT_COLUMNS = [("id", "id"), ("title", "title"), ("updated", "updated")]
 
-# fields left out on purpose: phone for width (said in the closing note), tricky_spelling
-# because the row choice already says it
-CONTACT_LEFT_OUT = ("phone", "tricky_spelling")
+# every field is shown (Han, 2026-11-25: the post scrolls sideways, so no field is left
+# out for width); the block is printed with Report.print(wide_ok=True)
+CONTACT_LEFT_OUT: tuple[str, ...] = ()
 
 
 def pick_contacts(contacts: Sequence[dict]) -> list[dict]:
@@ -34,7 +35,10 @@ def pick_contacts(contacts: Sequence[dict]) -> list[dict]:
 
 
 def cell(value: object) -> str:
-    """A record value as printed: lists joined with ", ", an empty list "(none)"."""
+    """A record value as printed: lists joined with ", ", an empty list "(none)",
+    True/False as yes/no."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
     if isinstance(value, list):
         return ", ".join(str(v) for v in value) if value else "(none)"
     return str(value)
@@ -71,7 +75,6 @@ def example_lines(contacts: Sequence[dict], calendar: Sequence[dict],
     docs = list(documents[:N_DOCUMENTS])
     lines += [f"  documents ({len(docs)} of {len(documents)})",
               *table_lines(DOCUMENT_COLUMNS, docs)]
-    lines.append("  Contacts also have a phone number (left out here for width).")
     extras = [(what, extra_fields(recs, cols, left))
               for what, recs, cols, left in
               [("Contacts", contacts, CONTACT_COLUMNS, CONTACT_LEFT_OUT),

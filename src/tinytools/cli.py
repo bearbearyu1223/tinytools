@@ -669,7 +669,7 @@ def cmd_tasks(args) -> None:
 
     rep.section("Some of that data, as the tools hold it")
     for line in example_lines(people, cal, tools.documents()):
-        rep.print(line)
+        rep.print(line, wide_ok=True)
 
     names = list(splits)
     rep.section("Tasks by kind")
