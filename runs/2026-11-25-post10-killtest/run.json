@@ -1,0 +1,44 @@
+{
+  "experiment": "post10-killtest",
+  "post": 10,
+  "experiment_file": "experiments/post10-killtest.toml",
+  "experiment_sha256": "c7b0e7c6b8a722df5861ce62742262797b14f3d81bca34d610e780d4214e95a6",
+  "commit": "e40a3b2ad52a6550a76a63893ac5f1d8373c0956",
+  "commands": [
+    "sleep 60"
+  ],
+  "instance": {
+    "id": "bca6d13b7fac4c7896cda9d1fc8f8853",
+    "name": "tinytools-post10-killtest-20261125-073344",
+    "tag": "2026-11-25-post10-killtest-a53dd509",
+    "type": "gpu_1x_a10",
+    "region": "us-east-1",
+    "price_usd_per_hour": 1.29
+  },
+  "max_hours": 1.0,
+  "launched_at": "2026-11-25T15:33:44+00:00",
+  "ended_at": null,
+  "hours": 1.0,
+  "cost_usd": 1.29,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "setup",
+  "terminated": false,
+  "remote_exit_code": null,
+  "versions": {},
+  "seeds": null,
+  "determinism": null,
+  "dtype": null,
+  "experiment_setup": {},
+  "fetched": [],
+  "not_found": [],
+  "checkpoints": 0,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 3220
+  }
+}
