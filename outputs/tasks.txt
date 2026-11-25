@@ -39,6 +39,25 @@ The data the tools run on
   A distractor is offered like any tool but is never the answer.
 
 --------------------------------------------------------------------------
+Some of that data, as the tools hold it
+--------------------------------------------------------------------------
+  contacts (2 of 90, and the first with a tricky spelling)
+    id     name          team       email
+    c-001  Maria Garcia  Design     maria.garcia@example.com
+    c-002  David Chen    Marketing  david.chen@example.com
+    c-061  Jon Smith     Finance    jon.smith@example.com
+  calendar events (2 of 78)
+    id       date        start  minutes  title              attendees
+    evt-001  2026-02-23  10:00  60       Weekly planning    (none)
+    evt-002  2026-02-23  13:00  60       Usability testing  Hannah Weber
+  documents (3 of 80)
+    id       title            updated
+    doc-001  Q1 sales report  2026-02-04
+    doc-002  Q2 sales report  2025-11-05
+    doc-003  Q3 sales report  2025-08-02
+  Contacts also have a phone number (left out here for width).
+
+--------------------------------------------------------------------------
 Tasks by kind
 --------------------------------------------------------------------------
   kind          test  dev  train  train-sample

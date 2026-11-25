@@ -665,6 +665,12 @@ def cmd_tasks(args) -> None:
         rep.note(f"  {name}")
     rep.note("A distractor is offered like any tool but is never the answer.")
 
+    from .data_examples import example_lines
+
+    rep.section("Some of that data, as the tools hold it")
+    for line in example_lines(people, cal, tools.documents()):
+        rep.print(line)
+
     names = list(splits)
     rep.section("Tasks by kind")
     rows = [[tasks.SHORT_KIND[k], *[sum(t["kind"] == k for t in splits[s]) for s in names]]
