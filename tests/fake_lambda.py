@@ -12,6 +12,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +20,8 @@ from pathlib import Path
 
 H100 = "gpu_1x_h100_sxm5"
 NAME_MAX = 64
+WATCHDOGS: list[subprocess.Popen] = []  # every watchdog a LocalRemote started (conftest kills them)
+SELF_DIR = ".tinytools-selfterm"
 
 
 def _err(code: str, message: str) -> dict:
@@ -71,6 +74,8 @@ class FakeLambda:
         self.redirect_to = redirect_to
         self.instances: dict[str, dict] = {}
         self.calls: list[tuple[str, str, dict | None]] = []
+        self.auths: list[str] = []  # each call's Authorization header, in order
+        self.also_accept: set[str] = set()  # more valid keys (a separate instance key)
         self.fail: dict[tuple[str, str], list[tuple[int, dict]]] = {}
         self.truncate: dict[tuple[str, str], int] = {}
         self.limited = 0  # 429s sent
@@ -170,7 +175,8 @@ class FakeLambda:
                 self.limited += 1
                 return 429, _err("global/rate-limited", "too many requests")
             self.calls.append((method, path, body))
-            if auth != f"Bearer {self.key}":
+            self.auths.append(auth)
+            if auth not in {f"Bearer {k}" for k in (self.key, *self.also_accept)}:
                 return 401, _err("global/invalid-api-key", "bad key")
             for (m, prefix), queue in self.fail.items():
                 if m == method and path.startswith(prefix) and queue:
@@ -331,8 +337,58 @@ class LocalRemote:
     """The instance's side, run locally in ``root/tinytools`` (same interface as SSHRemote)."""
 
     def __init__(self, root: Path) -> None:
-        self.dir = Path(root) / "tinytools"
+        self.home = Path(root)
+        self.dir = self.home / "tinytools"
         self.proc: subprocess.Popen | None = None
+        self.watchdog: subprocess.Popen | None = None
+        self.argv: list[list[str]] = []  # every command line this "instance" ran
+
+    def arm(self, script: str, key: str, args, timeout: float) -> str:
+        """As SSHRemote.arm: the script and a 0600 key file in ``home/SELF_DIR``, the
+        watchdog started in a session of its own (cwd ``home``), its ``armed`` line.
+        ``args()`` is called just before the watchdog starts, as SSHRemote does."""
+        d = self.home / SELF_DIR
+        d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for name in ("armed", "key"):
+            (d / name).unlink(missing_ok=True)
+        (d / "selfterm.py").write_text(script)
+        fd = os.open(d / "key", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(key)
+        argv = [sys.executable, f"{SELF_DIR}/selfterm.py", *args()]
+        self.argv.append(argv)
+        with open(d / "out.txt", "wb") as out:
+            self.watchdog = subprocess.Popen(argv, cwd=self.home, stdout=out,
+                                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                             start_new_session=True)
+        WATCHDOGS.append(self.watchdog)
+        t0 = time.time()
+        while not (d / "armed").exists() and time.time() - t0 < min(timeout, 30):
+            if self.watchdog.poll() is not None:
+                break
+            time.sleep(0.02)
+        (d / "key").unlink(missing_ok=True)
+        return (d / "armed").read_text().splitlines()[0] if (d / "armed").exists() else ""
+
+    def watchdog_alive(self) -> str | None:
+        """As SSHRemote.watchdog_alive: "alive", "refused" or "gone", from the process
+        and its ``armed`` file; touches the heartbeat."""
+        if self.watchdog is None:
+            return None
+        (self.dir / ".run").mkdir(parents=True, exist_ok=True)
+        (self.dir / ".run" / "laptop").touch()
+        if self.watchdog.poll() is not None:
+            return "gone"
+        armed = self.home / SELF_DIR / "armed"
+        text = armed.read_text() if armed.exists() else ""
+        return ("refused" if text.startswith("failed: key refused")
+                else "alive" if text.startswith("armed ") else "gone")
+
+    def remove_key(self) -> str:
+        d = self.home / SELF_DIR
+        (d / "key").unlink(missing_ok=True)
+        log = d / "log.txt"
+        return "\n".join(log.read_text().splitlines()[-20:]) + "\n" if log.exists() else ""
 
     def ready(self) -> bool:
         return True
@@ -353,6 +409,7 @@ class LocalRemote:
         log.close()
 
     def poll(self, offset: int):
+        (self.dir / ".run" / "laptop").touch()  # the heartbeat, as POLL_SCRIPT's
         exit_file = self.dir / ".run" / "exit"
         if exit_file.exists():
             code = int(exit_file.read_text())

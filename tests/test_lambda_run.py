@@ -529,14 +529,17 @@ def _keypair(tmp_path, name):
 def test_doctor_passes_and_shows_no_values(tmp_path, capsys):
     key, pub = _keypair(tmp_path, "id_test")
     (tmp_path / "lambda.env").write_text("not read by this test\n")
+    instance_key = "sk-test-INSTANCE-0123456789"  # T-SD review R7: doctor needs one
     with FakeLambda(KEY, ssh_keys=[{"id": "k", "name": KEY_NAME, "public_key": pub}]) as f:
+        f.also_accept.add(instance_key)
         env = {"LAMBDA_API_KEY": KEY, "LAMBDA_SSH_KEY_NAME": KEY_NAME,
-               "LAMBDA_SSH_KEY": str(key), "LAMBDA_API_URL": f.url}
+               "LAMBDA_SSH_KEY": str(key), "LAMBDA_API_URL": f.url,
+               lr.INSTANCE_KEY_ENV: instance_key}
         assert lr.cmd_doctor(tmp_path, env, lr.make_api(env)) == 0
         assert f.count("POST", "/instance-operations/launch") == 0
     out = capsys.readouterr().out
     assert "FAIL" not in out and "fingerprints match" in out
-    for s in (KEY, KEY_NAME, str(key)):
+    for s in (KEY, KEY_NAME, str(key), instance_key):
         assert s not in out
 
 

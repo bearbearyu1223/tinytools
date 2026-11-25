@@ -11,7 +11,10 @@ publishing if someone else can rerun it from what's written down.
 > terminate is refused while a VM boots, 429 rate limits, `unhealthy` and `preempted`
 > statuses, a new instance missing from the list for a while, redirects, and answers cut
 > off mid-body. Not yet run against real Lambda. Milestone 0 is its first real run: fix
-> this page where reality differs.
+> this page where reality differs. The instance's self-termination (rule 5; post 10's
+> decision H8 (b), 2026-11-24; spend-safety review fixes the same day) is tested against
+> the same fake (`tests/test_lambda_selfterm.py`) and has not yet run on a real instance
+> either: the first real run follows the checklist in "The first real run" below.
 
 The runner is `src/tinytools/lambda_run.py` (standard library only), called through
 `scripts/lambda.sh`. It is Python rather than bash so the API key travels in a request
@@ -29,7 +32,9 @@ while it terminates, and the whole flow is tested against a fake API.
 2. **Billing stops only when the instance is terminated through the API.** Shutting the machine
    down from inside does not stop the bill. So the runner terminates from the laptop: on
    success, on any error, on Ctrl-C or SIGTERM/SIGHUP, and when the hard time limit is reached,
-   and it keeps trying until Lambda confirms.
+   and it keeps trying until Lambda confirms. The instance also terminates itself (rule 5), as
+   a backstop for a laptop that sleeps, goes offline or dies; the laptop's termination is
+   unchanged and normally comes first.
 3. **Every run ends with a check that nothing is left running.** `run` lists the account's
    instances last. An instance of this run that is still up (a lost launch that showed up
    late) is terminated there; any other `tinytools-*` is printed as `STILL UP`. If termination
@@ -37,13 +42,59 @@ while it terminates, and the whole flow is tested against a fake API.
    instance by hand before anything else.
 4. **Every run leaves a record.** `runs/<date>-<experiment>/run.json`, and a row in
    `runs/ledger.csv` (below).
-5. **Secrets never leave `lambda.env`.** It's gitignored. The runner reads keys from it and never
+5. **Secrets never leave `lambda.env`, except one API key the instance holds in memory for
+   its own termination.** `lambda.env` is gitignored. The runner reads keys from it and never
    prints them; `doctor` shows key names and lengths only, and every line the runner writes
-   (terminal, log, `run.json`, ledger) passes through a redactor that replaces the API key,
+   (terminal, log, `run.json`, ledger) passes through a redactor that replaces the API keys,
    any `Bearer ...` token, and the SSH key's path (as written, `~`-expanded and absolute).
    Nothing else is redacted: the SSH key's *name* at Lambda is not a secret, and scrubbing a
-   short name like `h100` would garble every line containing it. The instance never receives
-   the API key.
+   short name like `h100` would garble every line containing it.
+
+   **The instance gets an API key for the run, so it can terminate itself** (post 10's
+   decision H8 (b): a laptop that sleeps must not leave an instance billing). Which key:
+   `LAMBDA_INSTANCE_API_KEY`, a second key made in the dashboard for this alone. Without
+   it (or with the same value as `LAMBDA_API_KEY`) `run` refuses (exit 2, nothing started)
+   and `doctor` fails, unless `--share-laptop-key` is given (`run EXP --share-laptop-key`,
+   `doctor --share-laptop-key`): the instance then holds a copy of the laptop's own
+   full-access key, which can't be revoked without breaking the laptop's. Use it only for
+   a run you stay with from launch to `terminated`; never for an unattended one.
+   `run.json` records which key setting the instance got (`self_termination.key`). Its
+   safeguards:
+
+   - **In transit:** sent as ssh's *stdin* into a file made under `umask 077` (mode 0600) in
+     `~/.tinytools-selfterm/`, outside the repo copy, where no `fetch` pattern can reach it
+     (patterns are relative to `~/tinytools` and may not contain `..`). It is never in a
+     command line (`ps`), an environment variable, the repo copy, a capture or a log; a test
+     checks every command line the laptop runs, the watchdog's own, every file left on the
+     laptop and on the instance, and the terminal (`tests/test_lambda_selfterm.py`).
+   - **On the instance:** the watchdog (`src/tinytools/selfterm.py`, standard library only,
+     run by the system `python3`) is started **first**, right after SSH answers and before
+     the repo is copied or `uv sync` runs. It reads the key file and deletes it at once: from
+     then on the key exists only in that process's memory, before any third-party code (the
+     dependencies, a model's code) runs on the instance. The arming step removes the file
+     again either way, and so does the cleanup (`run.json`: `self_termination.key_removed`).
+     The commands run as the same user, so this is not isolation from a hostile command
+     (Ubuntu's default `kernel.yama.ptrace_scope = 1` stops a process that isn't an
+     ancestor from reading the watchdog's memory, but the `ubuntu` user can `sudo`); the
+     experiments' commands are this repo's own.
+   - **What it does with the key:** only `GET /instances/<its own id>` and `terminate` of its
+     own id, to Lambda's base URL; redirects are not followed; every line it logs is
+     redacted. If Lambda refuses the key after arming (401 or 403: revoked, expired), the
+     watchdog rewrites `~/.tinytools-selfterm/armed` to `failed: key refused (HTTP N), pid
+     <pid>` and keeps trying; the laptop's 5-minute check reads that file (not just the pid)
+     and says once, loudly, `LAMBDA REFUSES THE INSTANCE'S KEY`. The run goes on: the
+     laptop, awake to see the warning, still terminates as always, so stopping the run
+     would only throw away its work; from then on stay with it until `terminated`, as
+     when the watchdog is gone. An accepted call later writes `armed <pid>` again.
+   - **Scope and rotation:** as far as this repo knows, a Lambda API key carries the
+     account's full access, with no per-action or per-instance scope, so a leaked key could
+     launch instances. That is why a separate `LAMBDA_INSTANCE_API_KEY` is required: it
+     is used for nothing else and can be deleted in the dashboard without touching the
+     laptop's key. Delete and recreate it after each post's runs, and at once after any run
+     whose instance was not confirmed terminated or whose log shows anything unexpected. If
+     the dashboard offers scopes or an expiry, use the narrowest that still allows reading
+     instances and terminating (and an expiry past the run's `max_hours`), and update this
+     page.
 6. **Numbers in a post come from fetched captures, never from a terminal scrollback.**
 
 Exit codes of `run`: **0** done and terminated; **1** the run failed (or succeeded but a
@@ -59,6 +110,7 @@ when it can't confirm.
 | `lambda.env` | `cp lambda.env.example lambda.env`, fill in `LAMBDA_API_KEY`, `LAMBDA_SSH_KEY_NAME`, `LAMBDA_SSH_KEY` | the SSH key path must be the private key, not the `.pub` |
 | SSH key registered with Lambda | dashboard, SSH keys, from this laptop's public key | a key registered from another machine won't match |
 | key loaded | `ssh-add --apple-use-keychain <key>` | a passphrase key not in the agent makes every SSH step fail (the runner never prompts) |
+| instance key (required) | dashboard, API keys: a second key; `LAMBDA_INSTANCE_API_KEY=` in `lambda.env` | unset, `run` refuses and `doctor` fails, unless `--share-laptop-key` (attended runs only; rule 5) |
 | check | `scripts/lambda.sh doctor` | checks all of the above without launching |
 
 `doctor` checks: `lambda.env` exists; each key is set (name and length shown); ssh,
@@ -66,7 +118,9 @@ ssh-keygen, rsync, git and caffeinate are installed; the key path is not a `.pub
 private key exists and its public half is readable; it is usable without a prompt (no
 passphrase, or loaded in ssh-agent); the API answers with this key, and **at which base URL**;
 a key named `LAMBDA_SSH_KEY_NAME` is registered at Lambda and its fingerprint is this
-laptop's key's; no `tinytools-*` instance is up. Optional settings: `LAMBDA_REGION` (default:
+laptop's key's; no `tinytools-*` instance is up; and the key the instance's watchdog will get:
+`LAMBDA_INSTANCE_API_KEY` is set, differs from `LAMBDA_API_KEY`, and the API answers it (unset
+fails, as `run` refuses, unless `doctor --share-laptop-key`). Optional settings: `LAMBDA_REGION` (default:
 the first region with capacity), `LAMBDA_API_URL` (default `https://cloud.lambda.com/api/v1`,
 the base in Lambda's API reference at docs.lambda.com).
 
@@ -135,12 +189,53 @@ approve; or an instance named `tinytools-*` is already up.
 | step | what happens |
 |---|---|
 | up | launch one instance of the type, named `tinytools-<exp>-<stamp>` and tagged `tinytools-run=<run>-<random>` (if Lambda refuses the tag, a 4xx with error code `global/invalid-parameters` whose message names the `tags` field, launched again without it; any other refusal is final); the ledger gets a row at the worst-case cost *before* the launch call; wait until it is active (a 404 just after the launch means "not listed yet"; 20 minutes at most), then until SSH answers (10 minutes at most) |
+| arm | start the instance's self-termination watchdog (rule 5) before anything else runs there: its script and the key over ssh stdin, then `nohup setsid python3 ~/.tinytools-selfterm/selfterm.py ...` in a session of its own. It checks the key with a `GET` of its own instance and writes `armed`; without `armed` within 2 minutes the run fails (status `failed: ... self-termination did not arm ...`) and the laptop terminates. Part of setup's 25 minutes. The watchdog's deadline is computed on the laptop just before the ssh command that starts it, and counted from the top of the watchdog's `main()` on a monotonic clock, so neither the copies, the arming's retries nor a clock step moves it later. **Until `self-termination armed` is printed, only the laptop can terminate the instance (see "What the instance's own termination does not cover"): stay with it until then** |
 | setup | copy the repo at the recorded commit (`git archive`: tracked files only) with rsync; install uv if missing; `uv sync --frozen` (torch from the CUDA 12.6 index on Linux); print GPU, driver and versions; fail if torch can't see the GPU. Copying and the setup script together get 25 minutes (`SETUP_TIMEOUT_S`); past that the run fails and the instance is terminated |
 | run | the commands, in order, stopping at the first that fails, detached on the instance (`nohup setsid`, so a dropped SSH connection doesn't stop them) under a remote `timeout`; `job.sh` touches `.run/start` first and exports `TINYTOOLS_DEADLINE_EPOCH`, the Unix time the remote `timeout` fires, for commands that can stop themselves in time (`milestone0 --deadline-epoch`). The laptop polls every 15 s (each poll also checks that `job.sh` is alive: one that died without an exit code ends the run; polls that fail for 10 minutes in a row, SSH gone, end the run), asks Lambda for the instance's status every 5 minutes (`unhealthy`, `preempted`, `terminated` or gone ends the run), streams the output to the terminal and `runs/<date>-<exp>/log.txt`, and keeps the Mac awake with `caffeinate -i -s` (in its own session, so Ctrl-C doesn't end it) |
 | fetch | copy the `fetch` files **written during the run** (newer than `.run/start`) into `runs/<date>-<exp>/` (same relative paths), record each one's sha256 and size; patterns that matched nothing written are listed, and make `run` exit 1 even when every command succeeded. A committed file the commands didn't rewrite is not fetched; one a checkpoint already copied, unchanged since that fetch's marker, is not copied again. Fetching takes at most 7 minutes, and never the last 5 minutes before the hard limit (kept for terminating) |
 | down | terminate through the API until Lambda reports the instance `terminated` or `preempted`: retried after every failure, not sent while Lambda says it can't (`actions.terminate.available` false, `vm-has-not-launched`, while it boots), re-sent every 60 s after a call that was accepted but didn't take. An id Lambda named in terminate's answer counts as seen, so a later 404 for it means it is gone. Up to 2 hours; if still not confirmed, the final check lists the account and, if this run's instance is still up, makes a second attempt of up to 2 hours (so up to 4 hours in all: **the laptop must stay awake and online throughout**); then exit 3 |
 
 `down <id>` and `list` also work on their own, for recovery.
+
+**The instance's own termination (rule 5).** The watchdog terminates the instance through
+the API, whatever the laptop is doing, at the first of:
+
+- **the deadline:** launch + `max_hours` - 2 minutes (`SELF_MARGIN_S`), after the laptop's
+  last fetch window (which ends 5 minutes before the hard end), so the laptop goes first;
+- **the end of the command list,** whatever its exit code (`.run/exit` written by
+  `job.sh`, a failing command and the remote `timeout` included; or `job.sh`'s pid gone
+  without one), plus a grace of 15 minutes (`SELF_GRACE_S` = 900 s), **and** only once the
+  laptop's heartbeat is stale (below). The grace is longer than the laptop's worst path
+  from `.run/exit` to its own terminate, every step at its own timeout
+  (`laptop_worst_path_s()`, 844 s): the 5-minute checks just after a poll (an API call at
+  its worst, 82 s with every 429 retry; the watchdog check, 30 s), the 15 s sleep, a poll
+  that times out (60 s), the sleep, the poll that sees the exit (60 s), stopping the job
+  after a failure (20 + 30 s), the fetch (7 minutes at most), removing the key file (30 s),
+  and the status read before terminate (82 s). A test sums it from the constants the code
+  uses, so a longer timeout later can't outgrow the grace unnoticed;
+- **the commands never starting** within setup's 25 minutes plus that grace.
+
+**The laptop's heartbeat.** Every poll (and every watchdog check) touches
+`~/tinytools/.run/laptop`; every fetch touches `.run/fetch-N`. While the newest is under 10
+minutes old (`SELF_FRESH_S` = 600 s), the laptop is at work and the watchdog does not
+terminate for the list's end, even past the grace: it waits until the heartbeat is 10
+minutes old. The window is longer than the laptop's longest gap between heartbeats while SSH
+answers (`laptop_heartbeat_gap_s()`, 532 s: the final fetch's 7 minutes, removing the key,
+and the status read before terminate) plus one watchdog tick (tested the same way). Nothing
+defers the deadline. A laptop that stops sends no more heartbeats, so the bill after the
+list ends is still the grace, or 10 minutes after the laptop's last heartbeat if that is
+later (a laptop that dies mid-fetch). Polls that fail (SSH gone) touch nothing: a laptop
+that can't reach the instance counts as away.
+
+It then sends terminate every 30 s until Lambda shows the instance ended. It looks at the
+job and the clock every 15 s, and asks Lambda about its instance every 5 minutes, leaving
+when the laptop has already terminated it. It ignores SIGTERM, SIGHUP and SIGINT; stopping
+the job (`pkill -s`, the job's session) can't reach it; it asks (`sudo -n`, best effort) that
+the OOM killer pass it over. The laptop checks it is alive every 5 minutes during the job and
+says once, loudly, if it is gone (`THE INSTANCE'S SELF-TERMINATION WATCHDOG IS GONE`) or if
+Lambda refuses its key (`LAMBDA REFUSES THE INSTANCE'S KEY`); the run goes on, terminated by the
+laptop as always. Its log is `~/.tinytools-selfterm/log.txt` on the
+instance; the cleanup copies its last lines into `runs/<date>-<exp>/log.txt`.
 
 **The time limit.** `max_hours` bounds the instance's life from the launch request to
 termination, so the worst-case cost is price x `max_hours` as long as Lambda accepts the
@@ -197,19 +292,74 @@ fake API (`tests/test_lambda_run.py`, `tests/test_lambda_spend.py`).
 | the launch is refused (4xx) | nothing started; no lookup; cost 0 | `failed: <error>` | 1 |
 | the launch call fails (5xx) or its answer is lost, or Ctrl-C / SIGTERM / SIGHUP arrives during it | the launch counts as uncertain from before the request until a definite answer; list every ~10 s for 2 minutes, looking for the run's name or tag; terminate it if found; the final check looks once more | `failed: <error>` or `interrupted (...)` | 1; 3 if no list ever answered (charged the worst case) |
 | the terminate call fails | retried until confirmed (a loud line after 20 failures) | - | - |
+| the laptop stops mid-run (asleep, offline, `kill -9`, power), after `self-termination armed` | nothing on the laptop; the instance terminates itself 15 minutes after the command list ends (later only if the laptop's last heartbeat was within the last 10 minutes), or at launch + `max_hours` - 2 minutes, whichever is first. Files not fetched by a checkpoint are lost with it | what the laptop last wrote (e.g. `setup`), charged the worst case | - (the laptop didn't exit) |
+| the laptop stops before `self-termination armed` (launch, waiting for active or SSH, the arm itself) | nothing terminates the instance: it bills until someone runs `down` (see below) | what the laptop last wrote, charged the worst case | - |
+| the watchdog doesn't arm (key refused, no `python3`) | fail the run before the repo is copied; terminate from the laptop | `failed: ... self-termination did not arm ...` | 1 |
+| Lambda refuses the instance's key mid-run (revoked, expired) | the watchdog marks `armed` `failed: key refused`; the laptop says `LAMBDA REFUSES THE INSTANCE'S KEY` once and goes on; it terminates as always | as without it (`self_termination.key_refused: true`) | as without it |
 | termination isn't confirmed after 2 hours | `NOT CONFIRMED` printed; the final check lists, and if the instance is still up tries again for up to 2 more hours (keep the laptop awake); then the run is charged its worst case | `terminated: false` | 3 |
 
-**Not covered: the laptop itself stopping** (power loss, `kill -9`, the lid closed on
-battery, the network gone for good). Then nothing terminates the instance: the remote
-`timeout` stops the work, not the bill. The ledger already holds the run at its worst-case
-cost, so the caps stay honest. When back: `scripts/lambda.sh list`, then `down <id>`. (Giving
-the instance the API key so it can terminate itself is option (b), to decide before post 10's
-long runs.)
+**The laptop itself stopping** (power loss, `kill -9`, the lid closed on battery, the network
+gone for good) **after `self-termination armed` is printed** is covered by the instance's own
+termination (above; tested by killing the laptop's runner with SIGKILL,
+`tests/test_lambda_selfterm.py`, against the fake API only so far). The bill then runs to
+about 15 minutes after the commands end (up to 10 minutes after the laptop's last heartbeat,
+if that is later), or to `max_hours` - 2 minutes if they don't end. The ledger already holds
+the run at its worst-case cost, so the caps stay honest. When back: `scripts/lambda.sh list`
+(and `down <id>` if anything is up). Outputs not yet fetched by a checkpoint are lost with the
+instance: an experiment that matters should `echo TINYTOOLS_FETCH_NOW` after each piece of
+work.
+
+**What the instance's own termination does not cover:**
+
+- **The pre-arm window.** Nothing runs on the instance before the arm, so from the launch
+  call until `self-termination armed` is printed only the laptop can terminate: the launch,
+  waiting for `active` (up to 20 minutes), waiting for SSH (up to 10 minutes) and the arm
+  itself (two ssh copies and up to 2 minutes for `armed`). A laptop that stops there leaves
+  the instance billing with no limit until `down`. And an arm interrupted between the key's
+  copy and the watchdog's start leaves the key in `~/.tinytools-selfterm/key` (mode 0600)
+  until the instance is terminated (the cleanup removes it if the laptop gets that far).
+- A watchdog that died (the laptop says so) together with a laptop that stopped.
+- Lambda refusing the watchdog's key (the laptop says so) together with a laptop that
+  stopped.
+- Lambda refusing or losing the terminate.
+
+**Operating rule: stay with the laptop, awake and online, until `self-termination armed`
+appears** (a few minutes to about half an hour after `run` starts; it is printed in the
+terminal and `runs/<date>-<exp>/log.txt`). After that a laptop that stops costs at most the
+grace; before it, it can cost up to `max_hours`.
+
+## The first real run
+
+Nothing of rule 5 has met real Lambda yet. Before any unattended run (T7), on the cheapest
+instance type, check each of these and fix this page (and `selfterm.py`) wherever reality
+differs:
+
+1. `scripts/lambda.sh doctor` passes **without** `--share-laptop-key`: a separate
+   `LAMBDA_INSTANCE_API_KEY` is set, differs from `LAMBDA_API_KEY`, and the API answers it.
+2. `run` prints `self-termination armed on the instance (LAMBDA_INSTANCE_API_KEY, ...)`.
+3. On the instance, while it runs: `ls -la ~/.tinytools-selfterm` shows the directory mode
+   `drwx------` (700) and **no `key` file**.
+4. `ps -A -ww -o args` on the instance shows the `selfterm.py` command line with no key in it
+   (and no key in any other process's line).
+5. Lambda's real answers match what `selfterm.py` (and the fake) expect: `GET
+   /instances/<id>` with the instance key answers 200 with `data.status` `active`; terminate
+   answers 200; after termination, `GET /instances/<id>` answers 404 or `data.status`
+   `terminated`. Read the watchdog's log (`~/.tinytools-selfterm/log.txt`, copied into the
+   run's `log.txt` by the cleanup) for the HTTP codes it saw.
+6. A kill test: an experiment whose only command is `sleep 60`, on the cheapest instance.
+   Once `self-termination armed` is printed and the job runs, `kill -9` the runner (its pid,
+   not Ctrl-C: no cleanup may run). The dashboard should show the instance terminated about
+   the grace (15 minutes, plus up to a 15 s tick) after the `sleep` ends; the watchdog's log
+   says `the command list ended and the laptop has not terminated the instance`. Then `list`
+   shows nothing up, and the ledger row is charged the worst case (the laptop didn't
+   finish).
 
 ## The record
 
 `runs/<date>-<exp>/run.json` (rewritten at each stage, so a crash leaves a partial one):
-experiment, post, experiment file and its sha256, commit, commands; instance id, name, tag,
+experiment, post, experiment file and its sha256, commit, commands; the self-termination
+watchdog (`self_termination`: armed, which key setting, its deadline, grace, heartbeat window, key removed, and `key_refused` if Lambda refused its key mid-run);
+instance id, name, tag,
 type, region and the API's price at launch; `max_hours`, launch and end times, hours, cost
 and how it was computed; status, whether termination was confirmed, the commands' exit code;
 versions from setup (GPU, driver, CUDA build, torch, transformers, bfcl-eval, python, uv,
@@ -345,7 +495,11 @@ are built from those numbers.
 | SSH never answers | key not in the agent, or registered from another machine (`doctor` checks both); the runner gives up after 10 minutes and terminates |
 | `doctor`: "redirects to ..." | Lambda's API moved; if the `Location` is Lambda's, set `LAMBDA_API_URL` to its base |
 | exit 3 / `NOT CONFIRMED` | `scripts/lambda.sh list`, `down <id>`; if that fails too, the dashboard, then find out why |
-| laptop slept or lost network mid-run | the instance keeps billing: run `list` and `down` as soon as you're back; the remote `timeout` stops the work, not the bill |
+| laptop slept or lost network mid-run | after `self-termination armed`: the instance terminates itself 15 minutes after the commands end (or at `max_hours` - 2 minutes); before it: nothing terminates it. When back, `list` (and `down <id>` if it is still up); unfetched outputs past the last checkpoint are gone |
+| `run` refused: `LAMBDA_INSTANCE_API_KEY is not set` | make a second API key in the dashboard and set it in `lambda.env`; or, for a run you stay with throughout, pass `--share-laptop-key` (rule 5) |
+| `self-termination did not arm` | the key the instance gets is refused (`doctor` checks `LAMBDA_INSTANCE_API_KEY`), or the image has no `python3`; nothing ran, the laptop terminated |
+| `SELF-TERMINATION WATCHDOG IS GONE` | the run goes on; only the laptop can terminate now: keep it awake until the run ends |
+| `LAMBDA REFUSES THE INSTANCE'S KEY` | the instance key was revoked or expired mid-run; the run goes on and the laptop terminates as always: keep it awake until the run ends; then make a new instance key before the next run |
 | run finished but `list` shows an instance | terminate it by hand (`down <id>`), then find out why `down` didn't |
 
 ## After a run

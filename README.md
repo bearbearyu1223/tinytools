@@ -50,10 +50,13 @@ GPU runs go through `scripts/lambda.sh` and `experiments/<name>.toml`, as
 `docs/lambda-playbook.md` describes: an approved estimate within the experiment's cap and
 the post's ($50, summed over its experiments), a hard time limit, termination through
 Lambda's API whatever happens (retried until Lambda confirms; exit code 3 if it never
-does), only the files the run wrote fetched, and a record in `runs/<date>-<exp>/run.json`
-and `runs/ledger.csv`. Settings and keys live in `lambda.env` (gitignored; see
-`lambda.env.example`); the API base defaults to `https://cloud.lambda.com/api/v1`
-(`LAMBDA_API_URL` overrides it) and redirects are never followed.
+does), the instance terminating itself as a backstop if the laptop can't (rule 5: it
+holds a second API key, `LAMBDA_INSTANCE_API_KEY`, in memory only; `run` refuses without
+one unless `--share-laptop-key` is given for an attended run), only the files the
+run wrote fetched, and a record in `runs/<date>-<exp>/run.json` and `runs/ledger.csv`.
+Settings and keys live in `lambda.env` (gitignored; see `lambda.env.example`); the API base
+defaults to `https://cloud.lambda.com/api/v1` (`LAMBDA_API_URL` overrides it) and redirects
+are never followed.
 
 Milestone 0's model rule: a candidate qualifies when (a) greedy right on our dev tasks
 <= 70%, (b) BFCL dev call categories right <= 80%, (c) mixed groups of 8 at T=1 >= 10% of
@@ -123,9 +126,16 @@ numbers)" with each condition's count, threshold and met / not met, and the verd
 the `run` terminal), the runner fetches what the run wrote and terminates the instance through
 Lambda's API, retrying until Lambda confirms: the last line is `terminated: Lambda confirms;
 billing has stopped`. Termination is sent from the laptop, so keep it plugged in, awake and
-online, and the `run` terminal open, until then: if the laptop stops, nothing terminates the
-instance (shutting down its OS doesn't stop the bill). Exit codes: 0 done; 1 something failed
-or a file wasn't fetched (instance terminated); 2 refused before launching (nothing started);
+online, and the `run` terminal open, until then, and never leave before `self-termination
+armed` is printed: until then nothing else can terminate the instance. If the laptop stops
+after it, the instance terminates itself: a watchdog started on it before anything else
+(`~/.tinytools-selfterm/`, playbook rule 5) terminates it 15 minutes after the commands end
+(the laptop's time to fetch first; longer while the laptop is still fetching) or at
+`max_hours` minus 2 minutes, whichever is first; what wasn't fetched is then lost with it, so
+check `scripts/lambda.sh list` when you're back.
+Shutting down the instance's OS doesn't stop the bill; only the API does. Exit codes: 0
+done; 1 something failed or a file wasn't fetched (instance terminated); 2 refused before
+launching (nothing started);
 3 termination not confirmed, an instance may be billing: `scripts/lambda.sh list`, then
 `scripts/lambda.sh down <id>`, or the Lambda dashboard. Lines starting `EXIT 3`, `STILL UP` or
 `LIST FAILED` mean the same.

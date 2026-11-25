@@ -16,7 +16,11 @@ Billing stops only when Lambda terminates the instance, so ``run`` terminates it
 through the API from this laptop whatever happens: success, a failing command,
 an exception, Ctrl-C, SIGTERM/SIGHUP, or the time limit. ``max_hours`` bounds the
 instance's whole life (launch to termination), not just the commands: the work
-must stop ``RESERVE_S`` before it so fetching and terminating fit inside it.
+must stop ``RESERVE_S`` before it so fetching and terminating fit inside it. As a
+backstop for a laptop that sleeps or dies, the instance also terminates itself
+(``selfterm.py``, armed before anything else runs there): ``SELF_GRACE_S`` after the
+command list ends (longer while the laptop's heartbeat is fresh), or at the hard end
+minus ``SELF_MARGIN_S``.
 
 Python, not bash (tinyvlm's ``lambda.sh`` was bash): the API key travels in a
 request header instead of on a ``curl`` command line where ``ps`` shows it; the
@@ -26,8 +30,11 @@ tested against a local fake of the API (``tests/test_lambda_run.py``). Standard
 library only, so it never imports torch.
 
 Secrets: ``lambda.env`` (gitignored) or the environment. Nothing here prints a
-value from it; :class:`Redactor` scrubs the API key, any ``Bearer`` token and the
-SSH key's path (as written and expanded) from every line written anyway.
+value from it; :class:`Redactor` scrubs the API keys, any ``Bearer`` token and the
+SSH key's path (as written and expanded) from every line written anyway. The one
+secret that leaves the laptop is the instance's key (``LAMBDA_INSTANCE_API_KEY``; a copy
+of ``LAMBDA_API_KEY`` only with ``--share-laptop-key``), over ssh stdin to the watchdog,
+which deletes its file once read (playbook rule 5).
 """
 
 from __future__ import annotations
@@ -59,6 +66,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from tinytools import selfterm  # standard library only, like this module
+
 ROOT = Path(__file__).resolve().parents[2]
 # Lambda's API reference (docs.lambda.com) uses this base; LAMBDA_API_URL overrides it.
 API_URL = "https://cloud.lambda.com/api/v1"
@@ -68,7 +77,13 @@ RUN_TAG = "tinytools-run"  # the tag key whose value is unique to one run
 SSH_USER = "ubuntu"
 REMOTE_DIR = "tinytools"
 ENV_KEYS = ("LAMBDA_API_KEY", "LAMBDA_SSH_KEY_NAME", "LAMBDA_SSH_KEY")
-OPTIONAL_ENV = ("LAMBDA_API_URL", "LAMBDA_REGION")
+# The key the instance's self-termination watchdog gets (rule 5 of the playbook): a
+# second key made for it alone, so it can be revoked without touching the laptop's.
+# Unset: `run` refuses and `doctor` fails, unless --share-laptop-key (an attended run)
+# gives the watchdog a copy of LAMBDA_API_KEY.
+INSTANCE_KEY_ENV = "LAMBDA_INSTANCE_API_KEY"
+SHARE_FLAG = "--share-laptop-key"
+OPTIONAL_ENV = ("LAMBDA_API_URL", "LAMBDA_REGION", INSTANCE_KEY_ENV)
 
 ENDED = ("terminated", "preempted")  # the instance is gone; billing has stopped
 BROKEN = ("unhealthy",)  # up (and billing) but not usable: terminate
@@ -93,7 +108,29 @@ RATE_RETRIES = 6  # 429s retried per call, waiting 1, 2, 4, 8, 15, 15 s
 RATE_WAIT_S = 1.0
 RATE_WAIT_MAX_S = 15.0
 API_MIN_INTERVAL_S = 1.0  # Lambda allows 1 request per second
+API_TIMEOUT_S = 30  # one request to Lambda's API
+SSH_CONNECT_S = 10  # ssh's ConnectTimeout
+SSH_CHECK_TIMEOUT_S = 30  # the short ssh steps: ready, watchdog check, remove_key
+POLL_TIMEOUT_S = 60  # one poll of the job
+STOP_SSH_S = 30  # stop()'s ssh timeout beyond its STOP_WAIT_S
 POST_CAP_USD = 50.0  # the plan's cap per post, summed over the post's experiments
+# The instance's own watchdog (selfterm.py; H8 (b)): it terminates the instance at
+# launch + max_hours - SELF_MARGIN_S, SELF_GRACE_S after the command list ends (the
+# laptop's time to fetch and terminate first; longer while the laptop's heartbeat is
+# younger than SELF_FRESH_S), or if the commands never start.
+SELF_DIR = ".tinytools-selfterm"  # in the instance's home, outside the repo copy (fetch can't reach it)
+# Over the laptop's worst path from .run/exit to its terminate (laptop_worst_path_s(),
+# 844 s), so an awake laptop is never cut off mid-fetch even without its heartbeat
+SELF_GRACE_S = 900
+# Over the laptop's longest gap between heartbeats while it works and SSH answers
+# (laptop_heartbeat_gap_s(), 532 s) plus one watchdog tick
+SELF_FRESH_S = 600
+HEARTBEAT = ".run/laptop"  # every poll (and watchdog check) touches it; every fetch, .run/fetch-N
+SELF_MARGIN_S = 120  # before the hard end; after the laptop's last fetch (TERMINATE_ALLOW_S)
+SELF_TICK_S = 15  # how often it looks at the job and the clock
+SELF_CHECK_S = 300  # how often it asks Lambda whether the instance has already ended
+SELF_RETRY_S = 30  # terminate is re-sent this often until Lambda shows it ended
+ARM_WAIT_S = 120  # the laptop waits this long for the watchdog to say "armed"
 # GNU timeout exits 124 when it sent TERM, 137 when it sent KILL after --kill-after; 137 is
 # also bash's code for a command SIGKILLed by anyone (the OOM killer): see exit_status
 KILLED = 137
@@ -113,12 +150,19 @@ class Refused(Exception):
     """A check before launch failed; nothing was started."""
 
 
-class Interrupted(Exception):
-    """SIGTERM or SIGHUP arrived."""
+class Interrupted(BaseException):
+    """SIGTERM or SIGHUP arrived.
+
+    A ``BaseException``, as ``KeyboardInterrupt`` is, so the run phase's broad ``except
+    Exception`` handlers (a poll's network blip, a checkpoint fetch) can't swallow it:
+    a SIGTERM landing inside ``remote.poll`` used to be logged as "poll failed" and the
+    run went on, billing until the deadline (T1 review 3). Cleanup ignores the signals
+    before it starts, so its guarded steps never see one."""
 
 
-class TimeLimit(Exception):
-    """The deadline (launch + max_hours - reserve) passed."""
+class TimeLimit(BaseException):
+    """The deadline (launch + max_hours - reserve) passed. A ``BaseException`` for the
+    same reason as :class:`Interrupted`."""
 
 
 # -- experiments ---------------------------------------------------------------------
@@ -243,6 +287,90 @@ def describe_env(env: dict[str, str]) -> list[str]:
             for k in ENV_KEYS]
 
 
+def instance_key(env: dict[str, str]) -> tuple[str, str]:
+    """(setting name, value) of the key the instance's watchdog gets: the separate
+    :data:`INSTANCE_KEY_ENV` if set, else ``LAMBDA_API_KEY``. Pure."""
+    if env.get(INSTANCE_KEY_ENV):
+        return INSTANCE_KEY_ENV, env[INSTANCE_KEY_ENV]
+    return "LAMBDA_API_KEY", env.get("LAMBDA_API_KEY", "")
+
+
+def watchdog_args(*, instance_id: str, api: str, deadline_in: float, start_within: float,
+                  grace: float, tick: float, check: float, retry: float, min_interval: float,
+                  rate_wait: float, fresh: float = SELF_FRESH_S) -> list[str]:
+    """selfterm.py's command line (paths relative to the instance's home). No secret:
+    the key goes over SSH stdin into ``SELF_DIR/key``. Pure."""
+    return ["--instance", instance_id, "--api", api, "--key-file", f"{SELF_DIR}/key",
+            "--run-dir", f"{REMOTE_DIR}/.run", "--armed", f"{SELF_DIR}/armed",
+            "--log", f"{SELF_DIR}/log.txt", "--deadline-in", f"{max(1.0, deadline_in):.0f}",
+            "--start-within", f"{start_within:g}", "--grace", f"{grace:g}", "--fresh", f"{fresh:g}",
+            "--tick", f"{tick:g}",
+            "--check", f"{check:g}", "--retry", f"{retry:g}",
+            "--min-interval", f"{min_interval:g}", "--rate-wait", f"{rate_wait:g}"]
+
+
+def api_call_worst_s() -> float:
+    """One API call at its worst: every 429 retry's wait (a 429 counts as answered at
+    once) and the spacing between requests, then a request that times out. Pure."""
+    waits = sum(min(RATE_WAIT_MAX_S, RATE_WAIT_S * 2 ** i) for i in range(RATE_RETRIES))
+    return API_TIMEOUT_S + waits + (RATE_RETRIES + 1) * API_MIN_INTERVAL_S
+
+
+def laptop_worst_path_s() -> float:
+    """From ``.run/exit`` to the laptop's terminate request, the laptop awake and every
+    step at its own timeout (T-SD review R2): the 5-minute checks just after a poll
+    (instance status, watchdog), the sleep, a poll that times out, the sleep, the poll
+    that sees the exit, stop (after a failure), fetch, remove_key, and
+    terminate_and_confirm's status read before its first terminate. ``SELF_GRACE_S``
+    must exceed it (tested). Pure."""
+    return (api_call_worst_s() + SSH_CHECK_TIMEOUT_S
+            + POLL_S + POLL_TIMEOUT_S + POLL_S
+            + POLL_TIMEOUT_S
+            + STOP_WAIT_S + STOP_SSH_S
+            + FETCH_TIMEOUT_S
+            + SSH_CHECK_TIMEOUT_S
+            + api_call_worst_s())
+
+
+def laptop_heartbeat_gap_s() -> float:
+    """The longest the laptop goes between two heartbeats (a poll's or watchdog check's
+    touch of ``.run/laptop``, a fetch's ``.run/fetch-N``) while it works and SSH
+    answers; a touch lands within ``SSH_CONNECT_S`` of its ssh starting. The paths: a
+    fetch (checkpoint or final) touches first, then may run ``FETCH_TIMEOUT_S``; after
+    a checkpoint, the instance status check, then the watchdog check's touch; after the
+    final fetch, remove_key and the status read before terminate; between polls, a
+    poll, the checks without touching, the sleep, the next poll's touch. Polls that
+    fail (SSH gone) count as the laptop away. ``SELF_FRESH_S`` must exceed it plus a
+    watchdog tick (tested). Pure."""
+    after_checkpoint = FETCH_TIMEOUT_S + api_call_worst_s() + SSH_CONNECT_S
+    final = FETCH_TIMEOUT_S + SSH_CHECK_TIMEOUT_S + api_call_worst_s()
+    between_polls = (POLL_TIMEOUT_S + api_call_worst_s() + SSH_CHECK_TIMEOUT_S + POLL_S
+                     + SSH_CONNECT_S)
+    exit_to_fetch = POLL_TIMEOUT_S + STOP_WAIT_S + STOP_SSH_S + SSH_CONNECT_S
+    return max(after_checkpoint, final, between_polls, exit_to_fetch)
+
+
+def instance_key_refusal(env: dict[str, str], share_laptop_key: bool) -> str | None:
+    """Why ``run`` must not start: the instance would hold the laptop's own key
+    (:data:`INSTANCE_KEY_ENV` unset, or the same value) and ``--share-laptop-key`` wasn't
+    given. ``None``: go on. Pure."""
+    own = env.get(INSTANCE_KEY_ENV)
+    if share_laptop_key or (own and own != env.get("LAMBDA_API_KEY")):
+        return None
+    why = "is not set" if not own else "is the same key as LAMBDA_API_KEY"
+    return (f"{INSTANCE_KEY_ENV} {why}: the instance would hold the laptop's full-access key. "
+            f"Make a second API key for it (dashboard, API keys; playbook rule 5), or pass "
+            f"{SHARE_FLAG} for a run you stay with")
+
+
+def self_end(hard_end: float, reserve_s: float) -> float:
+    """When the watchdog terminates at the latest: before the hard end by
+    :data:`SELF_MARGIN_S` (less with a small test reserve), and after the laptop's
+    last chance to fetch (``hard_end - min(TERMINATE_ALLOW_S, reserve / 2)``), so the
+    laptop, when awake, terminates first. Pure."""
+    return hard_end - min(SELF_MARGIN_S, reserve_s / 4)
+
+
 class Redactor:
     """Replaces every secret value, and any ``Bearer ...`` token, in a string. A value that
     is a path (has a ``/`` or starts with ``~``) is also replaced in its expanded and
@@ -352,7 +480,7 @@ class LambdaAPI:
     ``http.client`` protocol error or a cut-off body included). A 429 is retried with
     backoff; requests are spaced ``min_interval`` apart."""
 
-    def __init__(self, base: str, key: str, redact: Redactor, timeout: float = 30,
+    def __init__(self, base: str, key: str, redact: Redactor, timeout: float = API_TIMEOUT_S,
                  min_interval: float = 0.0, rate_wait: float = RATE_WAIT_S) -> None:
         self.base = base.rstrip("/")
         self._key = key
@@ -671,7 +799,10 @@ echo $? > .run/exit.tmp && mv .run/exit.tmp .run/exit
 # The exit code; else "running" while job.sh lives; else "died" (killed, or the instance
 # restarted: no exit code will ever come). The exit file is read again after the liveness
 # check, since job.sh writes it just before it ends.
-POLL_SCRIPT = (f"cd {REMOTE_DIR} || exit 1; if [ -f .run/exit ]; then cat .run/exit; "
+# Every poll first touches the laptop's heartbeat (HEARTBEAT): while it is fresh, the
+# instance's watchdog waits for the laptop instead of terminating (T-SD review R2).
+POLL_SCRIPT = (f"cd {REMOTE_DIR} || exit 1; touch {HEARTBEAT} 2>/dev/null; "
+               "if [ -f .run/exit ]; then cat .run/exit; "
                'elif kill -0 "$(cat .run/pid 2>/dev/null)" 2>/dev/null; then echo running; '
                f"elif [ -f .run/exit ]; then cat .run/exit; else echo {DIED}; fi; "
                "tail -c +{start} .run/log.txt")
@@ -777,7 +908,7 @@ class SSHRemote:
         self.opts = ["-i", os.path.expanduser(key_path), "-o", "BatchMode=yes",
                      "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new",
                      "-o", f"UserKnownHostsFile={known_hosts}", "-o", "ServerAliveInterval=30",
-                     "-o", "ServerAliveCountMax=4", "-o", "ConnectTimeout=10"]
+                     "-o", "ServerAliveCountMax=4", "-o", f"ConnectTimeout={SSH_CONNECT_S}"]
 
     def _ssh(self, command: str, timeout: float, stdin: str | None = None, text: bool = True):
         if stdin is None:
@@ -789,7 +920,7 @@ class SSHRemote:
 
     def ready(self) -> bool:
         try:
-            return self._ssh("true", 30).returncode == 0
+            return self._ssh("true", SSH_CHECK_TIMEOUT_S).returncode == 0
         except subprocess.TimeoutExpired:
             return False
 
@@ -817,9 +948,55 @@ class SSHRemote:
         if "started" not in r.stdout:
             raise RuntimeError(f"could not start the job: {r.stderr.strip()[-300:]}")
 
+    def arm(self, script: str, key: str, args: Callable[[], list[str]], timeout: float) -> str:
+        """Start the self-termination watchdog (``selfterm.py``); its first line of
+        ``SELF_DIR/armed`` (``armed <pid>`` or ``failed: ...``), "" if none came. The
+        script and the key each travel as ssh's *stdin* into files made under ``umask
+        077``; neither is ever in a command line. The key file is removed again here
+        (the watchdog deletes it as soon as it has read it; this covers a watchdog that
+        never started). ``args()`` builds the watchdog's command line immediately before
+        the ssh command that starts it, so its ``--deadline-in`` is computed after the
+        two copies (T-SD review R1)."""
+        def step(command: str, stdin: str) -> None:
+            r = self._ssh(command, timeout, stdin=stdin)
+            if r.returncode:
+                raise RuntimeError(f"arming the watchdog failed: {r.stderr.strip()[-300:]}")
+        step(f"umask 077 && mkdir -p {SELF_DIR} && rm -f {SELF_DIR}/armed {SELF_DIR}/key && "
+             f"cat > {SELF_DIR}/selfterm.py", script)
+        step(f"umask 077 && cat > {SELF_DIR}/key", key)
+        # `cd ~ || exit 1;`, not `cd ~ && nohup ... &`: see start()
+        r = self._ssh(f"cd ~ || exit 1; nohup setsid python3 {SELF_DIR}/selfterm.py "
+                      + " ".join(map(shlex.quote, args()))
+                      + f" > {SELF_DIR}/out.txt 2>&1 < /dev/null & "
+                      f"for i in $(seq 1 {ARM_WAIT_S * 10}); do [ -f {SELF_DIR}/armed ] && break; "
+                      f"sleep 0.1; done; rm -f {SELF_DIR}/key; "
+                      f"head -n 1 {SELF_DIR}/armed 2>/dev/null; true", timeout + ARM_WAIT_S)
+        return r.stdout.strip()
+
+    def watchdog_alive(self) -> str | None:
+        """The watchdog's state, from its ``armed`` file and its pid (the file's last
+        word): ``"alive"`` (``armed <pid>``, running), ``"refused"`` (``failed: key
+        refused ..., pid <pid>``, running: Lambda refuses its key), ``"gone"``
+        (anything else); ``None``: couldn't tell (SSH failed). Also touches the laptop's
+        heartbeat."""
+        r = self._ssh(f"touch {REMOTE_DIR}/{HEARTBEAT} 2>/dev/null; "
+                      f"t=$(head -n 1 {SELF_DIR}/armed 2>/dev/null); "
+                      'pid=${t##* }; '  # the last word
+                      'if ! kill -0 "$pid" 2>/dev/null; then echo gone; else case "$t" in '
+                      f'"{selfterm.REFUSED}"*) echo refused;; "{selfterm.ARMED} "*) echo alive;; '
+                      "*) echo gone;; esac; fi", SSH_CHECK_TIMEOUT_S)
+        out = r.stdout.strip()
+        return out if out in ("alive", "refused", "gone") else None
+
+    def remove_key(self) -> str:
+        """Remove the key file (if it is still there) and return the watchdog's log."""
+        r = self._ssh(f"rm -f {SELF_DIR}/key; tail -n 20 {SELF_DIR}/log.txt 2>/dev/null; true",
+                      SSH_CHECK_TIMEOUT_S)
+        return r.stdout
+
     def poll(self, offset: int) -> tuple[bytes, int | str | None]:
         """New log bytes, and the exit code (``None`` while running, :data:`DIED`)."""
-        r = self._ssh(POLL_SCRIPT.format(start=offset + 1), 60, text=False)
+        r = self._ssh(POLL_SCRIPT.format(start=offset + 1), POLL_TIMEOUT_S, text=False)
         if r.returncode:
             raise RuntimeError("poll failed")
         head, _, rest = r.stdout.partition(b"\n")
@@ -828,7 +1005,7 @@ class SSHRemote:
 
     def stop(self, wait_s: float = STOP_WAIT_S) -> None:
         """TERM every process in the job's session, wait for them to end, then KILL."""
-        self._ssh(STOP_SCRIPT.format(wait=max(1, int(wait_s))), wait_s + 30)
+        self._ssh(STOP_SCRIPT.format(wait=max(1, int(wait_s))), wait_s + STOP_SSH_S)
 
     def fetch(self, patterns: tuple[str, ...], dest: Path, timeout: float, mark: int = 1,
               since: int | None = None, have=()) -> tuple[list[str], list[str]]:
@@ -923,6 +1100,7 @@ class RunState:
     fetch_marks: int = 0  # fetches started: fetch N touches .run/fetch-N on the instance
     fetched_mark: int | None = None  # the marker of the last fetch that completed
     checkpoints: int = 0  # checkpoint fetches that completed
+    self_term: dict = field(default_factory=dict)  # the instance's watchdog (run.json)
 
 
 class Runner:
@@ -938,7 +1116,9 @@ class Runner:
                  lost_launch_s: float = LOST_LAUNCH_S, status_check_s: float = STATUS_CHECK_S,
                  stop_wait_s: float = STOP_WAIT_S, setup_timeout_s: float = SETUP_TIMEOUT_S,
                  keep_awake: bool = True, stream=None,
-                 ask: Callable[[str], str] | None = None) -> None:
+                 ask: Callable[[str], str] | None = None, self_grace_s: float = SELF_GRACE_S,
+                 self_tick_s: float = SELF_TICK_S, self_check_s: float = SELF_CHECK_S,
+                 self_retry_s: float = SELF_RETRY_S, self_fresh_s: float = SELF_FRESH_S) -> None:
         self.root, self.exp, self.exp_path, self.api, self.env = root, exp, exp_path, api, env
         self.remote_factory = remote_factory
         self.approve = approve
@@ -952,6 +1132,10 @@ class Runner:
         self.keep_awake = keep_awake
         self.stream = stream or sys.stderr
         self.ask = ask
+        self.self_grace_s, self.self_tick_s = self_grace_s, self_tick_s
+        self.self_check_s, self.self_retry_s = self_check_s, self_retry_s
+        self.self_fresh_s = self_fresh_s
+        self._cleaning = False  # set first in run()'s finally: the handlers then do nothing
         self.redact = api.redact
         self.state = RunState()
         self.remote = None
@@ -1030,8 +1214,8 @@ class Runner:
         self._log = open(st.run_dir / "log.txt", "a", encoding="utf-8")
         self._log.write("\n".join(self.redact(line) for line in est.lines()) + "\n")
         self.say(f"run {st.run_dir.name}: commit {self.commit[:12]}")
-        old = self._handlers()
         clean = None
+        old = self._handlers()  # nothing between installing the handlers and the try
         try:
             self._awake()
             region = self.env.get("LAMBDA_REGION")
@@ -1051,6 +1235,7 @@ class Runner:
         except Exception as e:  # noqa: BLE001 - every failure ends in the same cleanup
             st.status = f"failed: {type(e).__name__}: {e}"
         finally:
+            self._cleaning = True  # first: a signal from here on can't raise out of finally
             clean = self._cleanup(old)
         if not st.terminated or clean is False or (clean is None and st.launch_uncertain):
             self.say("EXIT 3: termination is not confirmed; an instance may be billing. Run "
@@ -1063,13 +1248,36 @@ class Runner:
         return EXIT_OK if st.status == "ok" else EXIT_FAILED
 
     def _handlers(self) -> dict:
+        """SIGTERM, SIGHUP and SIGINT each end the run phase once. The handler ignores
+        all three *before* it raises, so a second signal (``kill`` twice, a supervisor
+        that retries, Ctrl-C pressed again) landing before :meth:`_cleanup` has set
+        SIG_IGN itself can't raise out of ``run()``'s ``finally`` and skip the
+        termination (T1b review 6). Once ``run()``'s ``finally`` has begun
+        (``_cleaning``, its first statement), a handler returns without raising, so a
+        first signal landing before ``_cleanup``'s own SIG_IGN can't skip the cleanup
+        either (T-SD review R4). SIGINT raises ``KeyboardInterrupt``, as before, so its
+        status ("interrupted (Ctrl-C)") and exit code are unchanged; SIGTERM and SIGHUP
+        raise :class:`Interrupted`. ``_cleanup`` restores the old handlers."""
+        def ignore_signals() -> None:
+            for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+                signal.signal(sig, signal.SIG_IGN)
+
         def raise_interrupted(signum, frame):
+            if self._cleaning:
+                return
+            ignore_signals()
             raise Interrupted(signal.Signals(signum).name)
+
+        def raise_keyboard_interrupt(signum, frame):
+            if self._cleaning:
+                return
+            ignore_signals()
+            raise KeyboardInterrupt
         old = {}
         try:
             for sig in (signal.SIGTERM, signal.SIGHUP):
                 old[sig] = signal.signal(sig, raise_interrupted)
-            old[signal.SIGINT] = signal.signal(signal.SIGINT, signal.default_int_handler)
+            old[signal.SIGINT] = signal.signal(signal.SIGINT, raise_keyboard_interrupt)
         except ValueError:  # not the main thread
             pass
         return old
@@ -1127,6 +1335,7 @@ class Runner:
             "seeds": setup.get("seeds"), "determinism": setup.get("determinism"),
             "dtype": setup.get("dtype"), "experiment_setup": setup,
             "fetched": st.fetched, "not_found": st.missing, "checkpoints": st.checkpoints,
+            "self_termination": st.self_term,
         }
         (st.run_dir / "run.json").write_text(self.redact(json.dumps(data, indent=2)) + "\n")
         write_ledger_row(self.root / "runs" / "ledger.csv", {
@@ -1229,6 +1438,7 @@ class Runner:
         st = self.state
         st.status = "setup"
         setup_end = time.time() + self.setup_timeout_s
+        self._setup_step("arming the instance's self-termination", setup_end, self._arm)
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp) / "tree"
             tree.mkdir()
@@ -1247,6 +1457,80 @@ class Runner:
         self._record()
         if code:
             raise RuntimeError(f"setup failed (exit {code})")
+
+    def _arm(self, timeout: float) -> None:
+        """Start the instance's own watchdog (``selfterm.py``) before anything else runs
+        there: it terminates the instance if the laptop can't (asleep, offline, dead).
+        The key goes over SSH stdin; the watchdog deletes its file once read and keeps it
+        in memory only. A watchdog that doesn't say "armed" fails the run (the laptop
+        then terminates): the safeguard is the point."""
+        st = self.state
+        name, key = instance_key(self.env)
+        end = self_end(self.hard_end, self.reserve_s)
+        start_within = self.setup_timeout_s + self.self_grace_s
+
+        def args() -> list[str]:
+            # called by remote.arm just before the ssh command that starts the watchdog,
+            # whose clock starts at the top of its main(): the deadline is not shifted
+            # by the two copies before it (T-SD review R1)
+            deadline_in = end - time.time()
+            st.self_term["deadline_in_s"] = round(max(1.0, deadline_in))
+            return watchdog_args(instance_id=st.instance_id, api=self.api.base,
+                                 deadline_in=deadline_in, start_within=start_within,
+                                 grace=self.self_grace_s, tick=self.self_tick_s,
+                                 check=self.self_check_s, retry=self.self_retry_s,
+                                 min_interval=self.api.min_interval,
+                                 rate_wait=self.api.rate_wait, fresh=self.self_fresh_s)
+        st.self_term = {"armed": False, "key": name, "key_sent": True,
+                        "grace_s": self.self_grace_s, "fresh_s": self.self_fresh_s,
+                        "start_within_s": start_within}
+        self._record()
+        answer = self.remote.arm(Path(selfterm.__file__).read_text(encoding="utf-8"), key,
+                                 args, timeout=min(60.0, timeout))
+        if not answer.startswith(selfterm.ARMED):
+            raise RuntimeError("the instance's self-termination did not arm: "
+                               + (answer or "no answer"))
+        st.self_term["armed"] = True
+        self._record()
+        self.say(f"self-termination armed on the instance ({name}, held in memory only): "
+                 f"it terminates itself {round(max(1.0, end - time.time()))} s from now at "
+                 f"the latest, {self.self_grace_s:g} s after the commands end (later while "
+                 f"this laptop is at work), or if they haven't started {start_within:g} s "
+                 "from now")
+
+    def _check_watchdog(self) -> None:
+        """Between polls: is the instance's watchdog still alive, and does Lambda still
+        accept its key? Each change is said once, loudly. The run goes on either way:
+        this laptop, awake to see it, still terminates (playbook rule 5)."""
+        st = self.state
+        if not st.self_term.get("armed") or st.self_term.get("alive") is False:
+            return
+        try:
+            state = self.remote.watchdog_alive()
+        except Exception as e:  # noqa: BLE001 - only a check
+            self.say(f"watchdog check failed: {type(e).__name__}")
+            return
+        if state == "gone":
+            st.self_term["alive"] = False
+            self.say("THE INSTANCE'S SELF-TERMINATION WATCHDOG IS GONE: only this laptop can "
+                     "terminate it now. Keep it awake and online until the run ends")
+            self._guard("writing run.json / ledger", self._record)
+        elif state == "refused" and not st.self_term.get("key_refused"):
+            st.self_term["key_refused"] = True
+            self.say(f"LAMBDA REFUSES THE INSTANCE'S KEY ({st.self_term.get('key')}: revoked or "
+                     "expired?): its watchdog can't terminate it, so only this laptop can now. "
+                     "Keep it awake and online until the run ends; the run goes on")
+            self._guard("writing run.json / ledger", self._record)
+        elif state == "alive" and st.self_term.get("key_refused"):
+            st.self_term["key_refused"] = False
+            self.say("Lambda accepts the instance's key again: its watchdog is armed")
+            self._guard("writing run.json / ledger", self._record)
+
+    def _remove_key(self) -> None:
+        log = self.remote.remove_key()
+        self.state.self_term["key_removed"] = True
+        for line in log.splitlines()[-8:]:
+            self.say(f"instance watchdog: {line}")
 
     def _setup_step(self, what: str, setup_end: float, fn: Callable[[float], object]):
         """``fn(timeout)``, the timeout being what is left of setup's own limit (and never
@@ -1319,6 +1603,7 @@ class Runner:
             if time.time() - last_check >= self.status_check_s:
                 last_check = time.time()
                 self._check_instance()
+                self._check_watchdog()
             time.sleep(max(0.0, min(self.poll_s, self.deadline - time.time())))
 
     # -- always ----------------------------------------------------------------------------
@@ -1339,6 +1624,10 @@ class Runner:
             if st.status != "ok":
                 self._guard("stopping the job", lambda: self.remote.stop(self.stop_wait_s))
             self._guard("fetch", self._fetch)
+            if st.self_term.get("key_sent"):
+                # belt: the watchdog deleted the key file when it read it. The watchdog
+                # itself is left running: it is the backstop if terminate below fails
+                self._guard("removing the key from the instance", self._remove_key)
         ids: list[str] | None = None
         try:
             ids = self._ids_to_terminate()
@@ -1644,12 +1933,26 @@ def _fingerprint(pub_text: str) -> str | None:
     return r.stdout.split()[1] if r.returncode == 0 and r.stdout.split() else None
 
 
-def doctor_checks(root: Path, env: dict[str, str], api: LambdaAPI) -> list[tuple[bool, str]]:
-    """Everything a launch needs, checked without launching. Values are never shown."""
+def doctor_checks(root: Path, env: dict[str, str], api: LambdaAPI,
+                  share_laptop_key: bool = False) -> list[tuple[bool, str]]:
+    """Everything a launch needs, checked without launching. Values are never shown.
+    Without a separate :data:`INSTANCE_KEY_ENV` it fails, as ``run`` refuses, unless
+    ``share_laptop_key`` (``--share-laptop-key``, attended runs)."""
     out: list[tuple[bool, str]] = []
     out.append(((root / "lambda.env").exists(), "lambda.env present (gitignored)"))
     for k, line in zip(ENV_KEYS, describe_env(env), strict=True):
         out.append((bool(env.get(k)), line))
+    if env.get(INSTANCE_KEY_ENV):
+        out.append((env[INSTANCE_KEY_ENV] != env.get("LAMBDA_API_KEY"),
+                    f"{INSTANCE_KEY_ENV}: set ({len(env[INSTANCE_KEY_ENV])} characters), "
+                    "a key other than LAMBDA_API_KEY: the instance's watchdog gets it"))
+    elif share_laptop_key:
+        out.append((True, f"{INSTANCE_KEY_ENV}: not set; {SHARE_FLAG}: the instance's "
+                          "watchdog gets a copy of LAMBDA_API_KEY (attended runs only)"))
+    else:
+        out.append((False, f"{INSTANCE_KEY_ENV}: not set: `run` refuses (the instance would "
+                           f"hold LAMBDA_API_KEY); make a second key, or {SHARE_FLAG} for "
+                           "an attended run"))
     for tool in ("ssh", "ssh-keygen", "rsync", "git"):
         out.append((shutil.which(tool) is not None, f"{tool} installed"))
     if sys.platform == "darwin":
@@ -1686,11 +1989,20 @@ def doctor_checks(root: Path, env: dict[str, str], api: LambdaAPI) -> list[tuple
         out.append((not up, f"no instance of this repo is up ({len(up)} up)"))
     except ApiError as e:
         out.append((False, f"API at {api.base}: {e}"))
+    if env.get(INSTANCE_KEY_ENV):
+        other = LambdaAPI(api.base, env[INSTANCE_KEY_ENV], api.redact,
+                          min_interval=api.min_interval, rate_wait=api.rate_wait)
+        try:
+            other.instances()
+            out.append((True, f"the API answers {INSTANCE_KEY_ENV}"))
+        except ApiError as e:
+            out.append((False, f"{INSTANCE_KEY_ENV} at {api.base}: {e}"))
     return out
 
 
-def cmd_doctor(root: Path, env: dict[str, str], api: LambdaAPI) -> int:
-    checks = doctor_checks(root, env, api)
+def cmd_doctor(root: Path, env: dict[str, str], api: LambdaAPI,
+               share_laptop_key: bool = False) -> int:
+    checks = doctor_checks(root, env, api, share_laptop_key)
     for ok, label in checks:
         print(f"{'ok  ' if ok else 'FAIL'}  {api.redact(label)}")
     bad = sum(not ok for ok, _ in checks)
@@ -1705,7 +2017,8 @@ def make_api(env: dict[str, str], min_interval: float | None = None,
     base = env.get("LAMBDA_API_URL") or API_URL
     if min_interval is None:
         min_interval = API_MIN_INTERVAL_S if _is_lambda_host(base) else 0.0
-    redact = Redactor([env.get("LAMBDA_API_KEY", ""), env.get("LAMBDA_SSH_KEY", "")])
+    redact = Redactor([env.get("LAMBDA_API_KEY", ""), env.get("LAMBDA_SSH_KEY", ""),
+                       env.get(INSTANCE_KEY_ENV, "")])
     return LambdaAPI(base, env.get("LAMBDA_API_KEY", ""), redact, min_interval=min_interval,
                      rate_wait=rate_wait)
 
@@ -1714,7 +2027,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     p = argparse.ArgumentParser(prog="scripts/lambda.sh", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
-    sub.add_parser("doctor")
+    s = sub.add_parser("doctor")
+    s.add_argument(SHARE_FLAG, action="store_true", dest="share_laptop_key",
+                   help=f"pass without {INSTANCE_KEY_ENV} (as `run {SHARE_FLAG}` would run)")
     sub.add_parser("types")
     s = sub.add_parser("estimate")
     s.add_argument("experiment")
@@ -1722,6 +2037,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     s.add_argument("experiment")
     s.add_argument("--approve", type=float, default=None,
                    help="the approved worst case in USD; refuses if the estimate is higher")
+    s.add_argument(SHARE_FLAG, action="store_true", dest="share_laptop_key",
+                   help=f"without {INSTANCE_KEY_ENV}, give the instance a copy of "
+                        "LAMBDA_API_KEY; only for a run you stay with (playbook rule 5)")
     sub.add_parser("list")
     s = sub.add_parser("down")
     s.add_argument("instance_id")
@@ -1732,7 +2050,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     api = make_api(env)
     try:
         if args.command == "doctor":
-            return cmd_doctor(root, env, api)
+            return cmd_doctor(root, env, api, args.share_laptop_key)
         if args.command == "types":
             return cmd_types(api)
         if args.command == "estimate":
@@ -1741,6 +2059,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             return cmd_list(api)
         if args.command == "down":
             return cmd_down(api, args.instance_id, args.yes)
+        refusal = instance_key_refusal(env, args.share_laptop_key)
+        if refusal:
+            raise Refused(refusal)
         exp, path = load_experiment(root, args.experiment)
         known = root / ".lambda" / "known_hosts"
         known.parent.mkdir(exist_ok=True)
