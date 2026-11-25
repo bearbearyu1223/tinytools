@@ -15,6 +15,7 @@ Commands (``tinytools <command> --help`` for each one's flags):
     bfcl-rescore    re-judge a bfcl-score replies file with bfcl's checker (no model)
     prompt-view     r1's prompt laid out part by part, its tokens by part, its tool
     reply-view      r1's saved reply laid out: the call beside the reference (no model)
+    disagree-view   r2c and r2c-exact laid out: the arguments that differ, by tool (no model)
     sft-data        the SFT sets: ToolACE truncated (real), random-call per seed (control)
     figures         the post's figures, parsed from the captures, into figures/
     milestone0      six models on the dev split, the model rule's verdict, LoRA vs full timing
@@ -1717,6 +1718,93 @@ def cmd_reply_view(args) -> None:
     rep.close()
 
 
+# -- disagree-view: r2c and r2c-exact, readable ------------------------------------------
+
+
+def cmd_disagree_view(args) -> None:
+    """A readable layout of r2c and r2c-exact from the saved replies: grouped by tool, the
+    arguments that differ, what execution match compared. No model: every saved reply's
+    checks are recomputed here and must equal the saved rows', and the disagreeing tasks
+    must be r2c's and r2c-exact's."""
+    _quiet_hf()
+    from . import disagreeview as dv
+    from . import ours, tasks
+    from .checkers import REL_TOL, call_text, check_reply
+
+    test = {t["id"]: t for t in _load_or_make_tasks(tasks.DEFAULT_SEED)["test"]}
+    capture, replies = args.capture.resolve(), args.replies.resolve()
+    rows = [json.loads(line) for line in replies.read_text(encoding="utf-8").split("\n") if line]
+    if not rows or {r["pass"] for r in rows} != {"greedy"}:
+        sys.exit(f"{replies}: expected greedy replies only")
+    saved_on = {(r["device"], r["dtype"], r["pass"]) for r in rows}
+    if len(saved_on) != 1:
+        sys.exit(f"{replies}: replies saved on more than one device or dtype: {saved_on}")
+    missing = [r["id"] for r in rows if r["id"] not in test]
+    if missing or len({r["id"] for r in rows}) != len(rows):
+        sys.exit(f"{replies}: task ids not in the test split, or repeated")
+    text = capture.read_text(encoding="utf-8")
+    bodies = [section_lines(text, t) for t in (dv.R2C_TITLE, dv.R2C_EXACT_TITLE)]
+    if None in bodies:
+        sys.exit(f"{capture}: no r2c or r2c-exact section")
+    r2c, r2c_exact = (dv.parse_section(b) for b in bodies)
+
+    on_item = progress.items("rechecking the saved replies", len(rows))
+    scored, same_row = [], True
+    for k, r in enumerate(rows, start=1):
+        task = test[r["id"]]
+        c = check_reply(r["reply"], task["reference"])
+        same_row &= (c.outcome, c.exact, c.execution) == (r["outcome"], r["exact"], r["execution"])
+        scored.append(ours.Scored(task, [r["reply"]], [c], [r["hit_cap"]], None, None))
+        on_item(k)
+    exec_only, exact_only = ours.disagreements(scored)
+    same_exec = dv.same_ids([s.task["id"] for s, _ in exec_only], r2c)
+    same_exact = dv.same_ids([s.task["id"] for s, _ in exact_only], r2c_exact)
+    same_calls = all(
+        r2c.calls.get(s.task["id"]) == (call_text(s.task["reference"]["name"],
+                                                  s.task["reference"]["arguments"]),
+                                        call_text(*s.checks[i].call))
+        for s, i in exec_only)
+    if not (same_row and same_exec and same_exact and same_calls):
+        sys.exit(f"recomputed now, the disagreements differ from {capture.name} or "
+                 f"{replies.name}: checks {same_row}, r2c's tasks {same_exec}, r2c-exact's "
+                 f"count {same_exact}, r2c's calls {same_calls}")
+    items = [dv.from_check(s.task, s.checks[i]) for s, i in exec_only]
+    groups = [(dv.group_lines(tool, g), dv.tolerance_line(g, REL_TOL))
+              for tool, g in dv.group_by_tool(items)]  # raises before the file is opened
+
+    device, dtype, pas = saved_on.pop()
+    rep = Report("tinytools disagree-view (r2c, r2c-exact)",
+                 out=OUTPUTS / "r2c-disagree-view.txt")
+    rep.header()  # the device the checks and the tools ran on (no model runs)
+    rep.blank()
+    _wrapped_note(rep, f"A readable layout of r2c and r2c-exact in {capture.relative_to(ROOT)}. "
+                       "No model runs here: the replies are the ones the run saved; the "
+                       "parsing, the checks and the tool runs ran on the device above.")
+    rep.blank()
+    rep.kv("the replies, saved on", f"{device} ({dtype}, {pas})")
+    rep.kv("  in", f"{replies.parent.relative_to(ROOT)}/")
+    rep.note(f"  {replies.name}")
+    rep.kv("replies rechecked", len(rows))
+    rep.kv("checks = the saved rows'", same_row)
+    rep.kv("execution-only tasks = r2c's", same_exec)
+    rep.kv("their calls = r2c's ref: and got:", same_calls)
+    rep.kv("exact-only count = r2c-exact's", same_exact)
+
+    rep.section("Where the two checks disagree, readable")
+    for line in dv.summary_lines(len(exec_only), len(exact_only)):
+        rep.print(line)
+    if groups:
+        rep.note("Only the arguments that differ are shown; the rest are the same.")
+    for lines, tol in groups:
+        rep.blank()
+        for line in lines:
+            rep.print(line, wide_ok=True)  # Han OK'd tables that scroll in the post
+        if tol is not None:
+            for line in textwrap.wrap(tol, WIDTH - 6):
+                rep.note("  " + line)
+    rep.close()
+
+
 # -- the SFT training sets -----------------------------------------------------------
 
 SFT_DIR = DATA / "sft"
@@ -2318,6 +2406,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct",
                    help="whose tokenizer and chat template (default: the post's model)")
     s.set_defaults(fn=cmd_reply_view)
+
+    s = sub.add_parser("disagree-view", help="a readable layout of r2c and r2c-exact from the "
+                       "saved replies: the arguments that differ, by tool (no model)")
+    s.add_argument("--replies", type=Path, default=R1_REPLIES,
+                   help="the replies file the capture's r2c came from (default: the A100 run's)")
+    s.add_argument("--capture", type=Path, default=R1_CAPTURE,
+                   help="the score capture whose r2c and r2c-exact the view must match")
+    s.set_defaults(fn=cmd_disagree_view)
 
     s = sub.add_parser("sft-data", help="the SFT sets: real (truncated), random-call per seed")
     s.add_argument("--seeds", default="1,2,3",

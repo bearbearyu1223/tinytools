@@ -1,0 +1,53 @@
+==========================================================================
+tinytools disagree-view (r2c, r2c-exact)
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+  A readable layout of r2c and r2c-exact in
+  outputs/score-Qwen2.5-1.5B-Instruct-test-greedy-limitall.txt. No model
+  runs here: the replies are the ones the run saved; the parsing, the
+  checks and the tool runs ran on the device above.
+
+  the replies, saved on              cuda (bfloat16, greedy)
+    in                               runs/2026-11-23-main/outputs/
+    score-Qwen2.5-1.5B-Instruct-test-greedy-limitall-replies.jsonl
+  replies rechecked                  1000
+  checks = the saved rows'           yes
+  execution-only tasks = r2c's       yes
+  their calls = r2c's ref: and got:  yes
+  exact-only count = r2c-exact's     yes
+
+--------------------------------------------------------------------------
+Where the two checks disagree, readable
+--------------------------------------------------------------------------
+  execution match yes, exact match no  9 replies (below)
+  exact match yes, execution match no  0 replies
+  Only the arguments that differ are shown; the rest are the same.
+
+  calculator: the expression differs (7)
+    task       reference           model
+    test-0321  2162.09 * 75 / 100  0.75 * 2162.09
+      gives    1621.5675           1621.5675
+    test-0437  3438 * 48 / 100     0.48 * 3438
+      gives    1650.24             1650.24
+    test-0479  1481 * 64 / 100     64 * 1481 / 100
+      gives    947.84              947.84
+    test-0812  4396.3 * 81 / 100   81/100*4396.3
+      gives    3561.0029999999997  3561.003
+    test-0835  2242 * 31 / 100     31/100*2242
+      gives    695.02              695.02
+    test-0951  368 * 77 / 100      77 * 368 / 100
+      gives    283.36              283.36
+    test-0964  1062 * 68 / 100     0.68 * 1062
+      gives    722.16              722.1600000000001
+    2 pairs of results differ; execution match counts results within a
+    relative 1e-06 of each other as the same.
+
+  create_calendar_event: an argument the reference leaves out (2)
+    task       argument   reference   model
+    test-0013  attendees  (left out)  []
+    test-0405  attendees  (left out)  []
+    both calls leave the same calendar
