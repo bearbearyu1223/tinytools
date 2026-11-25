@@ -1,0 +1,65 @@
+{
+  "label": "quick-B-sftsame-seed1",
+  "seed": 1,
+  "start": "quick-B",
+  "sentence": "None of the tools I have can do that.",
+  "settings": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "rank": 16,
+    "alpha": 32.0,
+    "dropout": 0.0,
+    "targets": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "epochs": 1,
+    "lr": 0.0002,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08,
+    "weight_decay": 0.0,
+    "warmup_ratio": 0.03,
+    "batch_rows": 4,
+    "max_length": 3072,
+    "token_budget": 4096,
+    "grad_checkpointing": false,
+    "rows": 32
+  },
+  "plan_sha256": "9a3f05777108fafce0a0c9a8cc504f426ef0ae387e502c185f92cf0905e2f318",
+  "rows": 12,
+  "tokens": 5736,
+  "scored": 335,
+  "steps": 3,
+  "warmup": 1,
+  "init_sha256": "a0843c56ea82762724c5e595d9cf64981b5a0280ae2ccf9515b018e067d8066b",
+  "adapter_sha256": "bd57a338c6183381f2fd9afd1566b5eed54abec10782fce293c26198e15e8e4e",
+  "start_tensor_digest": "8b2776b2170f7dcd710d865a181faa181e38507eff74d5c9ef56a2df5fc25820",
+  "losses": [
+    0.43005574982741784,
+    0.9779260996225718,
+    0.1643816454657193
+  ],
+  "seconds": 10.486821541999234,
+  "note": "",
+  "train_files": {
+    "train.jsonl": "d44888a0368a1b0a718c53b40c83c248441fd265ce3be66dee0f856db71c61ea",
+    "onetool-train.jsonl": "bc4289c6b3b2663501140604151b5a3d52a8400d7c9d4ac08684ffe042642f55"
+  },
+  "rl_run": "outputs/grpo-quick/quick-B-rl-seed1/run.json",
+  "rl_run_sha256": "2bedc813eb7731586c8c304305d89e5ed6498037c9f6964744af353c481a0965",
+  "from_rl": {
+    "steps": 3,
+    "prompts": 4,
+    "fits_weight": 15,
+    "not_fit_weight": 15
+  },
+  "tokenizer": "Qwen/Qwen2.5-0.5B-Instruct",
+  "tokenizer_revision": "7ae557604adf67be50417f59c2c2f167def9a775"
+}

@@ -1,0 +1,57 @@
+==========================================================================
+tinytools grpo-sft-same (quick-B-sftsame-seed1) --quick
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+SFT on the same prompts (fixed before the run)
+--------------------------------------------------------------------------
+  run                                quick-B-sftsame-seed1
+  prompts                            RL seed 1's, 3 steps x 4, in order
+  taken from                         outputs/grpo-quick/quick-B-rl-
+                                     seed1/run.json
+  step mix (weights)                 40 / 15 / 15 / 15 / 15
+  prompt plan sha256                 9a3f05777108fafc (= RL's)
+  targets                            the reference call; where no call is
+                                     expected, the decline sentence
+  decline sentence                   "None of the tools I have can do
+                                     that."
+  rows, tokens, tokens trained       12, 5,736, 335
+  optimizer steps (1 epoch)          3, warmup 1
+  optimizer                          AdamW lr 0.0002 cosine, betas
+                                     0.9/0.999, wd 0
+  new LoRA                           r16, alpha 32
+  new LoRA A init sha256             a0843c56ea827627
+  token budget                       4096
+  determinism                        not set on mps (the CUDA flags only)
+
+--------------------------------------------------------------------------
+The start, checked against its manifest
+--------------------------------------------------------------------------
+  start                              quick-B: 0.5B Instruct + quick SFT,
+                                     SFT seed 1
+  manifest                           outputs/main-quick/real-
+                                     seed1/train.json
+  base model                         Qwen/Qwen2.5-0.5B-Instruct
+  adapter file sha256                d0600eac4c162cd8... (no file sha256
+                                     recorded)
+  adapter tensor digest              8b2776b2170f7dcd... matches
+  embedding rows in the adapter      none
+  chat template (tokenizer)          Qwen/Qwen2.5-0.5B-Instruct @
+                                     7ae557604adf
+  RL seed's run checked              seed, start, train files, plan; all 3
+                                     logged steps' prompts
+  (any difference refuses the run before training)
+
+--------------------------------------------------------------------------
+Training
+--------------------------------------------------------------------------
+  step    loss
+  --------------
+  1     0.4301
+  2     0.9779
+  3     0.1644
+  wall time                          0.2 min

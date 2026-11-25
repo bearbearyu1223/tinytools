@@ -140,6 +140,11 @@ class Generated:
     new_tokens: list[int]
     capped: list[bool]
     seconds: float  # its batch's wall seconds x (its rows / the batch's rows)
+    # Only with ``generate(..., keep_ids=True)`` (post 10's GRPO): each reply's token ids
+    # through its stop token (all of them if capped), and with sampling the log-probability
+    # each was drawn with (the float32 softmax of logits / T, before the fixed-point floor).
+    ids: list[list[int]] = field(default_factory=list)
+    logprobs: list[list[float]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -191,8 +196,11 @@ def _left_pad(rows: list[list[int]], pad: int) -> tuple[torch.Tensor, torch.Tens
 
 @torch.no_grad()
 def _decode(model, rows: list[list[int]], dec: Decoding,
-            rngs: list[random.Random] | None) -> tuple[list[list[int]], int]:
-    """New tokens per row (through its stop token or to the cap) and the steps taken."""
+            rngs: list[random.Random] | None,
+            logprobs: list | None = None) -> tuple[list[list[int]], int]:
+    """New tokens per row (through its stop token or to the cap) and the steps taken.
+    ``logprobs`` (a list, sampling only): filled with each row's per-token log-probability
+    of the token drawn, under the softmax the draw used."""
     device = next(model.parameters()).device
     ids, mask = _left_pad(rows, dec.pad)
     ids, mask = ids.to(device), mask.to(device)  # int64 stays int64: move only
@@ -204,6 +212,7 @@ def _decode(model, rows: list[list[int]], dec: Decoding,
     next_pos = pos[:, -1:] + 1
     cache = out.past_key_values
     produced = []
+    drawn: list[torch.Tensor] = []
     steps = 0
     for step in range(dec.max_new_tokens):
         logits = out.logits[:, -1, :].float()
@@ -216,6 +225,9 @@ def _decode(model, rows: list[list[int]], dec: Decoding,
             draws = [0 if d else scale_draw(rngs[i].getrandbits(DRAW_BITS), totals[i])
                      for i, d in enumerate(done)]
             tok = pick_token(running, torch.tensor(draws, dtype=torch.int64).to(device))
+            if logprobs is not None:
+                drawn.append(torch.log_softmax(logits / dec.temperature, dim=-1)
+                             .gather(-1, tok.unsqueeze(-1)).squeeze(-1))
         tok = torch.where(finished, torch.full_like(tok, dec.pad), tok)
         produced.append(tok)
         finished = finished | (tok.unsqueeze(-1) == stop).any(-1)
@@ -228,15 +240,19 @@ def _decode(model, rows: list[list[int]], dec: Decoding,
         cache = out.past_key_values
         next_pos = next_pos + 1
     new = torch.stack(produced, dim=1).cpu().tolist()
+    if logprobs is not None and drawn:
+        logprobs.extend(torch.stack(drawn, dim=1).cpu().tolist())
     return new, steps
 
 
 def generate(tok, model, keys: list[str], prompts: list[str], *, samples: int,
              temperature: float, seed: int, batch_size: int, max_new_tokens: int,
-             on_done=None) -> Run:
+             on_done=None, keep_ids: bool = False) -> Run:
     """Generate ``samples`` replies for each prompt; ``keys[i]`` (the item id) seeds its
     sampling. Returns one :class:`Generated` per prompt, in the given order, and one
-    :class:`BatchStat` per batch. ``on_done(k)``: k items finished so far."""
+    :class:`BatchStat` per batch. ``on_done(k)``: k items finished so far. ``keep_ids``:
+    also each reply's token ids and, when sampling, their log-probabilities (post 10's
+    GRPO); off, nothing else changes."""
     from .device import sync
 
     if len(keys) != len(prompts):
@@ -259,18 +275,25 @@ def generate(tok, model, keys: list[str], prompts: list[str], *, samples: int,
                                         for i in batch for j in range(samples)]
         sync(device)
         t0 = time.perf_counter()
-        new, steps = _decode(model, rows, dec, rngs)
+        drawn: list | None = [] if keep_ids and rngs is not None else None
+        new, steps = _decode(model, rows, dec, rngs, drawn)
         sync(device)
         seconds = time.perf_counter() - t0
         for k, i in enumerate(batch):
-            texts, lengths, capped = [], [], []
-            for row in new[k * samples:(k + 1) * samples]:
+            texts, lengths, capped, ids, lps = [], [], [], [], []
+            for j, row in enumerate(new[k * samples:(k + 1) * samples]):
                 n = first_stop(row, stop)
                 capped.append(n is None)
+                end = len(row) if n is None else n + 1  # the stop token included
                 n = len(row) if n is None else n
                 lengths.append(n)
                 texts.append(tok.decode(row[:n], skip_special_tokens=False))
-            results[i] = Generated(texts, lengths, capped, seconds * samples / len(rows))
+                if keep_ids:
+                    ids.append(row[:end])
+                    if drawn is not None:
+                        lps.append(drawn[k * samples + j][:end])
+            results[i] = Generated(texts, lengths, capped, seconds * samples / len(rows),
+                                   ids, lps)
         lens = [len(encoded[i]) for i in batch]
         stats.append(BatchStat(len(rows), len(batch), max(lens), min(lens), steps, seconds))
         done += len(batch)

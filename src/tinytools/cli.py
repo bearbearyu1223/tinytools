@@ -28,6 +28,10 @@ Commands (``tinytools <command> --help`` for each one's flags):
                     --reading tagfree: on the tag-free reading
     sft-followup    section 5's follow-ups: ToolACE's no-call wording, BFCL no-call
                     replies and the parameters they ask for, right pooled (no model)
+    grpo-check      post 10, before training: the starts' digests, the reward truth
+                    table, the shuffle check, the prompt plan, SFT-same's set
+    grpo-train      post 10: one GRPO run (--arm rl or control) from a verified start
+    grpo-sft-same   post 10: SFT on exactly the prompts RL seed N drew, in its order
 
 Every command prints a report on stdout (progress goes to stderr) and saves the
 same report under outputs/, so ``tinytools bfcl-score > x.txt`` captures only
@@ -2020,6 +2024,32 @@ def cmd_sft_followup(args) -> None:
     sys.exit(followup.run(ROOT, ROOT / args.source))
 
 
+def cmd_grpo_check(args) -> None:
+    from . import rlrun
+
+    sys.exit(rlrun.run_check(ROOT, args.quick, args.sentence))
+
+
+def cmd_grpo_train(args) -> None:
+    from . import rlrun
+
+    overrides = {k: v for k, v in {
+        "steps": args.steps, "lr": args.lr, "group": args.group, "prompts": args.prompts,
+        "beta": args.beta, "reward": args.reward, "max_new_tokens": args.max_new_tokens,
+        "fits_weight": args.fits_weight, "token_budget": args.token_budget}.items()
+        if v is not None}
+    sys.exit(rlrun.run_grpo(ROOT, args.quick, args.start, args.seed, args.arm, overrides,
+                            args.batch_size))
+
+
+def cmd_grpo_sft_same(args) -> None:
+    from . import rlrun
+
+    checks = {"steps": args.steps, "prompts": args.prompts, "fits_weight": args.fits_weight}
+    sys.exit(rlrun.run_sft_same(ROOT, args.quick, args.start, args.seed, checks,
+                                args.sentence, args.token_budget))
+
+
 # -- entry point -------------------------------------------------------------------
 
 BATCH_HELP = ("sequences per forward pass (an item's samples stay in one batch); default "
@@ -2256,7 +2286,71 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--from", dest="source", default="runs/2026-11-23-main/outputs/main",
                    help="the arm tree to read (read-only; default: the main run's)")
     s.set_defaults(fn=cmd_sft_followup)
+
+    grpo_quick = ("Qwen2.5-0.5B + the quick base-arm SFT adapter (outputs/base-quick/"
+                  "real-seed1), 4 prompts x 8, 96 tokens, 3 steps; outputs/grpo-quick/ "
+                  "(a Mac check; its numbers are not results)")
+    sentence_help = ("SFT-same's decline sentence (H7: Han writes it; default the "
+                     "placeholder)")
+
+    def start_flags(s) -> None:
+        s.add_argument("--quick", action="store_true", help=grpo_quick)
+        s.add_argument("--start", choices=["A", "B"], default="A",
+                       help="A: Qwen2.5-1.5B + post 9's base-arm SFT (default); B: "
+                            "Qwen2.5-1.5B-Instruct + post 9's main SFT")
+        s.add_argument("--seed", type=int, required=True,
+                       help="the run's seed and the SFT start's (RL seed N from SFT seed N)")
+
+    s = sub.add_parser("grpo-check", help="the starts' digests, the reward truth table, the "
+                       "shuffle check, the prompt plan, SFT-same's set (no model)")
+    s.add_argument("--quick", action="store_true", help="the quick start and settings")
+    s.add_argument("--sentence", default=None, help=sentence_help)
+    s.set_defaults(fn=lambda a: cmd_grpo_check(_sentence(a)))
+
+    s = sub.add_parser("grpo-train", help="one GRPO run from a verified start")
+    start_flags(s)
+    s.add_argument("--arm", choices=["rl", "control"], required=True,
+                   help="rl: the real reward; control: rewards shuffled within each group")
+    s.add_argument("--steps", type=int, default=None, help="default 200 (--quick 3)")
+    s.add_argument("--lr", type=float, default=None, help="default 1e-5 (Milestone 1 picks)")
+    s.add_argument("--group", type=int, default=None, help="G, replies per prompt (default 8)")
+    s.add_argument("--prompts", type=int, default=None,
+                   help="P, prompts per step (default 16; --quick 4)")
+    s.add_argument("--beta", type=float, default=None, help="KL coefficient (default 0.04)")
+    s.add_argument("--reward", choices=["strict", "partial"], default=None,
+                   help="strict 0/1 (default) or stage 2's name-gated partial credit")
+    s.add_argument("--max-new-tokens", type=int, default=None, help="default 512 (--quick 96)")
+    s.add_argument("--fits-weight", type=int, default=None,
+                   help="the step mix's one-tool fits weight (default 15; the gate's "
+                        "fallback 25)")
+    s.add_argument("--token-budget", type=int, default=None,
+                   help="update micro-batches, rows x longest row (default 8192; --quick 4096)")
+    s.add_argument("--batch-size", type=int, default=None, help=BATCH_HELP)
+    s.set_defaults(fn=cmd_grpo_train)
+
+    s = sub.add_parser("grpo-sft-same", help="SFT on the prompts RL seed N drew, in order "
+                       "(reads RL seed N's run.json; refuses on any difference)")
+    start_flags(s)
+    rl_check = ("optional check only: the value comes from RL seed N's run.json, and "
+                "a different one here refuses the run")
+    s.add_argument("--steps", type=int, default=None, help="RL's steps; " + rl_check)
+    s.add_argument("--prompts", type=int, default=None, help="RL's P; " + rl_check)
+    s.add_argument("--fits-weight", type=int, default=None,
+                   help="RL's one-tool fits weight; " + rl_check)
+    s.add_argument("--sentence", default=None, help=sentence_help)
+    s.add_argument("--token-budget", type=int, default=None,
+                   help="micro-batch budget (default 8192; --quick 4096)")
+    s.set_defaults(fn=lambda a: cmd_grpo_sft_same(_sentence(a)))
     return p
+
+
+def _sentence(args):
+    """``--sentence`` or the placeholder (grpo.DECLINE_SENTENCE; one config value)."""
+    if args.sentence is None:
+        from .grpo import DECLINE_SENTENCE
+
+        args.sentence = DECLINE_SENTENCE
+    return args
 
 
 if __name__ == "__main__":

@@ -22,3 +22,4 @@ lambda.env
 # quick-mode adapters (a Mac check; tens of MB each)
 /outputs/main-quick/*/adapter.safetensors
 /outputs/main-quick/b0-adapter.safetensors
+/outputs/grpo-quick/*/adapter.safetensors

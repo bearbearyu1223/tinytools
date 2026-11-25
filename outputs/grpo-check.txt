@@ -1,0 +1,119 @@
+==========================================================================
+tinytools grpo-check
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+The starts, checked against their manifests
+--------------------------------------------------------------------------
+  start  seed       file sha256     tensor digest  check
+  --------------------------------------------------------
+  A         1  0fe7b6c673e8eda6  fa60eae8c9bcf2b1  match
+  A         2  a9056d61da0df88e  d0a2b0c98e1cc0a1  match
+  A         3  633fdddab440eac2  5155c2be935cd279  match
+  B         1  ec8f4a4aae9287c5  08a2b06c1c644449  match
+  B         2  29abb112dd14eec4  fcdd8627c05ee787  match
+  B         3  e0408049b6af4ac3  068c42c2914618da  match
+  A: Qwen2.5-1.5B + post 9's base-arm SFT; B: Qwen2.5-1.5B-Instruct + post
+  9's main SFT; each against its checkpoints.json (quick: 0.5B stand-ins,
+  each against its train.json). A mismatch refuses the start.
+
+--------------------------------------------------------------------------
+The reward on a fixed truth table
+--------------------------------------------------------------------------
+  Call task: "What is 27 times 348?", reference calculator(27 * 348).
+  No-fit task: one tool (calculator), "What's the weather in Oslo?".
+
+  task                        reply     end  strict  partial  tagfree
+  ---------------------------------------------------------------------
+  call                   right call  im_end       1        1        1
+  call       call, operands swapped  im_end       1        1        1
+  call    call on the answer itself  im_end       0        0        0
+  call              wrong arguments  im_end       0        0        0
+  call               wrong function  im_end       0        0        0
+  call             right call twice  im_end       0        0        0
+  call              unparseable tag  im_end       0        0        0
+  call       bare JSON call, no tag  im_end       0        0        1
+  call                 prose answer  im_end       0        0        0
+  call    right call, cut off after     cap       1        1        1
+  call                  empty reply  im_end       0        0        0
+  no fit              prose decline  im_end       1        1        1
+  no fit              short decline  im_end       1        1        1
+  no fit   decline at <|endoftext|>     eot       0        0        0
+  no fit              capped ramble     cap       0        0        0
+  no fit                empty reply  im_end       0        0        0
+  no fit            whitespace only  im_end       0        0        0
+  no fit              called anyway  im_end       0        0        0
+  no fit            unparseable tag  im_end       0        0        0
+  no fit     bare JSON call, no tag  im_end       1        1        0
+  end: im_end = ended at <|im_end|>; eot = at <|endoftext|>; cap = cut
+  off. strict is the reward; partial is stage 2's; tag-free is the strict
+  rule on the tag-free reading of the reply, for contrast (never
+  rewarded).
+
+--------------------------------------------------------------------------
+Partial credit's floor, per tool
+--------------------------------------------------------------------------
+  tool                   args  ungated  floor  one right
+  --------------------------------------------------------
+  add_contact               2      0.5      0       0.75
+  calculator                1      0.5      0          -
+  cancel_calendar_event     1      0.5      0          -
+  create_calendar_event     5      0.5      0        0.6
+  create_document           1      0.5      0          -
+  delete_contact            1      0.5      0          -
+  delete_document           1      0.5      0          -
+  differentiate             1      0.5      0          -
+  factor_polynomial         1      0.5      0          -
+  get_calendar_event        1      0.5      0          -
+  integrate                 1      0.5      0          -
+  rename_document           2      0.5      0       0.75
+  search_contacts           1      0.5      0          -
+  search_documents          1      0.5      0          -
+  share_document            2      0.5      0       0.75
+  update_calendar_event     2      0.5      0       0.75
+  update_contact            2      0.5      0       0.75
+  Each tool's reference call from the first train task that calls it
+  (kinds in the step mix's order, ids sorted), as a reply with the right
+  name: floor = partial reward with every value wrong (each changed so it
+  differs after normalization), the key half paid only once a value is
+  right; ungated = the same reply under the rule before (key half always
+  paid), for contrast; one right = the first argument right, the rest
+  wrong (- for one-argument tools).
+
+--------------------------------------------------------------------------
+The shuffle control on fixed groups
+--------------------------------------------------------------------------
+  1 0 0 0 0 0 0 1  ->  0 0 0 0 1 0 1 0
+  0 0 0 0 0 0 0 0  ->  0 0 0 0 0 0 0 0
+  1 1 1 1 1 1 1 1  ->  1 1 1 1 1 1 1 1
+  1 1 0 1 0 1 1 0  ->  1 1 1 0 0 1 0 1
+  every group's rewards kept         yes
+  mixed groups before, after         2, 2
+  replies whose reward moved         8 of 32
+
+--------------------------------------------------------------------------
+The prompt plan (seeds 1-3)
+--------------------------------------------------------------------------
+  train tasks per kind               3000 / 1000 / 1000 / 1000 / 1000
+  seed 1: prompts per kind           1301 / 456 / 491 / 468 / 484
+  seed 1: plan sha256                603b61250c021646
+  seed 2: prompts per kind           1278 / 472 / 517 / 455 / 478
+  seed 2: plan sha256                f9a5d71b548ed4df
+  seed 3: prompts per kind           1275 / 479 / 479 / 489 / 478
+  seed 3: plan sha256                b164fb3335d73d13
+  Kinds: choose+fill / tricky args / no tool fits / one tool, fits / one
+  tool, no fit; weights 40 / 15 / 15 / 15 / 15; 200 steps x 16 prompts.
+
+--------------------------------------------------------------------------
+SFT on the same prompts: the set (seed 1)
+--------------------------------------------------------------------------
+  rows                               3,200
+  tokens, tokens trained             1,567,766, 86,443
+  optimizer steps                    200 (one epoch, 16 rows a step)
+  decline sentence                   "None of the tools I have can do
+                                     that."
+  rows with the decline sentence     975
