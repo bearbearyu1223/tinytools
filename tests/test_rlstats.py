@@ -140,7 +140,7 @@ def test_stage2_rule_reaches_every_rule_and_every_design():
     assert (r.design, r.fired) == (S.PARTIAL, 1)
     r = S.stage2_rule(S.READS_APP, 900, _p5(), 0.5)
     assert (r.design, r.fired) == (S.G16, 2)
-    assert S.stage2_rule(S.KEPT, 300, _p5(), 0.001).fired == 3  # thin
+    assert S.stage2_rule(S.KEPT, S.THIN_GROUPS - 1, _p5(), 0.001).fired == 3  # thin
     assert S.stage2_rule(S.INCONCLUSIVE, 900, _p5(), 0.001).fired == 3
     r = S.stage2_rule(S.KEPT, 900, _p5(), 0.001)
     assert (r.design, r.fired) == (S.BETA0, 4)
@@ -183,7 +183,7 @@ def test_stage2_rule4_kl_boundary_and_missing():
     assert (r.fired, r.design) == (S.UNDECIDED, None)
     assert "undecided" in S.RULE_TEXT[r.fired]
     # ... but the rules before it still fire, and read the tool still gets its default
-    assert S.stage2_rule(S.KEPT, 300, _p5(), float("nan")).fired == 3
+    assert S.stage2_rule(S.KEPT, S.THIN_GROUPS - 1, _p5(), float("nan")).fired == 3
     assert S.stage2_rule(S.READ_TOOL, 900, _p5(), float("nan")).fired == 5
     # the logged (bf16) KL is printed, never read
     r = S.stage2_rule(S.KEPT, 900, _p5(), 0.001, kl_logged=0.5)
@@ -191,8 +191,8 @@ def test_stage2_rule4_kl_boundary_and_missing():
     assert "missing" in dict(S.stage2_rule(S.KEPT, 900, _p5(), float("nan")).lines)[
         "KL fp32, last 50 steps (RL mean)"]
     # the gate: thin is under 400
-    assert S.stage2_rule(S.KEPT, 399, _p5(), 0.001).fired == 3
-    assert S.stage2_rule(S.KEPT, 400, _p5(), 0.001).fired == 4
+    assert S.stage2_rule(S.KEPT, S.THIN_GROUPS - 1, _p5(), 0.001).fired == 3
+    assert S.stage2_rule(S.KEPT, S.THIN_GROUPS, _p5(), 0.001).fired == 4
 
 
 def test_rule_text_names_the_new_conditions():

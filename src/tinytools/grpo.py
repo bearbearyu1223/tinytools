@@ -86,8 +86,8 @@ class Settings:
 
     group: int = 8  # G: replies per prompt
     prompts: int = 16  # P: prompts per step
-    steps: int = 200  # working figure; Milestone 1's p95 sets it
-    lr: float = 1e-5  # Milestone 1 picks from {1e-5, 3e-5}; ties go to 1e-5
+    steps: int = 170  # Milestone 1's p95 (33.3 s/step): stage 2's $15 binds; Han 2026-11-25
+    lr: float = 3e-5  # Milestone 1's pick (plan 3f rule): 232 vs 207 of 280 dev tasks
     clip: float = 0.2
     beta: float = 0.04
     inner_steps: int = 1
@@ -118,7 +118,8 @@ class Settings:
 MAIN = Settings()
 # Quick mode (a Mac pipeline check on Qwen2.5-0.5B, not results): 4 prompts x 8, short
 # replies, 3 steps; every other setting as MAIN.
-QUICK = replace(MAIN, prompts=4, steps=3, max_new_tokens=96, token_budget=4096)
+QUICK = replace(MAIN, prompts=4, steps=3, max_new_tokens=96, token_budget=4096,
+                lr=1e-5)  # pinned: the quick captures predate Milestone 1's pick
 # Stage 2 (plan 3h): one switch each, everything else as the main run.
 STAGE2 = {
     "partial": {"reward": PARTIAL},

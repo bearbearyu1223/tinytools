@@ -61,7 +61,7 @@ BOOT_SEED = 0
 LEVEL = 95
 MARGIN = 5.0  # M = X = 5 points (H2)
 KL_MOVEMENT = 0.01  # stage 2 rule 4: fp32 KL from the start, last 50 steps (placeholder)
-THIN_GROUPS = 400  # stage 2 rule 3: under twice the gate (placeholder)
+THIN_GROUPS = 200  # stage 2 rule 3: the gate (Han 2026-11-25; Milestone 1 gave 228 at 170 steps)
 GATE = 200  # Milestone 1's gate: expected informative one-tool-fits groups (H3)
 ALREADY_CALLS = 0.80  # the branch table: the start already calls on our one-tool fits
 
