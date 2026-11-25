@@ -2555,12 +2555,332 @@ def figure_rerun(theme: Theme, rr: Rerun, out: Path | None = None) -> Path:
 
 
 # --------------------------------------------------------------------------
+# Accuracy before training (section 3): right on each set's call-needing tasks
+# --------------------------------------------------------------------------
+
+FOLLOWUP_RIGHT_TITLE = "Right on our tasks that need a call, pooled"
+OURS_ACCURACY_LABEL = "Our tasks (execution match)"
+BFCL_ACCURACY_LABEL = "BFCL call items (BFCL's checker)"
+
+
+@dataclass(frozen=True)
+class AccuracyBar:
+    label: str
+    right: int
+    n: int
+    share: str  # as a receipt prints it, e.g. "60.0%"
+
+    @property
+    def text(self) -> str:
+        return f"{self.right} of {self.n} ({self.share})"
+
+
+@dataclass(frozen=True)
+class UntrainedAccuracy:
+    model: str
+    bars: tuple[AccuracyBar, ...]  # ours, then BFCL
+
+
+def _call_right(o: Outcomes) -> tuple[int, int]:
+    rows = [r for r in o.rows if r.needs_call]
+    return sum(r.counts[RIGHT] for r in rows), sum(r.n for r in rows)
+
+
+def parse_untrained_accuracy(score: str, bfcl: str, followup: str, sft: str) -> UntrainedAccuracy:
+    """The untrained model's right count on each set's call-needing tasks, from the two
+    greedy captures (r3b and r3a's total rows), each with its rate as a receipt prints
+    it: ours from sft-followup's pooled table (r5-right), BFCL from r5d's ``right``
+    block in sft.txt (r5d-p4). The printed rates must be the counts' own."""
+    from fractions import Fraction
+
+    from .effects import percent
+
+    ours, bf = parse_score_outcomes(score), parse_bfcl_outcomes(bfcl)
+    models = {ours.model.split("/")[-1], bf.model.split("/")[-1], report_model(followup),
+              report_model(sft)}
+    model = same(models, "model (score, bfcl-score, sft-followup, sft-report)")
+    o_right, o_n = _call_right(ours)
+    b_right, b_n = _call_right(bf)
+    rows = {r[0]: r for r in table(section(followup, FOLLOWUP_RIGHT_TITLE),
+                                   ["arm", "right", "seeds"], FOLLOWUP_RIGHT_TITLE)}
+    if "untrained" not in rows:
+        raise CaptureError(f"{FOLLOWUP_RIGHT_TITLE}: no untrained row")
+    m = match(r"(\d+) of (\d+) \((\d+\.\d%)\)", rows["untrained"][1],
+              f"{FOLLOWUP_RIGHT_TITLE}, untrained")
+    if (int(m.group(1)), int(m.group(2))) != (o_right, o_n):
+        raise CaptureError(f"sft-followup's untrained {m.group(1)} of {m.group(2)}, the score "
+                           f"capture's {o_right} of {o_n}")
+    o_share = m.group(3)
+    _, right_block = primary_summary(parse_effects(sft))
+    if (right_block.on, right_block.n) != ("BFCL call items, pooled", b_n):
+        raise CaptureError(f"r5d's right block is on {right_block.on} ({right_block.n}), not "
+                           f"BFCL call items ({b_n})")
+    b_share = f"{right_block.shares['untrained']:.1f}%"
+    for share, right, n, what in ((o_share, o_right, o_n, "ours"),
+                                  (b_share, b_right, b_n, "BFCL")):
+        if share != percent(Fraction(right, n)):
+            raise CaptureError(f"{what}: printed {share}, but {right} of {n} is "
+                               f"{percent(Fraction(right, n))}")
+    return UntrainedAccuracy(model, (AccuracyBar(OURS_ACCURACY_LABEL, o_right, o_n, o_share),
+                                     AccuracyBar(BFCL_ACCURACY_LABEL, b_right, b_n, b_share)))
+
+
+def untrained_accuracy_alt(ua: UntrainedAccuracy) -> str:
+    ours, bf = ua.bars
+    return (f"Two horizontal bars for the untrained {ua.model} on tasks that need a tool call. "
+            f"Our tasks: {ours.right} of {ours.n} right, {ours.share}. BFCL call items: "
+            f"{bf.right} of {bf.n} right, {bf.share}.")
+
+
+def figure_untrained_accuracy(theme: Theme, ua: UntrainedAccuracy,
+                              out: Path | None = None) -> Path:
+    """Two horizontal bars on one 0-100% axis: right on our call-needing tasks and on
+    BFCL's call items, each labelled with its count and the receipt's rate."""
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    fill = outcome_colours(theme)[RIGHT]  # right's colour in untrained-outcomes
+    W = 12.8
+    fig, ax = canvas(W, 4.0)
+    x0, x1 = 3.55, 10.6
+
+    def X(v):
+        return x0 + (x1 - x0) * v
+
+    top = 3.4
+    ax.text(0.2, top + 0.35, "Accuracy before training", ha="left", va="center",
+            fontsize=13.5, fontweight="bold", color=ink)
+    ax.text(0.2, top, f"The untrained {ua.model}, one greedy reply per task", ha="left",
+            va="center", fontsize=10, color=sec)
+    bar_h, pitch = 0.5, 0.85
+    ys = [top - 0.65 - k * pitch for k in range(len(ua.bars))]
+    y_axis = ys[-1] - bar_h / 2 - 0.2
+    for k in range(0, 101, 25):
+        ax.plot([X(k / 100)] * 2, [y_axis, ys[0] + bar_h / 2 + 0.12], color=theme.grid,
+                lw=0.7, zorder=0)
+    for b, y in zip(ua.bars, ys, strict=True):
+        ax.text(x0 - 0.15, y, b.label, ha="right", va="center", fontsize=11, color=ink)
+        end = X(b.right / b.n)
+        ax.add_patch(Rectangle((x0, y - bar_h / 2), end - x0, bar_h, facecolor=fill,
+                               edgecolor=muted, lw=0.72, zorder=3))
+        ax.text(end + 0.12, y, b.text, ha="left", va="center", fontsize=10.5, color=sec)
+    ax.plot([x0, x1], [y_axis, y_axis], color=theme.axis, lw=0.8)
+    for k in range(0, 101, 25):
+        ax.plot([X(k / 100)] * 2, [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
+        ax.text(X(k / 100), y_axis - 0.2, f"{k}%", ha="center", va="center", fontsize=9.5,
+                color=muted)
+    ax.text((x0 + x1) / 2, y_axis - 0.46, "right, % of tasks that need a call", ha="center",
+            va="center", fontsize=10, color=sec)
+    bottom = y_axis - 0.65
+    ax.set_ylim(bottom, top + 0.6)
+    fig.set_size_inches(W, top + 0.6 - bottom)
+    return save_both(fig, "untrained-accuracy", theme, out)
+
+
+# --------------------------------------------------------------------------
+# Group shares (section 6): all wrong / mixed / all right per arm, both models
+# --------------------------------------------------------------------------
+
+GROUPS_NOTE = "Groups, tasks that need a call:"
+GROUPS_HEADERS = ["arm", "tasks", "all wrong", "mixed", "all right", "share", "per 1k"]
+
+
+@dataclass(frozen=True)
+class GroupRow:
+    arm: str       # as printed: "untrained", "SFT 1", "control 1", ...
+    tasks: int
+    all_wrong: int
+    mixed: int
+    all_right: int
+    share: str     # the mixed share as printed, e.g. "49.3%"
+
+
+@dataclass(frozen=True)
+class GroupShares:
+    title: str     # panel_title(): the model, "(base), read tag-free" for the base
+    samples: int
+    temperature: str
+    seeds: int
+    rows: tuple[GroupRow, ...]  # untrained, SFT 1..k, control 1..k
+
+    def drawn(self) -> tuple[GroupRow, ...]:
+        """The rows the figure draws: untrained and the SFT seeds (no control)."""
+        return tuple(r for r in self.rows if not r.arm.startswith("control"))
+
+
+def parse_groups(text: str) -> GroupShares:
+    """r6a's ``Groups, tasks that need a call`` table: each row's three groups sum to its
+    tasks, its share is mixed / tasks as ``effects.percent`` prints it, and the arms are
+    untrained, SFT 1..k and control 1..k for the report's k seeds."""
+    from fractions import Fraction
+
+    from .effects import percent
+
+    hits = section_matching(text, R6A_SETUP_TITLE)
+    if len(hits) != 1:
+        raise CaptureError(f"expected one r6a setup section, found {len(hits)}")
+    body = hits[0][1]
+    where = f"r6a, {GROUPS_NOTE}"
+    rows = table(body, GROUPS_HEADERS, where, start=note_index(body, GROUPS_NOTE, "r6a"))
+    seeds = seed_count(text)
+    want = (["untrained"] + [f"SFT {s}" for s in range(1, seeds + 1)]
+            + [f"control {s}" for s in range(1, seeds + 1)])
+    if [r[0] for r in rows] != want:
+        raise CaptureError(f"{where}: arms {[r[0] for r in rows]}, expected {want}")
+    out = []
+    for r in rows:
+        tasks, wrong, mixed, right = (to_int(c, f"{where}, {r[0]}") for c in r[1:5])
+        if wrong + mixed + right != tasks:
+            raise CaptureError(f"{where}, {r[0]}: {wrong} + {mixed} + {right} != {tasks}")
+        if r[5] != percent(Fraction(mixed, tasks)):
+            raise CaptureError(f"{where}, {r[0]}: share {r[5]}, but {mixed} of {tasks} is "
+                               f"{percent(Fraction(mixed, tasks))}")
+        out.append(GroupRow(r[0], tasks, wrong, mixed, right, r[5]))
+    same((r.tasks for r in out), "tasks per arm")
+    return GroupShares(panel_title(text), *r6a_sampling(text), seeds, tuple(out))
+
+
+def group_row_label(arm: str) -> str:
+    return arm.replace("SFT ", "SFT seed ")
+
+
+def check_group_claims(instruct: GroupShares, base: GroupShares) -> None:
+    """What the caption says: SFT lowers the instruct model's mixed share while raising its
+    all right count, and raises the base model's mixed share while lowering its all wrong."""
+    u, *sft = instruct.drawn()
+    if not all(r.mixed < u.mixed and r.all_right > u.all_right for r in sft):
+        raise CaptureError("instruct: not every SFT seed has fewer mixed and more all right")
+    u, *sft = base.drawn()
+    if not all(r.mixed > u.mixed and r.all_wrong < u.all_wrong for r in sft):
+        raise CaptureError("base: not every SFT seed has more mixed and fewer all wrong")
+
+
+def _list_and(xs: list[str]) -> str:
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def group_shares_caption(instruct: GroupShares, base: GroupShares) -> str:
+    check_group_claims(instruct, base)
+    (iu, *isft), (bu, *bsft) = instruct.drawn(), base.drawn()
+    return ("SFT moves the two models in opposite directions. The instruct model's mixed "
+            f"groups fall from {iu.share} of the tasks to {_list_and([r.share for r in isft])} "
+            f"as tasks become all right; the base model's rise from {bu.share} to "
+            f"{_list_and([r.share for r in bsft])} as tasks leave all wrong.")
+
+
+def group_shares_title(gs: GroupShares) -> str:
+    n = same((r.tasks for r in gs.rows), "tasks")
+    return (f"Groups of {gs.samples} answers at T = {gs.temperature}, on the {n} tasks that "
+            "need a call")
+
+
+def group_shares_alt(instruct: GroupShares, base: GroupShares) -> str:
+    def panel(gs: GroupShares) -> str:
+        u, *sft = gs.drawn()
+        parts = [f"untrained {u.all_wrong} all wrong, {u.mixed} mixed ({u.share}), "
+                 f"{u.all_right} all right"]
+        for k, r in enumerate(sft):
+            name = group_row_label(r.arm) if k == 0 else r.arm.replace("SFT ", "seed ")
+            parts.append(f"{name} {r.all_wrong}, {r.mixed} ({r.share}), {r.all_right}")
+        return "; ".join(parts)
+
+    n = same((r.tasks for gs in (instruct, base) for r in gs.rows), "tasks")
+    return (f"Two panels of stacked horizontal bars titled {group_shares_title(instruct)}. "
+            f"Each bar splits the {n} tasks into all wrong (dark grey), mixed (blue) and all "
+            f"right (light grey). Left, {instruct.title}: {panel(instruct)}. Right, "
+            f"{base.title}: {panel(base)}.")
+
+
+# all wrong darker than all right in both themes, both apart from the surface and the blue
+GROUP_GREYS = {"light": ("#5f5b53", "#d9d6cd"), "dark": ("#5a5751", "#bdb9ae")}
+GROUP_COUNT_MIN = 25  # tasks: a grey segment narrower than this carries no count
+
+
+def figure_group_shares(theme: Theme, panels: list[GroupShares],
+                        out: Path | None = None) -> Path:
+    """Two panels side by side on one task axis: per arm (untrained, SFT seeds) a 100%
+    stacked bar of all wrong, mixed (with its share) and all right."""
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    dark, light = GROUP_GREYS[theme.name]
+    blue = theme.series[0]
+    n = same((r.tasks for gs in panels for r in gs.rows), "tasks")
+    samples = same((gs.samples for gs in panels), "samples per task")
+    same((gs.temperature for gs in panels), "temperature")  # the title names one
+    arms = same((tuple(r.arm for r in gs.drawn()) for gs in panels), "arms")
+    W = 12.8
+    fig, ax = canvas(W, 5.0)
+    label_w = 1.45
+    pw, gap = 4.95, 0.75                      # panel width, gap between the panels
+    starts = [label_w, label_w + pw + gap]
+    top = 4.6
+    ax.text(0.2, top + 0.3, group_shares_title(panels[0]), ha="left", va="center",
+            fontsize=13.5, fontweight="bold", color=ink)
+    segs = (("all wrong", f"all wrong (0 of {samples} right)", dark),
+            ("mixed", "mixed (some right, some wrong)", blue),
+            ("all right", f"all right ({samples} of {samples})", light))
+    lx, ly = 0.2, top - 0.12
+    for _, label, c in segs:
+        ax.add_patch(Rectangle((lx, ly - 0.09), 0.3, 0.18, facecolor=c, edgecolor=muted,
+                               lw=0.6))
+        t = ax.text(lx + 0.4, ly, label, ha="left", va="center", fontsize=10.5, color=sec)
+        lx += 0.4 + text_width(fig, t) + 0.45
+    bar_h, pitch, extra = 0.4, 0.55, 0.15     # extra: the gap after untrained
+    y_title = ly - 0.5
+    ys, y = [], y_title - 0.5
+    for i in range(len(arms)):
+        ys.append(y)
+        y -= pitch + (extra if i == 0 else 0)
+    for i, arm in enumerate(arms):
+        ax.text(starts[0] - 0.12, ys[i], group_row_label(arm), ha="right", va="center",
+                fontsize=10.5, color=ink)
+    y_axis = ys[-1] - bar_h / 2 - 0.15
+    for x0, gs in zip(starts, panels, strict=True):
+        def X(v, x0=x0):
+            return x0 + pw * v / n
+
+        ax.text(x0, y_title, gs.title, ha="left", va="center", fontsize=11.5,
+                fontweight="bold", color=ink)
+        for k in range(0, n + 1, 100):
+            ax.plot([X(k)] * 2, [y_axis, ys[0] + bar_h / 2 + 0.08], color=theme.grid,
+                    lw=0.7, zorder=0)
+        for r, y in zip(gs.drawn(), ys, strict=True):
+            x = x0
+            for (key, _, c), v in zip(segs, (r.all_wrong, r.mixed, r.all_right), strict=True):
+                w = pw * v / n
+                if v:
+                    ax.add_patch(Rectangle((x, y - bar_h / 2), w, bar_h, facecolor=c,
+                                           edgecolor=theme.surface, lw=1.0, zorder=3))
+                if key == "mixed":
+                    t = ax.text(x + w / 2, y, r.share, ha="center", va="center",
+                                fontsize=10, fontweight="bold", color=ink_for(c), zorder=5)
+                    if text_width(fig, t) + 0.1 > w:   # too narrow: beside the bar
+                        t.remove()
+                        ax.text(X(n) + 0.08, y, r.share, ha="left", va="center",
+                                fontsize=10, fontweight="bold", color=blue, zorder=5)
+                elif v >= GROUP_COUNT_MIN:
+                    ax.text(x + w / 2, y, f"{v}", ha="center", va="center", fontsize=9.5,
+                            color=ink_for(c), zorder=5)
+                x += w
+            ax.add_patch(Rectangle((x0, y - bar_h / 2), pw, bar_h, facecolor="none",
+                                   edgecolor=muted, lw=0.72, zorder=4))
+        ax.plot([x0, X(n)], [y_axis, y_axis], color=theme.axis, lw=0.8)
+        for k in range(0, n + 1, 100):
+            ax.plot([X(k)] * 2, [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
+            ax.text(X(k), y_axis - 0.2, f"{k}", ha="center", va="center", fontsize=9.5,
+                    color=muted)
+        ax.text(x0 + pw / 2, y_axis - 0.45, "tasks", ha="center", va="center", fontsize=10,
+                color=sec)
+    bottom = y_axis - 0.65
+    ax.set_ylim(bottom, top + 0.6)
+    fig.set_size_inches(W, top + 0.6 - bottom)
+    return save_both(fig, "group-shares", theme, out)
+
+
+# --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
 
 NAMES = ("tool-call-round-trip", "two-checks", "untrained-outcomes", "toolace-funnel",
          "what-sft-trains", "sft-effects", "group-movements", "base-vs-instruct",
-         "onetool-rerun")
+         "onetool-rerun", "untrained-accuracy", "group-shares")
 
 
 def default_score_capture(model: str = MODEL) -> Path:
@@ -2662,6 +2982,27 @@ def make_figures(only: str | None = None, *, score: Path | None = None,
             _say(f"onetool-rerun: skipped, capture missing: {', '.join(missing)}")
         else:
             render(figure_rerun, parse_rerun(*(p.read_text() for p in paths)))
+    if "untrained-accuracy" in want:
+        paths = [score or OUTPUTS / f"score-{MODEL}-test-greedy-limitall.txt",
+                 bfcl or default_bfcl_capture() or OUTPUTS / f"bfcl-{MODEL}-eval-greedy-limitall.txt",
+                 OUTPUTS / "sft-followup.txt", OUTPUTS / "sft.txt"]
+        missing = [p.name for p in paths if not p.exists()]
+        if missing:
+            _say(f"untrained-accuracy: skipped, capture missing: {', '.join(missing)}")
+        else:
+            ua = parse_untrained_accuracy(*(p.read_text() for p in paths))
+            render(figure_untrained_accuracy, ua)
+            _say(f"untrained-accuracy alt: {untrained_accuracy_alt(ua)}")
+    if "group-shares" in want:
+        paths = [OUTPUTS / "sft.txt", OUTPUTS / "sft-tagfree-base.txt"]
+        missing = [p.name for p in paths if not p.exists()]
+        if missing:
+            _say(f"group-shares: skipped, capture missing: {', '.join(missing)}")
+        else:
+            inst, base = (parse_groups(p.read_text()) for p in paths)
+            render(figure_group_shares, [inst, base])
+            _say(f"group-shares caption: {group_shares_caption(inst, base)}")
+            _say(f"group-shares alt: {group_shares_alt(inst, base)}")
     for p in written:
         _say(f"wrote {p.relative_to(ROOT) if p.is_relative_to(ROOT) else p}")
     return written

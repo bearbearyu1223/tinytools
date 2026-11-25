@@ -614,3 +614,88 @@ def test_fan_keeps_every_neighbour_apart_and_inside():
     assert out[1] == 3.0 and out[0] <= 2.5
     with pytest.raises(ValueError):
         F.fan([0.0, 0.0, 0.0], 0.5, lo=0.0, hi=0.6)
+
+
+# -- untrained-accuracy and group-shares (review-page figure specs) --------------------
+
+SCORE_FULL_TXT = F.OUTPUTS / "score-Qwen2.5-1.5B-Instruct-test-greedy-limitall.txt"
+BFCL_FULL_TXT = F.OUTPUTS / "bfcl-Qwen2.5-1.5B-Instruct-eval-greedy-limitall.txt"
+FOLLOWUP_TXT = F.OUTPUTS / "sft-followup.txt"
+
+
+def _accuracy(followup=None, sft=None):
+    return F.parse_untrained_accuracy(SCORE_FULL_TXT.read_text(), BFCL_FULL_TXT.read_text(),
+                                      followup or FOLLOWUP_TXT.read_text(),
+                                      sft or SFT_TXT.read_text())
+
+
+def test_untrained_accuracy_from_the_captures():
+    ua = _accuracy()
+    assert ua.model == "Qwen2.5-1.5B-Instruct"
+    assert [(b.right, b.n, b.text) for b in ua.bars] == [
+        (480, 800, "480 of 800 (60.0%)"), (766, 900, "766 of 900 (85.1%)")]
+    assert F.untrained_accuracy_alt(ua) == (
+        "Two horizontal bars for the untrained Qwen2.5-1.5B-Instruct on tasks that need a "
+        "tool call. Our tasks: 480 of 800 right, 60.0%. BFCL call items: 766 of 900 right, "
+        "85.1%.")
+
+
+def test_untrained_accuracy_receipts_must_agree_with_the_counts():
+    text = FOLLOWUP_TXT.read_text().replace("480 of 800 (60.0%)", "481 of 800 (60.1%)")
+    with pytest.raises(F.CaptureError, match="481 of 800"):
+        _accuracy(followup=text)
+    text = SFT_TXT.read_text().replace("untrained 85.1%   SFT 51.3%", "untrained 85.2%   SFT 51.3%")
+    with pytest.raises(F.CaptureError, match="85.2%"):
+        _accuracy(sft=text)
+
+
+def test_groups_from_both_reports():
+    inst = F.parse_groups(SFT_TXT.read_text())
+    base = F.parse_groups(BASE_TF_TXT.read_text())
+    assert (inst.samples, inst.temperature, inst.seeds) == (8, "1", 3)
+    assert [(r.arm, r.all_wrong, r.mixed, r.all_right, r.share) for r in inst.drawn()] == [
+        ("untrained", 79, 197, 124, "49.3%"), ("SFT 1", 17, 126, 257, "31.5%"),
+        ("SFT 2", 18, 127, 255, "31.8%"), ("SFT 3", 16, 108, 276, "27.0%")]
+    assert [(r.arm, r.all_wrong, r.mixed, r.all_right, r.share) for r in base.drawn()] == [
+        ("untrained", 376, 24, 0, "6.0%"), ("SFT 1", 19, 170, 211, "42.5%"),
+        ("SFT 2", 20, 197, 183, "49.3%"), ("SFT 3", 20, 172, 208, "43.0%")]
+    assert len(inst.rows) == 7 and all(r.tasks == 400 for r in inst.rows + base.rows)
+    assert base.title == "Qwen2.5-1.5B (base), read tag-free"
+    assert F.group_shares_caption(inst, base) == (
+        "SFT moves the two models in opposite directions. The instruct model's mixed groups "
+        "fall from 49.3% of the tasks to 31.5%, 31.8% and 27.0% as tasks become all right; "
+        "the base model's rise from 6.0% to 42.5%, 49.3% and 43.0% as tasks leave all wrong.")
+    alt = F.group_shares_alt(inst, base)
+    assert "Left, Qwen2.5-1.5B-Instruct: untrained 79 all wrong, 197 mixed (49.3%), 124 all " \
+           "right; SFT seed 1 17, 126 (31.5%), 257; seed 2 18, 127 (31.8%), 255" in alt
+
+
+def test_groups_rows_must_add_up_and_share_must_match():
+    good = "  SFT 1        400         17    126        257  31.5%    39.4"
+    text = SFT_TXT.read_text()
+    assert text.count(good) == 1
+    with pytest.raises(F.CaptureError, match="!= 400"):
+        F.parse_groups(text.replace(good, good.replace(" 17 ", " 18 ")))
+    with pytest.raises(F.CaptureError, match="share 31.6%"):
+        F.parse_groups(text.replace(good, good.replace("31.5%", "31.6%")))
+
+
+def test_group_caption_checks_its_direction():
+    inst = F.parse_groups(SFT_TXT.read_text())
+    base = F.parse_groups(BASE_TF_TXT.read_text())
+    with pytest.raises(F.CaptureError, match="instruct"):
+        F.check_group_claims(base, base)
+    with pytest.raises(F.CaptureError, match="base"):
+        F.check_group_claims(inst, inst)
+
+
+def test_new_figures_render_both_themes(tmp_path):
+    ua = _accuracy()
+    panels = [F.parse_groups(SFT_TXT.read_text()), F.parse_groups(BASE_TF_TXT.read_text())]
+    names = []
+    for theme in F.THEMES:
+        with F.styled(theme):
+            names.append(F.figure_untrained_accuracy(theme, ua, out=tmp_path).name)
+            names.append(F.figure_group_shares(theme, panels, out=tmp_path).name)
+    assert names == ["untrained-accuracy-light.png", "group-shares-light.png",
+                     "untrained-accuracy-dark.png", "group-shares-dark.png"]
