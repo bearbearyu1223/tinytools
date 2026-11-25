@@ -1,0 +1,57 @@
+==========================================================================
+tinytools reply-view (test-0013)
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+  A readable layout of r1b in
+  outputs/score-Qwen2.5-1.5B-Instruct-test-greedy-limitall.txt. No model
+  runs here: the reply is the one the run saved; the parsing, the checks,
+  the tool run and the chat template ran on the device above.
+
+  task                               test-0013 (tricky arguments,
+                                     create_calendar_event)
+  tokenizer and chat template        Qwen/Qwen2.5-1.5B-Instruct
+  the reply, saved on                cuda (bfloat16, greedy)
+    in                               runs/2026-11-23-main/outputs/
+    score-Qwen2.5-1.5B-Instruct-test-greedy-limitall-replies.jsonl
+  reply = r1b's raw reply            yes
+  checks = r1b's = the saved row's   yes
+  tool result = the saved row's      yes
+  next turn = r1b's                  yes
+
+--------------------------------------------------------------------------
+The model's reply, parsed and run, readable
+--------------------------------------------------------------------------
+  The model's reply, up to the end-of-turn token:
+    <tool_call>
+    {"name": "create_calendar_event",
+     "arguments": {"title": "Coffee chat", "date": "2026-04-04",
+                   "start_time": "14:30", "duration_minutes": 180,
+                   "attendees": []}}
+    </tool_call>
+    (one line in the reply; broken here after commas)
+
+  The call, parsed, beside the reference:
+    tool              create_calendar_event  create_calendar_event
+    argument          model                  reference
+    title             "Coffee chat"          "Coffee chat"
+    date              "2026-04-04"           "2026-04-04"
+    start_time        "14:30"                "14:30"
+    duration_minutes  180                    180
+    attendees         []                     (left out)
+
+  exact match      no
+  execution match  yes
+  outcome          right
+
+  What the program writes back, as the next turn:
+    <|im_start|>user
+    <tool_response>
+    {"created": {"id": "evt-079", "date": "2026-04-04",
+                 "start_time": "14:30", "duration_minutes": 180,
+                 "title": "Coffee chat", "attendees": []}}
+    </tool_response><|im_end|>
+    (one line in the turn; broken here after commas)

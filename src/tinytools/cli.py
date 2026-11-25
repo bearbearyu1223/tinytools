@@ -14,6 +14,7 @@ Commands (``tinytools <command> --help`` for each one's flags):
     rescore         re-check a score replies file with the current checkers (no model)
     bfcl-rescore    re-judge a bfcl-score replies file with bfcl's checker (no model)
     prompt-view     r1's prompt laid out part by part, its tokens by part, its tool
+    reply-view      r1's saved reply laid out: the call beside the reference (no model)
     sft-data        the SFT sets: ToolACE truncated (real), random-call per seed (control)
     figures         the post's figures, parsed from the captures, into figures/
     milestone0      six models on the dev split, the model rule's verdict, LoRA vs full timing
@@ -1612,6 +1613,102 @@ def cmd_prompt_view(args) -> None:
     rep.close()
 
 
+# -- reply-view: r1's reply, readable --------------------------------------------------
+
+R1_CAPTURE = OUTPUTS / "score-Qwen2.5-1.5B-Instruct-test-greedy-limitall.txt"  # the A100 run's
+R1_REPLIES = (ROOT / "runs" / "2026-11-23-main" / "outputs"
+              / "score-Qwen2.5-1.5B-Instruct-test-greedy-limitall-replies.jsonl")
+R1B_TITLE = "The model's reply, parsed and run"
+
+
+def cmd_reply_view(args) -> None:
+    """A readable layout of r1b from the saved reply: the reply, the call beside the
+    reference, the checks, the next turn. No model: the checkers, the tool and the
+    tokenizer's chat template run here, and every piece must equal the capture's r1b."""
+    _quiet_hf()
+    from . import ours, replyview, tasks
+    from .checkers import check_reply
+    from .train import load_tokenizer
+
+    test = _load_or_make_tasks(tasks.DEFAULT_SEED)["test"]
+    task = ours.r1_task(test)
+    capture, replies = args.capture.resolve(), args.replies.resolve()
+    rows = [json.loads(line) for line in replies.read_text(encoding="utf-8").split("\n") if line]
+    row = [r for r in rows if r["id"] == task["id"] and r["pass"] == "greedy"]
+    if len(row) != 1:
+        sys.exit(f"{replies}: {len(row)} greedy replies to {task['id']}, expected 1")
+    row = row[0]
+    raw = row["reply"]
+    text = capture.read_text(encoding="utf-8")
+    head = f"One task, whole: {task['id']} ({task['kind']}, {task['tool']})"
+    body = section_lines(text, R1B_TITLE)
+    if section_lines(text, head) is None or body is None:
+        sys.exit(f"{capture}: no r1 block for {task['id']}")
+    blocks = replyview.capture_blocks(body)
+    if blocks.get("raw reply (up to the end-of-turn token)") != raw:
+        sys.exit(f"the saved reply differs from {capture.name}'s r1b")
+
+    c = check_reply(raw, task["reference"])
+    if c.call is None or c.reply_run is None:
+        sys.exit("r1's reply has no single call that ran; nothing to lay out")
+    yn = {True: "yes", False: "no"}
+    checks = (c.outcome, c.exact, c.execution)
+    same_checks = (f"  {'outcome':<34} {c.outcome}" in body
+                   and f"  {'exact match / execution match':<34} "
+                       f"{yn[c.exact]} / {yn[c.execution]}" in body)
+    same_row = checks == (row["outcome"], row["exact"], row["execution"])
+    same_result = c.reply_run.result == row["result"]
+    turn = replyview.next_turn(load_tokenizer(args.model), task, c.call, c.reply_run.result)
+    same_turn = blocks.get("the tool's result, fed back as the next turn") == turn
+    if not (same_checks and same_row and same_result and same_turn):
+        sys.exit(f"recomputed now, r1b differs from {capture.name} or {replies.name}: checks "
+                 f"{same_checks}, row {same_row}, result {same_result}, next turn {same_turn}")
+
+    ind = " " * 4
+    rep = Report(f"tinytools reply-view ({task['id']})", out=OUTPUTS / "r1-reply-view.txt")
+    rep.header()  # the device the checks, the tool and the template ran on (no model runs)
+    rep.blank()
+    _wrapped_note(rep, f"A readable layout of r1b in {capture.relative_to(ROOT)}. No model runs "
+                       "here: the reply is the one the run saved; the parsing, the checks, the "
+                       "tool run and the chat template ran on the device above.")
+    rep.blank()
+    rep.kv("task", f"{task['id']} ({task['kind']}, {task['tool']})", wrap=True)
+    rep.kv("tokenizer and chat template", args.model)
+    rep.kv("the reply, saved on", f"{row['device']} ({row['dtype']}, {row['pass']})")
+    rep.kv("  in", f"{replies.parent.relative_to(ROOT)}/")
+    rep.note(f"  {replies.name}")
+    rep.kv("reply = r1b's raw reply", True)
+    rep.kv("checks = r1b's = the saved row's", True)
+    rep.kv("tool result = the saved row's", True)
+    rep.kv("next turn = r1b's", True)
+
+    rep.section(R1B_TITLE + ", readable")
+    rep.note("The model's reply, up to the end-of-turn token:")
+    shown = replyview.readable(raw, WIDTH - len(ind))
+    for line in shown.lines:
+        rep.print((ind + line).rstrip())
+    note = replyview.broken_note(shown.broken, "the reply")
+    if note:
+        rep.print(ind + note)
+    rep.blank()
+    rep.note("The call, parsed, beside the reference:")
+    for line in replyview.call_table(c.call, task["reference"], WIDTH - len(ind)):
+        rep.print(ind + line)
+    rep.blank()
+    rep.kv("exact match", c.exact, width=16)
+    rep.kv("execution match", c.execution, width=16)
+    rep.kv("outcome", c.outcome, width=16)
+    rep.blank()
+    rep.note("What the program writes back, as the next turn:")
+    shown = replyview.readable(turn, WIDTH - len(ind))
+    for line in shown.lines:
+        rep.print((ind + line).rstrip())
+    note = replyview.broken_note(shown.broken, "the turn")
+    if note:
+        rep.print(ind + note)
+    rep.close()
+
+
 # -- the SFT training sets -----------------------------------------------------------
 
 SFT_DIR = DATA / "sft"
@@ -2197,6 +2294,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct",
                    help="whose tokenizer and chat template (default: the post's model)")
     s.set_defaults(fn=cmd_prompt_view)
+
+    s = sub.add_parser("reply-view", help="a readable layout of r1b from the saved reply: the "
+                       "call beside the reference, the next turn (no model)")
+    s.add_argument("--replies", type=Path, default=R1_REPLIES,
+                   help="the replies file the capture's r1b came from (default: the A100 run's)")
+    s.add_argument("--capture", type=Path, default=R1_CAPTURE,
+                   help="the score capture whose r1b the view must match")
+    s.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct",
+                   help="whose tokenizer and chat template (default: the post's model)")
+    s.set_defaults(fn=cmd_reply_view)
 
     s = sub.add_parser("sft-data", help="the SFT sets: real (truncated), random-call per seed")
     s.add_argument("--seeds", default="1,2,3",
