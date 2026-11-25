@@ -16,6 +16,7 @@ Commands (``tinytools <command> --help`` for each one's flags):
     prompt-view     r1's prompt laid out part by part, its tokens by part, its tool
     reply-view      r1's saved reply laid out: the call beside the reference (no model)
     disagree-view   r2c and r2c-exact laid out: the arguments that differ, by tool (no model)
+    bfcl-examples   a right and a wrong saved BFCL reply per call category (no model)
     sft-data        the SFT sets: ToolACE truncated (real), random-call per seed (control)
     figures         the post's figures, parsed from the captures, into figures/
     milestone0      six models on the dev split, the model rule's verdict, LoRA vs full timing
@@ -1080,7 +1081,25 @@ def cmd_check_demo(args) -> None:
         rep.note("this call's result:")
         _block(rep, _brief(c.reply_run.result))
         rep.kv("execution match compared", _compared(ref["name"], c))
+    _expression_trees(rep)
     rep.close()
+
+
+def _expression_trees(rep: Report) -> None:
+    """check-demo's last section: spellings of 348 * 27, the tree exact match compares,
+    and exact match's verdict, through check_reply as above (exprtree.py)."""
+    from . import exprtree
+    from .checkers import call_text, check_reply
+
+    def exact(expr: str, reference: str) -> bool:
+        raw = f"<tool_call>\n{call_text('calculator', {'expression': expr})}\n</tool_call>"
+        return check_reply(raw, {"name": "calculator",
+                                 "arguments": {"expression": reference}}).exact
+
+    lines = exprtree.table_lines(exprtree.expression_rows(exact))  # raises before printing
+    rep.section(exprtree.EXPRESSION_TITLE)
+    for line in lines:
+        rep.print(line)
 
 
 def _compared(name: str, c) -> str:
@@ -1805,6 +1824,143 @@ def cmd_disagree_view(args) -> None:
     rep.close()
 
 
+# -- bfcl-examples: a right and a wrong reply per BFCL call category ----------------------
+
+BFCL_EXAMPLES_CAPTURE = (ROOT / "runs" / "2026-11-23-main" / "outputs"
+                         / "bfcl-Qwen2.5-1.5B-Instruct-eval-greedy-limitall.txt")
+BFCL_EXAMPLES_REPLIES = BFCL_EXAMPLES_CAPTURE.with_name(
+    "bfcl-Qwen2.5-1.5B-Instruct-eval-greedy-limitall-replies.jsonl")
+
+
+def cmd_bfcl_examples(args) -> None:
+    """One right and one wrong saved BFCL reply per call category, by a fixed rule (no
+    model): the request, the functions offered, the calls, BFCL's accepted values. Every
+    shown reply is rechecked with bfcl.judge_detail and must equal its saved row."""
+    _quiet_hf()
+    from . import bfcl
+    from . import bfclexamples as bx
+
+    capture, replies = args.capture.resolve(), args.replies.resolve()
+    rows = [json.loads(line) for line in replies.read_text(encoding="utf-8").split("\n") if line]
+    saved_on = {(r["device"], r["dtype"]) for r in rows}
+    if len(saved_on) != 1 or {r.get("sample", 0) for r in rows} != {0}:
+        sys.exit(f"{replies}: expected one greedy reply per item, from one device and dtype")
+    text = capture.read_text(encoding="utf-8")
+    copy = OUTPUTS / capture.name
+    same_copy = copy == capture or (copy.exists() and copy.read_bytes() == capture.read_bytes())
+    body = section_lines(text, bx.NEED_CALL_TITLE)
+    if body is None or not same_copy:
+        sys.exit(f"{capture}: no '{bx.NEED_CALL_TITLE}' section, or it differs from {copy}")
+    table = bx.parse_need_call_table(body)
+
+    h = bfcl.handler()
+    picked, problems = [], []
+    for cat in bx.CALL_CATEGORIES:
+        items = bfcl.load_items(cat, None, split="eval")
+        mine = [r for r in rows if r["category"] == cat]
+        if [r["id"] for r in mine] != [it.id for it in items]:
+            sys.exit(f"{replies.name}: the {cat} replies are not BFCL's eval items in file order")
+        counts = bx.outcome_counts(mine)
+        if table.get(bx.short_category(cat)) != counts:
+            problems.append(f"{cat}: outcome counts differ from {capture.name}'s table")
+        wrong, n_wrong = bx.most_common_wrong(counts)
+        by_id = {it.id: it for it in items}
+        shown = []
+        for label, r in (("right", bx.first_with(mine, bx.RIGHT)),
+                         ("wrong", bx.first_with(mine, wrong))):
+            item = by_id[r["id"]]
+            v, res, decoded = bfcl.judge_detail(h, item, r["reply"])
+            if (v.outcome, v.bfcl_valid, v.error_type) != (r["outcome"], r["bfcl_valid"],
+                                                          r["bfcl_error_type"]):
+                problems.append(f"{r['id']}: rechecked {v} but the saved row says "
+                                f"{r['outcome']}, {r['bfcl_valid']}, {r['bfcl_error_type']!r}")
+            shown.append((label, r, item, v, res, decoded))
+        picked.append((cat, counts, wrong, n_wrong, shown))
+    if problems:
+        sys.exit("bfcl-examples: " + "; ".join(problems))
+
+    device, dtype = saved_on.pop()
+    rep = Report("tinytools bfcl-examples", out=OUTPUTS / "bfcl-examples.txt")
+    rep.header()  # the device BFCL's checker ran on (no model runs)
+    rep.blank()
+    _wrapped_note(rep, "A right and a wrong reply per BFCL call category, from the replies "
+                       "the run saved. No model runs here: the decoding and BFCL's checker "
+                       "ran on the device above.")
+    rep.blank()
+    rep.kv("the replies, saved on", f"{device} ({dtype}, greedy)")
+    rep.kv("  in", f"{replies.parent.relative_to(ROOT)}/")
+    rep.note(f"  {replies.name}")
+    rep.kv("their capture", capture.name, wrap=True)
+    rep.kv("  = outputs/'s copy, byte for byte", same_copy)
+    rep.kv("outcome counts = its table", True)
+    rep.kv("replies shown, rechecked = saved", True)
+
+    rep.section("How the examples are chosen")
+    _wrapped_note(rep, bx.RULE)
+    rep.blank()
+    rep.table(["category", "wrong replies", "most common wrong", "replies"],
+              [[bx.short_category(c), sum(n for o, n in counts.items() if o != bx.RIGHT), w, n]
+               for c, counts, w, n, _ in picked])
+    for c, counts, w, _, _ in picked:
+        for other in bx.tied_with(counts, w):
+            _wrapped_note(rep, f"{bx.short_category(c)}: {other} ties with {w}; {w} comes "
+                               "first in the table.")
+
+    for cat, _, _, _, shown in picked:
+        for label, r, item, v, res, decoded in shown:
+            _bfcl_example(rep, bx, cat, label, r, item, v, res, decoded)
+    rep.close()
+
+
+def _bfcl_example(rep: Report, bx, cat, label, r, item, v, res, decoded) -> None:
+    def wide(line: str) -> None:
+        rep.print(line, wide_ok=len(line) > WIDTH)  # Han OK'd lines that scroll in the post
+
+    rep.section(f"{bx.short_category(cat)}, {label}: {r['id']}")
+    for m in item.messages:
+        rep.note("request:" if m["role"] == "user" else f"{m['role']} message:")
+        rep.note("  " + bx.cut_request(m["content"]), wrap=True)
+    rep.kv("functions offered", ", ".join(f["name"] for f in item.prompt_functions), wrap=True)
+    calls = decoded if isinstance(decoded, list) else []
+    rep.note("the model's call:" if len(calls) == 1 else "the model's calls:")
+    if calls:
+        for c in calls:
+            (name, args), = c.items()
+            wide("    " + bx.call_line(name, args))
+    else:
+        _block(rep, r["reply"])
+    many = len(item.ground_truth) > 1
+    rep.note("BFCL accepts, per argument:")
+    for k, call in enumerate(item.ground_truth, start=1):
+        (name, params), = call.items()
+        ind = "    "
+        if many:
+            rep.note(f"  call {k}: {name}")
+            ind = "      "
+        w = max((len(p) for p in params), default=0)
+        for p, options in params.items():
+            for line in bx.accepted_lines(f"{ind}{p:<{w}}  ", options, WIDTH):
+                wide(line)
+    rep.kv("outcome", v.outcome)
+    if label == "right":
+        return
+    if 2 + 34 + 1 + len(v.error_type) <= WIDTH:
+        rep.kv("bfcl error type", v.error_type)
+    else:
+        rep.note("bfcl error type:")
+        rep.note("  " + v.error_type)
+    fails = bx.failing_arguments(res)
+    if fails:
+        where = sorted({(f"call {i}, " if i is not None else "") + p for i, p, _ in fails})
+        rep.kv("the first argument BFCL rejects", "; ".join(where), wrap=True)
+    elif v.error_type.endswith(":wrong_count"):
+        rep.kv("calls", f"{len(decoded or [])} given, {len(item.ground_truth)} expected")
+    rep.note("BFCL's message:")
+    msgs = bx.bfcl_messages(res) + [m for _, _, m in fails if m not in bx.bfcl_messages(res)]
+    for msg in msgs:
+        rep.note("  " + msg, wrap=True)
+
+
 # -- the SFT training sets -----------------------------------------------------------
 
 SFT_DIR = DATA / "sft"
@@ -2414,6 +2570,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--capture", type=Path, default=R1_CAPTURE,
                    help="the score capture whose r2c and r2c-exact the view must match")
     s.set_defaults(fn=cmd_disagree_view)
+
+    s = sub.add_parser("bfcl-examples", help="a right and a wrong saved BFCL reply per call "
+                       "category, by a fixed rule (no model)")
+    s.add_argument("--replies", type=Path, default=BFCL_EXAMPLES_REPLIES,
+                   help="a bfcl-score eval replies file (default: the A100 run's 1.5B-Instruct)")
+    s.add_argument("--capture", type=Path, default=BFCL_EXAMPLES_CAPTURE,
+                   help="its capture, whose outcome table the replies must match")
+    s.set_defaults(fn=cmd_bfcl_examples)
 
     s = sub.add_parser("sft-data", help="the SFT sets: real (truncated), random-call per seed")
     s.add_argument("--seeds", default="1,2,3",

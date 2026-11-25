@@ -1,0 +1,210 @@
+==========================================================================
+tinytools bfcl-examples
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+  A right and a wrong reply per BFCL call category, from the replies the
+  run saved. No model runs here: the decoding and BFCL's checker ran on
+  the device above.
+
+  the replies, saved on              cuda (bfloat16, greedy)
+    in                               runs/2026-11-23-main/outputs/
+    bfcl-Qwen2.5-1.5B-Instruct-eval-greedy-limitall-replies.jsonl
+  their capture                      bfcl-Qwen2.5-1.5B-Instruct-eval-
+                                     greedy-limitall.txt
+    = outputs/'s copy, byte for byte yes
+  outcome counts = its table         yes
+  replies shown, rechecked = saved   yes
+
+--------------------------------------------------------------------------
+How the examples are chosen
+--------------------------------------------------------------------------
+  right: the first right reply in BFCL's file order. wrong: the first
+  reply, in the same order, whose outcome is the category's most common
+  wrong outcome (a tie goes to the outcome listed first in the capture's
+  table).
+
+  category   wrong replies      most common wrong  replies
+  ----------------------------------------------------------
+  simple                34        wrong arguments       32
+  multiple              25        wrong arguments       23
+  parallel              34  wrong number of calls       15
+  par_multi             41        wrong arguments       29
+  parallel: wrong arguments ties with wrong number of calls; wrong number
+  of calls comes first in the table.
+
+--------------------------------------------------------------------------
+simple, right: simple_python_1
+--------------------------------------------------------------------------
+  request:
+    Calculate the factorial of 5 using math functions.
+  functions offered                  math.factorial
+  the model's call:
+    math.factorial(number=5)
+  BFCL accepts, per argument:
+    number  5
+  outcome                            right
+
+--------------------------------------------------------------------------
+simple, wrong: simple_python_13
+--------------------------------------------------------------------------
+  request:
+    Calculate the area under the curve y=x^2 from x=1 to x=3.
+  functions offered                  calculate_area_under_curve
+  the model's call:
+    calculate_area_under_curve(function="lambda x: x ** 2", interval=[1, 3])
+  BFCL accepts, per argument:
+    function  "x**2" or "lambda x: x**2" or "y=x**2"
+    interval  [1.0, 3.0]
+    method    (may be left out) or "trapezoidal"
+  outcome                            wrong arguments
+  bfcl error type                    type_error:nested
+  the first argument BFCL rejects    interval
+  BFCL's message:
+    Nested type checking failed for parameter 'interval'. Expected outer
+    type array with inner type <class 'float'>. Parameter value: [1, 3].
+
+--------------------------------------------------------------------------
+multiple, right: multiple_0
+--------------------------------------------------------------------------
+  request:
+    Can I find the dimensions and properties of a triangle, if I know its
+    three sides are 5 units, 4 units and 3 units long?
+  functions offered                  triangle_properties.get,
+                                     circle_properties.get
+  the model's call:
+    triangle_properties.get(side1=5, side2=4, side3=3, get_area=True, get_perimeter=True, get_angles=True)
+  BFCL accepts, per argument:
+    side1          5
+    side2          4
+    side3          3
+    get_area       (may be left out) or True
+    get_perimeter  (may be left out) or True
+    get_angles     (may be left out) or True
+  outcome                            right
+
+--------------------------------------------------------------------------
+multiple, wrong: multiple_10
+--------------------------------------------------------------------------
+  request:
+    I need to delete some columns from my employees database on
+    personal_data table. I want to remove their email addresses and social
+    security numbers to respect privacy.
+  functions offered                  database.modify_columns,
+                                     database.create_backup
+  the model's call:
+    database.modify_columns(db_name="personal_data", table="employees", operation="delete", columns=["email", "ssn"])
+  BFCL accepts, per argument:
+    db_name    "employees"
+    table      "personal_data"
+    operation  "delete"
+    columns    ["email", "ssn"]
+               or ["ssn", "email"]
+               or ["email", "social_security_number"]
+               or ["social_security_number", "email"]
+               or ["email", "social security number"]
+               or ["social security number", "email"]
+  outcome                            wrong arguments
+  bfcl error type                    value_error:string
+  the first argument BFCL rejects    db_name
+  BFCL's message:
+    Invalid value for parameter 'db_name': 'personal_data'. Expected one
+    of ['employees']. Case insensitive.
+
+--------------------------------------------------------------------------
+parallel, right: parallel_0
+--------------------------------------------------------------------------
+  request:
+    Play songs from the artists Taylor Swift and Maroon 5, with a play
+    time of 20 minutes and 15 minutes respectively, on Spotify.
+  functions offered                  spotify.play
+  the model's calls:
+    spotify.play(artist="Taylor Swift", duration=20)
+    spotify.play(artist="Maroon 5", duration=15)
+  BFCL accepts, per argument:
+    call 1: spotify.play
+      artist    "Taylor Swift"
+      duration  20
+    call 2: spotify.play
+      artist    "Maroon 5"
+      duration  15
+  outcome                            right
+
+--------------------------------------------------------------------------
+parallel, wrong: parallel_9
+--------------------------------------------------------------------------
+  request:
+    Find two movie theatres near San Diego with availability for Tenet at
+    5 pm and No Time To Die at 7:30 pm.
+  functions offered                  find_movie_showing
+  the model's call:
+    find_movie_showing(location="San Diego, CA", movie=["Tenet", "No Time To Die"], time=["5:00 pm", "7:30 pm"])
+  BFCL accepts, per argument:
+    call 1: find_movie_showing
+      location  "San Diego" or "San Diego, CA" or "CA"
+      movie     ["Tenet"]
+      time      ["5 pm"] or ["17:00"]
+    call 2: find_movie_showing
+      location  "San Diego" or "San Diego, CA" or "CA"
+      movie     ["No Time To Die"]
+      time      ["7:30 pm"] or ["19:30"]
+  outcome                            wrong number of calls
+  bfcl error type:
+    parallel_function_checker_no_order:wrong_count
+  calls                              1 given, 2 expected
+  BFCL's message:
+    Wrong number of functions.
+
+--------------------------------------------------------------------------
+par_multi, right: parallel_multiple_0
+--------------------------------------------------------------------------
+  request:
+    Find the sum of all the multiples of 3 and 5 between 1 and 1000. Also
+    find the product of the first five prime numbers.
+  functions offered                  math_toolkit.sum_of_multiples,
+                                     math_toolkit.product_of_primes
+  the model's calls:
+    math_toolkit.sum_of_multiples(lower_limit=1, upper_limit=1000, multiples=[3, 5])
+    math_toolkit.product_of_primes(count=5)
+  BFCL accepts, per argument:
+    call 1: math_toolkit.sum_of_multiples
+      lower_limit  1
+      upper_limit  1000
+      multiples    [3, 5]
+    call 2: math_toolkit.product_of_primes
+      count  5
+  outcome                            right
+
+--------------------------------------------------------------------------
+par_multi, wrong: parallel_multiple_19
+--------------------------------------------------------------------------
+  request:
+    Perform Gaussian integral of the function exp(-x^2) from -2 to 2. Also
+    calculate the definite integral from 0 to 3.1416 of sin(x).
+  functions offered                  math.gaussian_integral,
+                                     math.definite_integral
+  the model's calls:
+    math.gaussian_integral(function="lambda x: math.exp(-x**2)", lower_limit=-2, upper_limit=2)
+    math.definite_integral(function="lambda x: math.sin(x)", lower_limit=0, upper_limit=3.1416)
+  BFCL accepts, per argument:
+    call 1: math.gaussian_integral
+      function     "exp(-x**2)" or "lambda x: exp(-x**2)"
+      lower_limit  -2.0
+      upper_limit  2.0
+    call 2: math.definite_integral
+      function     "sin(x)" or "lambda x: sin(x)"
+      lower_limit  0.0
+      upper_limit  3.1416
+  outcome                            wrong arguments
+  bfcl error type:
+    parallel_function_checker_no_order:cannot_find_match
+  the first argument BFCL rejects    call 1, function
+  BFCL's message:
+    Could not find a matching function among index [0, 1] of model output
+    for index 0 of possible answers.
+    Invalid value for parameter 'function': 'lambda x: math.exp(-x**2)'.
+    Expected one of ['exp(-x**2)', 'lambda x: exp(-x**2)']. Case
+    insensitive.

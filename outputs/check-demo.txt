@@ -79,3 +79,13 @@ Call 3: fails both: a broader search that includes the answer
     "doc-002", "title": "Q2 sales report"}, {"id": "doc-003", "title": \
     "Q3 sales report"}, {"id": "doc-004", "title": "Q4 sales report"}]}
   execution match compared           documents found: 1 vs 4 (different)
+
+--------------------------------------------------------------------------
+Exact match reads an expression as a tree
+--------------------------------------------------------------------------
+  expression    its tree                exact match vs 348 * 27
+  348 * 27      BinOp(348, Mult, 27)    same
+  348*27        BinOp(348, Mult, 27)    same: spacing is gone
+  (348) * 27    BinOp(348, Mult, 27)    same: brackets are gone
+  348.0 * 27    BinOp(348, Mult, 27)    same: 348.0 becomes 348
+  27 * 348      BinOp(27, Mult, 348)    different: swapped

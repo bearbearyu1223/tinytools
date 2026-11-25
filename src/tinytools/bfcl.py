@@ -173,6 +173,12 @@ class Verdict:
 
 def judge(h, item: Item, raw: str) -> Verdict:
     """BFCL's verdict on one reply, and our outcome label."""
+    return judge_detail(h, item, raw)[0]
+
+
+def judge_detail(h, item: Item, raw: str) -> tuple[Verdict, dict, list | None]:
+    """:func:`judge`'s verdict, with BFCL's whole result dict (its ``error`` messages)
+    and the decoded calls (``None``: the reply didn't decode)."""
     from bfcl_eval.constants.enums import Language, ReturnFormat
     from bfcl_eval.eval_checker.eval_runner import (
         _evaluate_single_ast_entry,
@@ -194,7 +200,7 @@ def judge(h, item: Item, raw: str) -> Verdict:
     valid = bool(res["valid"])
     outcome = classify(raw=raw, decoded=decoded, bfcl_valid=valid, irrelevance=item.irrelevance,
                        expected_names=item.expected_names())
-    return Verdict(outcome, valid, res.get("error_type", ""))
+    return Verdict(outcome, valid, res.get("error_type", "")), res, decoded
 
 
 def _pick(options: list, required: bool):
