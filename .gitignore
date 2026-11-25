@@ -27,3 +27,5 @@ lambda.env
 /outputs/kl32check-quick/*/adapter.safetensors
 /outputs/*-quick/*/checkpoint/
 /outputs/*-quick/*/.checkpoint.*/
+# post 10 seed runs: checkpoints are for resuming only (optimizer.pt ~148 MB); kept on disk
+/runs/*/outputs/grpo/*/checkpoint/

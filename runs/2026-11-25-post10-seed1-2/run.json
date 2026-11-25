@@ -1,0 +1,305 @@
+{
+  "experiment": "post10-seed1",
+  "post": 10,
+  "experiment_file": "experiments/post10-seed1.toml",
+  "experiment_sha256": "f654d24d83a74832c65e35e753174d42a1331af0cef53a4ce24fc4a019488623",
+  "commit": "12b61cda8a0d8f8b8b5408df8ca5c782d34c7193",
+  "commands": [
+    "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+    "uv run tinytools tasks",
+    "uv run tinytools tasks --onetool",
+    "uv run tinytools grpo-score --start A --seed 1 --arm start --groups --batch-size 64 --skip-done",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools grpo-train --start A --seed 1 --arm rl --batch-size 64 --skip-done --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\"",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools grpo-sft-same --start A --seed 1 --skip-done",
+    "uv run tinytools grpo-score --start A --seed 1 --arm rl --batch-size 64 --skip-done",
+    "uv run tinytools grpo-score --start A --seed 1 --arm sftsame --batch-size 64 --skip-done",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools grpo-train --start A --seed 1 --arm control --batch-size 64 --skip-done --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\"",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools grpo-score --start A --seed 1 --arm control --batch-size 64 --skip-done",
+    "uv run tinytools grpo-kl32 --start A --seed 1 --arm rl --skip-done"
+  ],
+  "instance": {
+    "id": "1b285687c1a347d88e80511bdc9a69d3",
+    "name": "tinytools-post10-seed1-20261125-114406",
+    "tag": "2026-11-25-post10-seed1-2-4011cdb0",
+    "type": "gpu_1x_a100_sxm4",
+    "region": "us-east-1",
+    "price_usd_per_hour": 1.99
+  },
+  "max_hours": 6.0,
+  "launched_at": "2026-11-25T19:44:06+00:00",
+  "ended_at": "2026-11-25T22:35:56+00:00",
+  "hours": 2.8637,
+  "cost_usd": 5.6988,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "ok",
+  "terminated": true,
+  "remote_exit_code": 0,
+  "versions": {
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "driver": "570.148.08",
+    "cuda (torch build)": "12.6",
+    "torch": "2.13.0+cu126",
+    "transformers": "5.14.1",
+    "bfcl-eval": "2025.12.17",
+    "python": "3.12.16",
+    "uv": "uv 0.13.10 (x86_64-unknown-linux-gnu)",
+    "os": "Linux-6.8.0-60-generic-x86_64-with-glibc2.35"
+  },
+  "seeds": null,
+  "determinism": null,
+  "dtype": null,
+  "experiment_setup": {},
+  "fetched": [
+    {
+      "path": "outputs/grpo-kl32-A-rl-seed1.txt",
+      "sha256": "0c648023bbb347705ca610b5ec15e87765a176843a14502005d4cdec26a9757d",
+      "bytes": 2125
+    },
+    {
+      "path": "outputs/grpo-score-A-control-seed1-test.txt",
+      "sha256": "9555aad87c41a424636bf6220738256be9b9196020d6f9d2d00bb3b1d88fc40a",
+      "bytes": 1943
+    },
+    {
+      "path": "outputs/grpo-score-A-rl-seed1-test.txt",
+      "sha256": "1a3d10a70faaa96fd289d6c0d337bff7ff05de812bd375980b359f69ce97a245",
+      "bytes": 1937
+    },
+    {
+      "path": "outputs/grpo-score-A-sftsame-seed1-test.txt",
+      "sha256": "9b5b47dccd17ca4e83a8161e520d24161c20779a77815f8cf630271b359c7df8",
+      "bytes": 1941
+    },
+    {
+      "path": "outputs/grpo-score-A-start-seed1-test.txt",
+      "sha256": "5501692f26f0c1b57241f4b381ae4074803391e01d3e857241ded740a75efd93",
+      "bytes": 2143
+    },
+    {
+      "path": "outputs/grpo-sft-same-A-sftsame-seed1.txt",
+      "sha256": "bab96301ef224c90299b4f9891d117e8fc1f1b208a5a39117fe94446da970022",
+      "bytes": 2836
+    },
+    {
+      "path": "outputs/grpo-train-A-control-seed1.txt",
+      "sha256": "a78585bbe1aee391ff86d7d17b4194a80f1592fd9ecc0f0435ae66d40cb18d83",
+      "bytes": 6353
+    },
+    {
+      "path": "outputs/grpo-train-A-rl-seed1.txt",
+      "sha256": "ea642dc66a62ba89edadf9413e688842f08b6e31630aa2e2a3242b347c4d9e29",
+      "bytes": 6235
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/adapter.safetensors",
+      "sha256": "69a042be55019f9ef78b35e7ad026e41444b73b5b8936f92921e9a2c91906638",
+      "bytes": 73900000
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/checkpoint/adapter.safetensors",
+      "sha256": "50b5f946d790f3675dbbd220d701813f03bc70b6c613aa4ee56e329ca2c7ad96",
+      "bytes": 73900000
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/checkpoint/optimizer.pt",
+      "sha256": "e1dfaed3ea3be40e5f22489250fe66d516226693f20b423e2ed4da3222d1f13f",
+      "bytes": 148047995
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/checkpoint/rng.pt",
+      "sha256": "6981221aa8a7845d3f7267d111d6effb4071e2f433d3771b38d24add734722e1",
+      "bytes": 10629
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/checkpoint/state.json",
+      "sha256": "df14c81682c9222db7d234a695551a7e6bb14c27ce453741dc4e3770a98039d0",
+      "bytes": 957
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/checkpoints.jsonl",
+      "sha256": "6ef580fba86f133bcd94f00c357272d454332af7a2154aeb4fedd20fa30fd4d5",
+      "bytes": 1591
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/rollouts.jsonl",
+      "sha256": "3ff473544e0969df5b1072306661994e3a998e78a78fda38c168966e479719ed",
+      "bytes": 12799359
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/run.json",
+      "sha256": "ca67710885ad7f18280ca8543dea0d7dbfaf6c269f63896d34b0e6521eb21bd7",
+      "bytes": 1893
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/score-test/bfcl.jsonl",
+      "sha256": "1c9e91b3aff49aeaa259c0d032babfaae7f79d843dab674919b01b30e7839a33",
+      "bytes": 685281
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/score-test/onetool.jsonl",
+      "sha256": "0b836131960dfdab9d776a3cfc83e26238f0260376a532089a91b9b38b7104ba",
+      "bytes": 348091
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/score-test/ours.jsonl",
+      "sha256": "1fe41c2ce443e61622f63133707a6f0533b6455837281e745cfdc1e34e791291",
+      "bytes": 309007
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/score-test/score.json",
+      "sha256": "297cdd7a24a8eb9aaec16b6036ace4698c7caaec45f03ef01bd01cfdfb94e4e6",
+      "bytes": 913
+    },
+    {
+      "path": "outputs/grpo/A-control-seed1/steps.jsonl",
+      "sha256": "237fc4cc58f0607d7dbff118115500e6d9b401de65113994711ae2a7a803b8ae",
+      "bytes": 7146446
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/adapter.safetensors",
+      "sha256": "adad05573da137d37a3d7ea34e8694a47873137526a8b1b1597786e42ec1c021",
+      "bytes": 73900000
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/checkpoint/adapter.safetensors",
+      "sha256": "a62ccfd7f27d45e40598d2660e6b496c24a681b6032a397a1640499496c9eb10",
+      "bytes": 73900000
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/checkpoint/optimizer.pt",
+      "sha256": "8b9a0b922ea70be16a919e25f0cdcea4bfdf4bacd0b10eddf72a4b948a8ac650",
+      "bytes": 148047995
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/checkpoint/rng.pt",
+      "sha256": "ec6b943a40e1de60011495f299d157338d1f69b4e9a398f5912e2bd273188819",
+      "bytes": 10565
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/checkpoint/state.json",
+      "sha256": "3ee3d82c69f24e84e41c09f70bd28568ad755dd3c37cd042e8ec4ea2cd193c00",
+      "bytes": 951
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/checkpoints.jsonl",
+      "sha256": "ad19c6a428011076d3e64cde25cbfcca94b75084640cdb26787ba8c562146234",
+      "bytes": 1591
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/kl32.json",
+      "sha256": "75a93be5fa05306669b6e267dbca973d2cca33042a16bf1318718694e26d7021",
+      "bytes": 660
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/rollouts.jsonl",
+      "sha256": "bb88a4016da140b8163b1ada8a03bf180a42efb0a21fcd38281d3f74ee13c6d0",
+      "bytes": 12290015
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/run.json",
+      "sha256": "4519616825178569f3f5b6ef4cd8c6870e5d769cbd7c40a810eafdebd37ea020",
+      "bytes": 1884
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/score-test/bfcl.jsonl",
+      "sha256": "a90cce0d83b8fe0823b73965aee2de362b54b0d0edff05b9ada871f41777de8f",
+      "bytes": 624025
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/score-test/onetool.jsonl",
+      "sha256": "c93e73fe0fdcd4668bfbc1a5802242fb63afbb91123ad7c81de2ad490658a8ef",
+      "bytes": 357881
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/score-test/ours.jsonl",
+      "sha256": "e78cc56a551c6dd915018ca9d95144f240a38a2cd334ec242ce6ef807ccf8360",
+      "bytes": 320042
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/score-test/score.json",
+      "sha256": "3ff4a90456f94ef7d4927ae07445578a76140ac9d83b4a14da1992c678662900",
+      "bytes": 896
+    },
+    {
+      "path": "outputs/grpo/A-rl-seed1/steps.jsonl",
+      "sha256": "316e0e01fcb655f4b0d53cb2fcce017dad34e5c5cc5c99b033ee6f865976880b",
+      "bytes": 7144885
+    },
+    {
+      "path": "outputs/grpo/A-sftsame-seed1/adapter.safetensors",
+      "sha256": "9fa79fc5aee4b900b4872c765d83691eb2db766f2457e67df3392624fc48d401",
+      "bytes": 73899992
+    },
+    {
+      "path": "outputs/grpo/A-sftsame-seed1/losses.jsonl",
+      "sha256": "345c396b3e1609898543942f2183897084b4eceec986780f046aa710d77893d2",
+      "bytes": 20368
+    },
+    {
+      "path": "outputs/grpo/A-sftsame-seed1/score-test/bfcl.jsonl",
+      "sha256": "40eeb8259e114b6b779719fde571f3caf87245460182f86d24745d7340add7f9",
+      "bytes": 562532
+    },
+    {
+      "path": "outputs/grpo/A-sftsame-seed1/score-test/onetool.jsonl",
+      "sha256": "d0981438711a6dac941825c93e4258df32ebb687cdf1be4ee8956d4b40db4a4b",
+      "bytes": 277879
+    },
+    {
+      "path": "outputs/grpo/A-sftsame-seed1/score-test/ours.jsonl",
+      "sha256": "7e91acbe736f58a5479a061f12b4b205bac088c98945a65258ec5d390db5e47b",
+      "bytes": 283020
+    },
+    {
+      "path": "outputs/grpo/A-sftsame-seed1/score-test/score.json",
+      "sha256": "294f870dcfd9d39c83d3c5f2dcf7d126c618db604d997f857778c76e8dc7e6e7",
+      "bytes": 912
+    },
+    {
+      "path": "outputs/grpo/A-sftsame-seed1/train.json",
+      "sha256": "8002bc61a941375055eeca53c4eb8b51843fe79d3a860a8467d93f94a8cd6e49",
+      "bytes": 6193
+    },
+    {
+      "path": "outputs/grpo/A-start-seed1/score-test/bfcl.jsonl",
+      "sha256": "9cddb285c2641481d4ab507adb308f7ef54aa91b21f888244e9c36a0df51589b",
+      "bytes": 684689
+    },
+    {
+      "path": "outputs/grpo/A-start-seed1/score-test/groups.jsonl",
+      "sha256": "cf28b177a010a811051d35be052fb880b445efd21b623121be3e548ac31efbb3",
+      "bytes": 1139961
+    },
+    {
+      "path": "outputs/grpo/A-start-seed1/score-test/onetool.jsonl",
+      "sha256": "b97ab0985c585b2fd53976edb1ce5838f918920441b87d277cb09e2f08c8e9b1",
+      "bytes": 339699
+    },
+    {
+      "path": "outputs/grpo/A-start-seed1/score-test/ours.jsonl",
+      "sha256": "bd3165f3b8b341addff8a005b9031db456d11f5ac8fde35402d93d9d40ca2cdd",
+      "bytes": 305609
+    },
+    {
+      "path": "outputs/grpo/A-start-seed1/score-test/score.json",
+      "sha256": "0f5ff357f5296a4641a3625337e93af509d82e8416cb5311252f6cf101a02354",
+      "bytes": 773
+    }
+  ],
+  "not_found": [],
+  "checkpoints": 34,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 21169,
+    "key_removed": true
+  }
+}
