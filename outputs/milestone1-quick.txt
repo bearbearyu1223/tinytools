@@ -13,11 +13,14 @@ Setup
   settings                           G 8, P 4, max new tokens 96, beta
                                      0.04, clip 0.2
   deadline                           none
+  a part starts if it fits           steps x p95 s/step x 1.2 + its extra
   Quick mode: 0.5B stand-ins, tiny sizes; a pipeline check, not results.
 
 --------------------------------------------------------------------------
 1. The gate (start A, SFT seed 1)
 --------------------------------------------------------------------------
+  provisional steps                  30: plan_budget at 151.3 s/step (p95
+                                     of part 2's 3 steps)
 
   start A: train-sample groups, 8 at T=1
   kind                   mixed  groups  share
@@ -29,7 +32,8 @@ Setup
   one tool, doesn't fit      0       4   0.0%
   dev one tool, fits: calls          0 of 4 (greedy)
   dev one tool, doesn't fit: calls   0 of 4 (greedy)
-  expected fits groups, 200 steps    0 (gate 200); weights 25 + 15: 0
+  already calls (>= 80% on fits)     no
+  expected fits groups, 30 steps     0 (gate 200); weights 25 + 15: 0
 
   start B: train-sample groups, 8 at T=1
   kind                   mixed  groups   share
@@ -41,29 +45,32 @@ Setup
   one tool, doesn't fit      0       4    0.0%
   dev one tool, fits: calls          4 of 4 (greedy)
   dev one tool, doesn't fit: calls   4 of 4 (greedy)
-  expected fits groups, 200 steps    60 (gate 200); weights 25 + 15: 91
-  branch                             A and B short: C (the cold Instruct
-                                     model)
-  (quick: carrying on with A, so the pipeline after the gate is checked)
-  branch (provisional, 200 steps)    run A
+  expected fits groups, 30 steps     9 (gate 200); weights 25 + 15: 14
+  branch (provisional, 30 steps)     A and B short: C (the cold Instruct
+                                     model; RL from it is not wired)
+  the rehearsal                      gate: C — rehearsal on A, not a pass
+  Every part below runs on start A, to check the pipeline and time it;
+  nothing below is a gate pass. Han decides C (plan 3a's branch table).
 
 --------------------------------------------------------------------------
-2. The bf16 KL floor (3 steps at lr 1e-9)
+2. The KL at lr 1e-9 (3 steps, start A)
 --------------------------------------------------------------------------
   step  mean per-token KL  ratio min  ratio max
   -----------------------------------------------
   1             -1.04e-08     1.0000     1.0000
   2             -9.27e-09     1.0000     1.0000
   3             -9.84e-09     1.0000     1.0000
-  the floor (largest step, >= 0)     0.00e+00
-  stage 2 rule 4 reads               KL above the floor under 0.01
-  At lr 1e-9 the new LoRA moves the weights by ~1e-9: what KL is logged is
-  the dtype's rounding of two forward passes of nearly one model. Step 1
-  is the start itself (B = 0).
+  largest step, >= 0                 0.00e+00
+  what it is                         not a rounding floor (update below a
+                                     bf16 ulp); stage-2 rule 4 is set at
+                                     T-PR
+  Run in part 1, on A, before the branch: its steps time the provisional
+  gate.
 
 --------------------------------------------------------------------------
 3. The lr pick (40 steps each, seed 1, scored on dev)
 --------------------------------------------------------------------------
+  on start A                         gate: C — rehearsal on A, not a pass
   lr     dev tasks rewarded  of
   -------------------------------
   1e-05                   0  14
@@ -85,10 +92,11 @@ Setup
 5. Throughput and memory
 --------------------------------------------------------------------------
   steps measured (main settings)     5
-  s/step median, p95                 165.8, 221.6
-  generation vs update (median s)    24.2, 140.1
-  one update at the cap              32 rows x 96 tokens (+301-token
-                                     prompt), 22.0 s
+  s/step median, p95                 210.0, 230.9
+  generation vs update (median s)    26.9, 180.3
+  one update at the cap              32 rows x 96 tokens (+750-token
+                                     prompt, the longest train prompt),
+                                     46.6 s
   memory (MPS: current, at the end)  2.0 GiB
   start's replies at T=1 (tokens)    median 96, p90 96, p95 96, max 96
   cut off at the cap                 93 of 112
@@ -96,8 +104,16 @@ Setup
   max new tokens for the runs        256 (plan 3c's rule)
 
 --------------------------------------------------------------------------
-6. Determinism: the chosen run's first steps again
+6. Determinism and resume: the chosen run's first steps again
 --------------------------------------------------------------------------
+  the repeat                         stopped after step 1, resumed from
+                                     its checkpoint to step 2
+  what it tests                      determinism and resume at once: the
+                                     uninterrupted run's steps, replies
+                                     and adapter, across a stop and a
+                                     resume (adapter, optimizer, RNG and
+                                     traces restored); a difference would
+                                     not say which failed
   steps compared                     2 (timings aside)
   fields that differ                 none
   replies that differ                0 of 64
@@ -114,6 +130,7 @@ Setup
   expected informative fits groups   0 on 20 steps (gate 200)
   with weights 25 + 15               0
   the gate                           A: SHORT
+  the branch                         gate: C — rehearsal on A, not a pass
   Han re-approves the steps and the estimate (plan T6b) before the seed
   runs; a gate short on these steps takes the branch table's next row.
 

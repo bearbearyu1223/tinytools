@@ -41,4 +41,4 @@ Scored
   wall: ours                         0.1 min
   wall: onetool                      0.1 min
   wall: bfcl                         0.2 min
-  wall: groups                       0.6 min
+  wall: groups                       0.5 min

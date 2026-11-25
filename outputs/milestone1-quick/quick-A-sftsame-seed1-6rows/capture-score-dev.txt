@@ -34,6 +34,6 @@ Scored
   one-tool calls where needed (c+)   0 of 4
   one-tool calls where not (c-)      0 of 4
   BFCL, right                        2 of 10
-  wall: ours                         0.2 min
+  wall: ours                         0.1 min
   wall: onetool                      0.1 min
-  wall: bfcl                         1.9 min
+  wall: bfcl                         2.5 min

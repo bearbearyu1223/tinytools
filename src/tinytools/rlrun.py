@@ -445,9 +445,32 @@ def checkpoint_problems(state: dict, expect: dict, adapter_digest: str,
 
 
 def truncate(path: Path, size: int) -> None:
-    """Cut a trace file back to ``size`` bytes (what the checkpoint recorded)."""
+    """Cut a trace file back to ``size`` bytes (what the checkpoint recorded). Refused
+    (exit) when the file is shorter than that: the trace is not the one the checkpoint
+    saw, and extending it would pad it with NUL bytes (T3 review F9)."""
+    have = path.stat().st_size
+    if have < size:
+        sys.exit(f"{path} is {have} bytes, shorter than the {size} its checkpoint recorded: "
+                 "not the trace that checkpoint saw; restore it or move the run aside")
     with open(path, "r+b") as f:
         f.truncate(size)
+
+
+def is_oom(e: BaseException) -> bool:
+    """An out-of-memory error from any backend (torch.OutOfMemoryError on CUDA; MPS raises
+    a RuntimeError saying "out of memory"). Pure."""
+    return isinstance(e, RuntimeError) and "out of memory" in str(e).lower()
+
+
+def longest_prompt(tok, tasks: list[dict], prompt) -> list[int]:
+    """The token ids of the longest prompt among ``tasks`` (``prompt(tok, task)`` -> text;
+    ties: the first by order). The memory probe's prompt (T3 review F7)."""
+    best: list[int] = []
+    for t in tasks:
+        ids = tok(prompt(tok, t), add_special_tokens=False)["input_ids"]
+        if len(ids) > len(best):
+            best = ids
+    return best
 
 
 def deadline_left(deadline: float | None, step_seconds: list[float]) -> bool:
@@ -722,11 +745,14 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
 def memory_at_cap(root: Path, quick: bool, start: str, seed: int, s: G.Settings,
                   batch_size: int | None) -> dict:
     """Plan 3f step 4: one update with every reply forced to the token cap (G x P rows of
-    ``max_new_tokens`` tokens drawn uniformly from the vocabulary, seeded), on a fresh
+    ``max_new_tokens`` tokens drawn uniformly from the vocabulary, seeded) after the
+    longest train prompt (every row; the batch pads to its longest anyway), on a fresh
     LoRA over the start; the peak memory (CUDA's peak counter; elsewhere what the backend
-    reports at the end) and the update's seconds. The adapter is thrown away."""
+    reports at the end) and the update's seconds. The adapter is thrown away. An
+    out-of-memory error is caught: ``oom`` holds its first line and ``bytes`` is None."""
     import torch
 
+    from . import ours
     from .device import get_device, peak_memory_bytes, reset_peak_memory, set_determinism, sync
     from .lora import ATTENTION_MLP, inject_lora, trainable_parameters
     from .rlstart import load_start, start_for
@@ -739,7 +765,8 @@ def memory_at_cap(root: Path, quick: bool, start: str, seed: int, s: G.Settings,
                           generator=torch.Generator().manual_seed(seed))
     opt = torch.optim.AdamW(trainable_parameters(lm), lr=s.lr)
     g = torch.Generator().manual_seed(seed)
-    prompt = tok("x " * 300, add_special_tokens=False)["input_ids"]
+    pools, _ = load_pools(root)
+    prompt = longest_prompt(tok, [t for k in G.ALL_KINDS for t in pools[k]], ours.prompt)
     rows = [torch.randint(0, len(tok), (s.max_new_tokens,), generator=g).tolist()
             for _ in range(s.rollouts)]
     adv = torch.randn(s.rollouts, generator=g).tolist()
@@ -749,15 +776,24 @@ def memory_at_cap(root: Path, quick: bool, start: str, seed: int, s: G.Settings,
     t0 = time.perf_counter()
     restore = (torch.are_deterministic_algorithms_enabled(),
                torch.is_deterministic_algorithms_warn_only_enabled())
+    oom = None
     try:
         update_or_relax(lm, wrapped, opt, [prompt] * s.rollouts, rows, adv, s, pad, device,
                         "the memory probe")
+    except RuntimeError as e:
+        if not is_oom(e):
+            raise
+        oom = str(e).strip().split("\n")[0][:200]
     finally:
         torch.use_deterministic_algorithms(restore[0], warn_only=restore[1])
+    if oom is not None:
+        opt.zero_grad(set_to_none=True)
+        _free(device)
     sync(device)
     out = {"rows": s.rollouts, "reply_tokens": s.max_new_tokens, "prompt_tokens": len(prompt),
-           "seconds": time.perf_counter() - t0, "bytes": peak_memory_bytes(device),
-           "measure": memory_label(device.type)}
+           "seconds": time.perf_counter() - t0,
+           "bytes": None if oom else peak_memory_bytes(device),
+           "measure": memory_label(device.type), "oom": oom}
     lm = opt = loaded = wrapped = None  # noqa: F841 - free the model
     _free(device)
     return out

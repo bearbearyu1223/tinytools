@@ -45,7 +45,7 @@
   "adapter_sha256": "8aa1f264f4f5a699f1f435c62e7c23a75f980d9482937e17d5b0d913276892b4",
   "engine_batch": 8,
   "device": "mps",
-  "seconds": 269.06875958299497,
+  "seconds": 291.2048232500092,
   "memory_bytes": 2338549760,
   "memory_measure": "memory (MPS: current, at the end)",
   "shuffle_ok": true,

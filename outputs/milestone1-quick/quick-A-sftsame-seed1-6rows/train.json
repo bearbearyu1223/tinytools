@@ -45,14 +45,14 @@
     1.466754255623653,
     1.1793180612417369
   ],
-  "seconds": 4.578764791978756,
+  "seconds": 4.612162790959701,
   "note": "",
   "train_files": {
     "train.jsonl": "d44888a0368a1b0a718c53b40c83c248441fd265ce3be66dee0f856db71c61ea",
     "onetool-train.jsonl": "bc4289c6b3b2663501140604151b5a3d52a8400d7c9d4ac08684ffe042642f55"
   },
   "rl_run": "outputs/milestone1-quick/quick-A-rl-seed1-lr1e-5/run.json",
-  "rl_run_sha256": "f83eed6905194cc708eca0b3373ecad47418ba53549ea4bd074305f69eb110e0",
+  "rl_run_sha256": "30326fed08fe1f859f8a42d12f28f7adc53c4a6ab84c5c9479683a22fd2e0bff",
   "from_rl": {
     "steps": 2,
     "prompts": 4,

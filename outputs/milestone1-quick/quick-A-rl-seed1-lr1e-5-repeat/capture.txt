@@ -48,6 +48,7 @@ The start, checked against its manifest
   Quick mode: a pipeline check on 0.5B, not a result.
   new LoRA A init sha256             a0843c56ea827627
   checkpoints                        every 1 steps, optimizer and RNG too
+  resumed                            after step 1, from its checkpoint
 
 --------------------------------------------------------------------------
 Training, step by step (r4a)
@@ -80,7 +81,7 @@ Training, step by step (r4a)
   ratio uses the update's own, so it is 1 at the first inner step)
   replies cut off at the cap         55 of 64
   replies ended at <|endoftext|>     9 of 64
-  s/step median, p95                 73.6, 85.7
-  generation vs update, total s      47, 100
-  memory (MPS: current, at the end)  2.2 GiB
-  wall time                          2.5 min
+  s/step median, p95                 102.4, 130.0
+  generation vs update, total s      45, 159
+  memory (MPS: current, at the end)  1.9 GiB
+  wall time                          3.4 min

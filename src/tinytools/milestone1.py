@@ -7,13 +7,16 @@ capture ``outputs/milestone1.txt``, the record ``outputs/milestone1.json``):
 1. **The gate** (plan 3a): start A, SFT seed 1, scored on dev (greedy) with its
    train-sample groups (all five kinds, 8 at T = 1): the mixed share per kind, the
    greedy call rate on dev one-tool fits and doesn't-fit, and the provisional figure,
-   expected informative one-tool-fits groups = mixed share x weight share x P x the
-   working 200 steps. The branch table: under 200, the one-tool weights go to 25 + 15
-   and it is recomputed; still under, start B is measured (then C is named: RL from
-   the cold Instruct model is not wired, and the milestone stops for Han).
-2. **The bf16 KL floor** (T2 review F1): 3 GRPO steps at lr 1e-9; the KL each step
-   logs is rounding, not movement. The floor is the largest of the three step means;
-   stage 2's rule 4 reads KL above it (``rlstats.stage2_rule``).
+   expected informative one-tool-fits groups = mixed share x weight share x P x steps,
+   the steps from ``rlstats.plan_budget`` at the s/step of part 2's three steps (run
+   here, on A, before the branch; the prior 60 s/step if none ran). The branch table
+   (:func:`branch_on_a`, :func:`branch_on_b`): A already calling on our one-tool fits
+   (>= 80% greedy) runs A anyway, before B is looked at; under 200, the one-tool weights
+   go to 25 + 15 and it is recomputed; still under, start B is measured; both short is
+   C (RL from the cold Instruct model is not wired), and the rest of the rehearsal runs
+   on A, labelled "gate: C - rehearsal on A, not a pass".
+2. **The KL at lr 1e-9** (T2 review F1): 3 GRPO steps on A. Not a rounding floor (the
+   update is below a bf16 ulp, T3 review F3); stage 2's rule 4 is set at T-PR.
 3. **The lr pick**: 40 steps at 1e-5 and at 3e-5, seed 1, each scored on dev (the 200
    + 80 tasks of all five kinds): the higher dev reward wins, a difference under 4 dev
    tasks is a tie, and a tie goes to 1e-5 (``rlstats.lr_pick``).
@@ -21,17 +24,22 @@ capture ``outputs/milestone1.txt``, the record ``outputs/milestone1.json``):
    chosen run's first 100 prompts in order).
 5. **Throughput and memory**: seconds per step (median, **p95**) over every main-setting
    step measured here, generation vs update; the peak memory of one update with every
-   reply at the cap (128 x 512 tokens); the start's reply lengths (from step 1's groups)
-   and the 256-token rule (no right reply over 200 tokens).
-6. **Determinism**: the chosen run's first 10 steps again, compared field by field with
-   its log, and the adapter's tensor digest with the run's checkpoint at step 10.
+   reply at the cap (128 x 512 tokens) after the longest train prompt (an out-of-memory
+   error says "OOM at the cap" and the rehearsal goes on); the start's reply lengths
+   (from step 1's groups) and the 256-token rule (no right reply over 200 tokens).
+6. **Determinism and resume**: the chosen run's first 10 steps again, stopped after 5
+   and resumed from that checkpoint to 10, compared field by field with its log and by
+   the adapter's tensor digest with the run's checkpoint at step 10.
 7. **Steps from the p95** (``rlstats.plan_budget``: no experiment past max_hours 6, the
    main run within $34, stage 2 within $15) and **the gate on those steps**, its verdict.
 8. **Dev scorings** of the control and the mini SFT-same, then ``grpo-report`` on these
    real outputs (``outputs/grpo-report-milestone1.txt``; catches full-mode-only paths).
 
-``--deadline-epoch``: a part that can't finish before the deadline (from what has been
-measured, x 1.5) is not started and says so; training runs stop cleanly at it.
+``--deadline-epoch``: a part is not started (and says so) unless its steps x the p95
+s/step measured so far x 1.2, plus its fixed extra (loads, scoring), fit before the
+deadline; training runs that start stop cleanly at it. ``milestone1.json`` is rewritten
+after every part; SIGTERM (a ``timeout``) stops the rehearsal where it is, keeps what was
+written and exits 143.
 ``--estimate``: no model; Milestone 1's own hours and cost, and the main run's and stage
 2's at 35, 45 and 58 s/step (and at Milestone 1's p95 once it exists), each under its cap.
 """
@@ -40,7 +48,7 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import grpo as G
@@ -59,6 +67,9 @@ WORKING_STEPS = 200
 SHORT_CAP = 256  # plan 3c: 256 new tokens if no right reply is over RIGHT_UNDER tokens
 RIGHT_UNDER = 200
 PRIOR_S_PER_STEP = 60.0  # before any step is measured (the slow end, rounded up)
+FITS_MARGIN = 1.2  # Clock.fits: steps x p95 s/step x this, plus the part's fixed extra
+RAISED_FITS_WEIGHT = 25  # the branch table's raised one-tool weights, 25 + 15
+C_LABEL = "gate: C \u2014 rehearsal on A, not a pass"
 QUICK = {"lr_steps": 2, "control_steps": 1, "determinism_steps": 2, "mini_rows": 6}
 
 # Milestone 1's own estimate (hours; plan 3f; the prices and the GRPO margin are rlstats')
@@ -126,6 +137,54 @@ def step_differences(a: list[dict], b: list[dict]) -> list[str]:
     return out
 
 
+@dataclass(frozen=True)
+class Branch:
+    """The branch table's row (plan 3a): which start the rehearsal runs on, with which
+    one-tool fits weight, and what the capture says."""
+
+    row: str  # "A passes", "A with 25 + 15", "A already calls", "B passes", "B with 25 + 15", "C"
+    start: str
+    fits_weight: int
+    text: str
+
+
+def branch_on_a(fig: float, fig25: float, call_rate: float,
+                fits_weight: int) -> Branch | None:
+    """A's row, or None (A short at both mixes and not already calling: measure B).
+    ``fig``, ``fig25``: the provisional figure at the default and the raised weights;
+    ``call_rate``: A's greedy call rate on dev one-tool fits. ALREADY_CALLS is read first
+    (plan 3a's last row: run A anyway, never B), with the raised weights if the default
+    is short. Pure."""
+    if call_rate >= S.ALREADY_CALLS:
+        w = fits_weight if fig >= S.GATE else RAISED_FITS_WEIGHT
+        text = (f"A already calls on our one-tool fits ({100 * call_rate:.0f}% greedy, "
+                f">= {100 * S.ALREADY_CALLS:.0f}%): run A anyway; Q4 is BFCL transfer only")
+        if w != fits_weight:
+            text += ", one-tool weights 25 + 15"
+        if max(fig, fig25) < S.GATE:
+            text += " (short of the gate even so)"
+        return Branch("A already calls", "A", w, text)
+    if fig >= S.GATE:
+        return Branch("A passes", "A", fits_weight, "run A")
+    if fig25 >= S.GATE:
+        return Branch("A with 25 + 15", "A", RAISED_FITS_WEIGHT,
+                      "run A with one-tool weights 25 + 15")
+    return None
+
+
+def branch_on_b(fig: float, fig25: float, fits_weight: int) -> Branch:
+    """B's row once A is short (:func:`branch_on_a` None); both short is C, and the
+    rehearsal goes on on A at the default weights, labelled :data:`C_LABEL`. Pure."""
+    if fig >= S.GATE:
+        return Branch("B passes", "B", fits_weight, "A short: run B (the Instruct model "
+                      "after SFT)")
+    if fig25 >= S.GATE:
+        return Branch("B with 25 + 15", "B", RAISED_FITS_WEIGHT, "A short: run B with "
+                      "one-tool weights 25 + 15")
+    return Branch("C", "A", fits_weight, "A and B short: C (the cold Instruct model; RL "
+                  "from it is not wired)")
+
+
 # -- the run ------------------------------------------------------------------------------------
 
 
@@ -137,20 +196,72 @@ class Clock:
         self.step_s: list[float] = []
 
     def s_per_step(self) -> float:
-        return max(self.step_s) if self.step_s else PRIOR_S_PER_STEP
+        """The p95 of the steps measured so far (the prior before any)."""
+        return S.quantile(self.step_s, 0.95) if self.step_s else PRIOR_S_PER_STEP
+
+    def need(self, steps: int, extra_s: float = 300.0) -> float:
+        """Seconds a part is allowed: steps x p95 x :data:`FITS_MARGIN` + its fixed extra
+        (T3 review F1: no factor on the whole; a run that starts stops at the deadline)."""
+        return steps * self.s_per_step() * FITS_MARGIN + extra_s
 
     def fits(self, steps: int, extra_s: float = 300.0) -> bool:
         if self.deadline is None:
             return True
-        need = 1.5 * (steps * self.s_per_step() + extra_s)
-        return time.time() + need < self.deadline
+        return time.time() + self.need(steps, extra_s) < self.deadline
 
 
 def run(root: Path, quick: bool, batch_size: int | None, deadline: float | None) -> int:
-    from . import progress
+    """Milestone 1 (module doc). 0; 143 after SIGTERM (what was measured is kept: the
+    capture up to that point, and ``milestone1.json`` written after every part)."""
+    import signal
+
+    from .milestone0 import Stopped, _Sigterm
     from .report import Report
+
+    term = _Sigterm()
+    try:
+        old_term = signal.signal(signal.SIGTERM, term)
+    except ValueError:  # not the main thread
+        old_term = None
+    rec: dict = {"quick": quick, "parts": {}, "stopped": None}
+    rep = Report("tinytools milestone1" + (" --quick" if quick else ""),
+                 out=root / "outputs" / f"{capture_name(quick)}.txt")
+    code = 1
+    try:
+        code = _rehearsal(root, quick, batch_size, deadline, rep, rec, term)
+        if term.requested:  # came after the last model call: everything ran
+            rec["stopped"] = "SIGTERM after the last part"
+            code = 128 + signal.SIGTERM
+    except Stopped:
+        part = rec.get("current", "?")
+        rec["parts"][part] = "stopped by SIGTERM"
+        rec["stopped"] = f"SIGTERM during {part}"
+        rep.section("Stopped by SIGTERM")
+        rep.kv("during", part, wrap=True)
+        rep.note("Everything above was measured before it; milestone1.json holds the "
+                 "same. The parts after it did not run.", wrap=True)
+        code = 128 + signal.SIGTERM
+    finally:
+        try:  # what's left takes a second; the remote timeout's KILL comes 60 s after TERM
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        except ValueError:
+            pass
+        rec.pop("current", None)
+        _write(root, quick, rec)
+        rep.close()
+        if old_term is not None:
+            try:
+                signal.signal(signal.SIGTERM, old_term)
+            except ValueError:
+                pass
+    return code
+
+
+def _rehearsal(root: Path, quick: bool, batch_size: int | None, deadline: float | None,
+               rep, rec: dict, term) -> int:
     from .rlreport import run_report
-    from .rlrun import (STOPPED, memory_at_cap, run_grpo, run_sft_same, tree_dir)
+    from .rlrun import (STOPPED, checkpoint_dir, memory_at_cap, run_grpo, run_sft_same,
+                        tree_dir)
     from .rlscore import arm_label, read_jsonl, run_score
 
     base = tree_dir(root, TREE, quick)
@@ -160,9 +271,24 @@ def run(root: Path, quick: bool, batch_size: int | None, deadline: float | None)
                                  "determinism_steps": DETERMINISM_STEPS,
                                  "mini_rows": MINI_SFT_ROWS}
     clock = Clock(deadline)
-    rec: dict = {"quick": quick, "parts": {}}
-    rep = Report("tinytools milestone1" + (" --quick" if quick else ""),
-                 out=root / "outputs" / f"{capture_name(quick)}.txt")
+
+    def part(name: str) -> None:
+        """Between parts: the record so far on disk, then stop here if SIGTERM came."""
+        _write(root, quick, rec)
+        if term.requested:
+            from .milestone0 import Stopped
+            raise Stopped()
+        rec["current"] = name
+
+    def done(status: str = "done") -> None:
+        rec["parts"][rec["current"]] = status
+        _write(root, quick, rec)
+
+    def armed(fn, *a, **k):
+        """A model call: SIGTERM inside it stops the rehearsal (milestone0's handler)."""
+        with term.raising():
+            return fn(*a, **k)
+
     rep.header()
     rep.section("Setup")
     rep.kv("runs", "/".join(base.parts[base.parts.index("outputs"):]))
@@ -170,8 +296,13 @@ def run(root: Path, quick: bool, batch_size: int | None, deadline: float | None)
            f"beta {s0.beta:g}, clip {s0.clip:g}", wrap=True)
     rep.kv("deadline", "none" if deadline is None else
            time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(deadline)))
+    rep.kv("a part starts if it fits", f"steps x p95 s/step x {FITS_MARGIN:g} + its extra",
+           wrap=True)
     if quick:
         rep.note("Quick mode: 0.5B stand-ins, tiny sizes; a pipeline check, not results.")
+
+    def name_of(cand: str) -> str:
+        return f"quick-{cand}" if quick else cand
 
     def cap(label):
         return base / label / "capture.txt"
@@ -183,96 +314,114 @@ def run(root: Path, quick: bool, batch_size: int | None, deadline: float | None)
         f = base / label / "steps.jsonl"
         return read_jsonl(f) if f.exists() else []
 
-    # 1. the gate ------------------------------------------------------------------------
-    start, fits_w, nf_w = "A", s0.fits_weight, s0.not_fit_weight
-    progress.section("1. the gate")
-    rep.section("1. The gate (start A, SFT seed 1)")
-    tried = {}
-    for cand in ("A", "B"):
-        lab = arm_label(f"quick-{cand}" if quick else cand, "start", 1)
+    def secs_of(recs):
+        return [r["gen_seconds"] + r["update_seconds"] for r in recs]
+
+    def gate_inputs(cand: str):
+        lab = arm_label(name_of(cand), "start", 1)
         if not (base / lab / "score-dev" / "score.json").exists():
-            run_score(root, quick, cand, 1, "start", "dev", True, batch_size, tree=TREE,
-                      skip_done=True, out_capture=scap(lab))
+            armed(run_score, root, quick, cand, 1, "start", "dev", True, batch_size, tree=TREE,
+                  skip_done=True, out_capture=scap(lab))
         groups = read_jsonl(base / lab / "score-dev" / "groups.jsonl")
         one = read_jsonl(base / lab / "score-dev" / "onetool.jsonl")
-        shares = mixed_shares(groups)
-        tried[cand] = (shares, one, groups)
-        fig = gate_figure(shares, fits_w, nf_w, s0.prompts, WORKING_STEPS)
-        fig25 = gate_figure(shares, 25, 15, s0.prompts, WORKING_STEPS)
-        _print_gate(rep, cand, shares, one, fig, fig25)
-        if fig >= S.GATE:
-            start = cand
-            break
-        if fig25 >= S.GATE:
-            start, fits_w = cand, 25
-            break
-    else:
-        rep.kv("branch", "A and B short: C (the cold Instruct model)", wrap=True)
-        if not quick:
-            rep.note("RL from C is not wired (it needs a start with no adapter); Milestone 1 "
-                     "stops here for Han (plan 3a's branch table).", wrap=True)
-            rep.close()
-            _write(root, quick, rec | {"branch": "C"})
-            return 1
-        rep.note("(quick: carrying on with A, so the pipeline after the gate is checked)")
-        start = "A"
-    shares, one, groups = tried[start]
-    rate = sum(TAG_in(r) for r in one if r["kind"] == ot.FITS) / max(
-        1, sum(r["kind"] == ot.FITS for r in one))
-    branch = ("A already calls on our one-tool fits: run A anyway; Q4 is BFCL transfer "
-              "only" if start == "A" and rate >= S.ALREADY_CALLS else
-              f"run {start}" + (" with one-tool weights 25 + 15" if fits_w == 25 else ""))
-    rep.kv("branch (provisional, 200 steps)", branch, wrap=True)
-    rec["gate"] = {"start": start, "fits_weight": fits_w, "not_fit_weight": nf_w,
-                   "mixed": {k: list(v) for k, v in shares.items()},
-                   "provisional_groups": gate_figure(shares, fits_w, nf_w, s0.prompts,
-                                                     WORKING_STEPS),
-                   "fits_call_rate": rate}
-    ov = {"fits_weight": fits_w}
+        return mixed_shares(groups), one, groups
 
-    # 2. the KL floor --------------------------------------------------------------------
-    rep.section("2. The bf16 KL floor (3 steps at lr 1e-9)")
-    lab = arm_label(f"quick-{start}" if quick else start, "rl", 1, "", "klfloor")
+    # 1. the gate (its steps timed by part 2's three steps, run here on A) ----------------
+    part("1. the gate")
+    rep.section("1. The gate (start A, SFT seed 1)")
+    tried = {"A": gate_inputs("A")}
+    kl_lab = arm_label(name_of("A"), "rl", 1, "", "klfloor")
+    kl_code = None
     if clock.fits(KL_FLOOR_STEPS):
-        code = run_grpo(root, quick, start, 1, "rl", dict(ov, lr=KL_FLOOR_LR,
-                                                          steps=KL_FLOOR_STEPS),
-                        batch_size, tree=TREE, tag="klfloor", deadline=deadline,
-                        skip_done=True, out_capture=cap(lab))
-        recs = steps_of(lab)
-        clock.step_s += [r["gen_seconds"] + r["update_seconds"] for r in recs]
+        kl_code = armed(run_grpo, root, quick, "A", 1, "rl",
+                        {"lr": KL_FLOOR_LR, "steps": KL_FLOOR_STEPS}, batch_size, tree=TREE,
+                        tag="klfloor", deadline=deadline, skip_done=True,
+                        out_capture=cap(kl_lab))
+        clock.step_s += secs_of(steps_of(kl_lab))
+    sps = clock.s_per_step()
+    prov = S.plan_budget(sps).steps
+    rep.kv("provisional steps", f"{prov}: plan_budget at {sps:.1f} s/step (" + (
+        f"p95 of part 2's {len(clock.step_s)} steps)" if clock.step_s else
+        "the prior; no step measured)"), wrap=True)
+    br = None
+    figs = {}
+    for cand in ("A", "B"):
+        if cand == "B":
+            tried["B"] = gate_inputs("B")
+        shares, one, _ = tried[cand]
+        figs[cand] = (gate_figure(shares, s0.fits_weight, s0.not_fit_weight, s0.prompts, prov),
+                      gate_figure(shares, RAISED_FITS_WEIGHT, s0.not_fit_weight, s0.prompts,
+                                  prov))
+        _print_gate(rep, cand, shares, one, *figs[cand], prov)
+        if cand == "A":
+            br = branch_on_a(*figs["A"], fits_call_rate(one), s0.fits_weight)
+            if br is not None:
+                break
+        else:
+            br = branch_on_b(*figs["B"], s0.fits_weight)
+    start, fits_w, nf_w = br.start, br.fits_weight, s0.not_fit_weight
+    shares, one, groups = tried[start]
+    rep.kv(f"branch (provisional, {prov} steps)", br.text, wrap=True)
+    if br.row == "C":
+        rep.kv("the rehearsal", C_LABEL, wrap=True)
+        rep.note("Every part below runs on start A, to check the pipeline and time it; "
+                 "nothing below is a gate pass. Han decides C (plan 3a's branch table).",
+                 wrap=True)
+    rec["gate"] = {"branch": br.row, "start": start, "fits_weight": fits_w,
+                   "not_fit_weight": nf_w, "label": C_LABEL if br.row == "C" else None,
+                   "mixed": {k: list(v) for k, v in shares.items()},
+                   "provisional_steps": prov, "provisional_s_per_step": sps,
+                   "provisional_groups": gate_figure(shares, fits_w, nf_w, s0.prompts, prov),
+                   "fits_call_rate": fits_call_rate(one),
+                   "figures": {k: list(v) for k, v in figs.items()}}
+    ov = {"fits_weight": fits_w}
+    done()
+
+    # 2. the KL at lr 1e-9 (run in part 1) --------------------------------------------------
+    part("2. the KL at lr 1e-9")
+    rep.section("2. The KL at lr 1e-9 (3 steps, start A)")
+    recs = steps_of(kl_lab)
+    if recs:
         kls = [r["kl"] for r in recs]
-        floor = max(0.0, max(kls)) if kls else float("nan")  # k3 is >= 0; below is rounding
+        top = max(0.0, max(kls))  # k3 is >= 0; below is rounding
         rep.table(["step", "mean per-token KL", "ratio min", "ratio max"],
                   [[r["step"], f"{r['kl']:.2e}", f"{r['ratio_min']:.4f}",
                     f"{r['ratio_max']:.4f}"] for r in recs])
-        rep.kv("the floor (largest step, >= 0)", f"{floor:.2e}")
-        rep.kv("stage 2 rule 4 reads", f"KL above the floor under {S.KL_MOVEMENT:g}")
-        rep.note("At lr 1e-9 the new LoRA moves the weights by ~1e-9: what KL is logged is "
-                 "the dtype's rounding of two forward passes of nearly one model. Step 1 "
-                 "is the start itself (B = 0).", wrap=True)
-        rec["kl_floor"] = {"per_step": kls, "floor": floor, "exit": code}
+        rep.kv("largest step, >= 0", f"{top:.2e}")
+        rep.kv("what it is", "not a rounding floor (update below a bf16 ulp); stage-2 rule "
+               "4 is set at T-PR", wrap=True)
+        rep.note("Run in part 1, on A, before the branch: its steps time the provisional "
+                 "gate." + ("" if start == "A" else " Not rerun on B."), wrap=True)
+        rec["kl_floor"] = {"per_step": kls, "floor": top, "exit": kl_code,  # r7a reads it
+                           "note": "not a rounding floor (update below a bf16 ulp); "
+                                   "stage-2 rule 4 is set at T-PR"}
+        done()
     else:
-        _not_started(rep, "the KL floor")
+        _not_started(rep, "the KL steps")
         rec["kl_floor"] = {"per_step": [], "floor": float("nan")}
+        done("not started")
 
     # 3. the lr pick -------------------------------------------------------------------
+    part("3. the lr pick")
     rep.section("3. The lr pick (40 steps each, seed 1, scored on dev)")
+    if br.row == "C":
+        rep.kv("on start A", C_LABEL, wrap=True)
     dev_right = {}
     for lr in LR_CHOICES:
         tag = lr_tag(lr)
-        lab = arm_label(f"quick-{start}" if quick else start, "rl", 1, "", tag)
+        lab = arm_label(name_of(start), "rl", 1, "", tag)
         if not clock.fits(sizes["lr_steps"], 900):
             _not_started(rep, f"lr {lr:g}")
             continue
-        code = run_grpo(root, quick, start, 1, "rl", dict(ov, lr=lr, steps=sizes["lr_steps"]),
-                        batch_size, tree=TREE, tag=tag, deadline=deadline,
-                        skip_done=True, out_capture=cap(lab))
-        clock.step_s += [r["gen_seconds"] + r["update_seconds"] for r in steps_of(lab)]
+        code = armed(run_grpo, root, quick, start, 1, "rl",
+                     dict(ov, lr=lr, steps=sizes["lr_steps"]), batch_size, tree=TREE, tag=tag,
+                     deadline=deadline, skip_done=True, out_capture=cap(lab))
+        clock.step_s += secs_of(steps_of(lab))
         if code == STOPPED:
             _not_started(rep, f"lr {lr:g}'s scoring (stopped at the deadline)")
             continue
-        run_score(root, quick, start, 1, "rl", "dev", False, batch_size, tree=TREE, tag=tag,
-                  skip_done=True, out_capture=scap(lab))
+        armed(run_score, root, quick, start, 1, "rl", "dev", False, batch_size, tree=TREE,
+              tag=tag, skip_done=True, out_capture=scap(lab))
         d = base / lab / "score-dev"
         rows = read_jsonl(d / "ours.jsonl") + read_jsonl(d / "onetool.jsonl")
         dev_right[lr] = int(sum(r["reward"] for r in rows))
@@ -290,39 +439,46 @@ def run(root: Path, quick: bool, batch_size: int | None, deadline: float | None)
     rec["lr"] = {"chosen": lr, "why": why}
     tag = lr_tag(lr)
     ov["lr"] = lr
+    done("done" if len(dev_right) == 2 else f"{len(dev_right)} of 2 lr runs")
 
     # 4. control and mini SFT-same ------------------------------------------------------
+    part("4. control and mini SFT-same")
     rep.section("4. The shuffle control (20 steps) and a mini SFT-same")
-    ctl = arm_label(f"quick-{start}" if quick else start, "control", 1, "", tag)
+    ctl = arm_label(name_of(start), "control", 1, "", tag)
+    status = []
     if clock.fits(sizes["control_steps"], 600):
-        run_grpo(root, quick, start, 1, "control", dict(ov, steps=sizes["control_steps"]),
-                 batch_size, tree=TREE, tag=tag, deadline=deadline, skip_done=True, out_capture=cap(ctl))
+        armed(run_grpo, root, quick, start, 1, "control", dict(ov, steps=sizes["control_steps"]),
+              batch_size, tree=TREE, tag=tag, deadline=deadline, skip_done=True,
+              out_capture=cap(ctl))
         recs = steps_of(ctl)
-        clock.step_s += [r["gen_seconds"] + r["update_seconds"] for r in recs]
+        clock.step_s += secs_of(recs)
         rep.kv("control steps", len(recs))
         rep.kv("each group's rewards kept", "yes" if all(r["shuffle_kept"] for r in recs)
                else "NO")
         rep.kv("rewards moved by the shuffle", sum(r["shuffle_moved"] for r in recs))
     else:
         _not_started(rep, "the control")
-    sft_lab = arm_label(f"quick-{start}" if quick else start, "sftsame", 1, "",
-                        f"{sizes['mini_rows']}rows")
-    rl_lab = arm_label(f"quick-{start}" if quick else start, "rl", 1, "", tag)
+        status.append("control not started")
+    sft_lab = arm_label(name_of(start), "sftsame", 1, "", f"{sizes['mini_rows']}rows")
+    rl_lab = arm_label(name_of(start), "rl", 1, "", tag)
     if (base / rl_lab / "run.json").exists() and clock.fits(0, 900):
-        run_sft_same(root, quick, start, 1, {}, G.DECLINE_SENTENCE, None, tree=TREE,
-                     rl_tag=tag, rows=sizes["mini_rows"], skip_done=True, out_capture=cap(sft_lab))
+        armed(run_sft_same, root, quick, start, 1, {}, G.DECLINE_SENTENCE, None, tree=TREE,
+              rl_tag=tag, rows=sizes["mini_rows"], skip_done=True, out_capture=cap(sft_lab))
         tj = json.loads((base / sft_lab / "train.json").read_text())
         rep.kv("mini SFT-same rows, steps", f"{tj['rows']}, {tj['steps']}")
         rep.kv("its losses, first and last", f"{tj['losses'][0]:.4f}, {tj['losses'][-1]:.4f}")
     else:
         _not_started(rep, "the mini SFT-same")
+        status.append("mini SFT-same not started")
+    done("; ".join(status) or "done")
 
     # 5. throughput and memory ----------------------------------------------------------
+    part("5. throughput and memory")
     rep.section("5. Throughput and memory")
-    main_recs = [r for lab in [arm_label(f"quick-{start}" if quick else start, "rl", 1, "",
-                                         lr_tag(x)) for x in LR_CHOICES] + [ctl]
+    main_recs = [r for lab in [arm_label(name_of(start), "rl", 1, "", lr_tag(x))
+                               for x in LR_CHOICES] + [ctl]
                  for r in steps_of(lab)]
-    secs = [r["gen_seconds"] + r["update_seconds"] for r in main_recs]
+    secs = secs_of(main_recs)
     p50, p95 = S.quantile(secs, 0.5), S.quantile(secs, 0.95)
     rep.kv("steps measured (main settings)", len(secs))
     rep.kv("s/step median, p95", f"{p50:.1f}, {p95:.1f}")
@@ -332,11 +488,18 @@ def run(root: Path, quick: bool, batch_size: int | None, deadline: float | None)
                f"{S.quantile([r['update_seconds'] for r in main_recs], 0.5):.1f}")
     mem = None
     if clock.fits(1):
-        mem = memory_at_cap(root, quick, start, 1, replace(s0, **ov), batch_size)
-        rep.kv("one update at the cap", f"{mem['rows']} rows x {mem['reply_tokens']} tokens "
-               f"(+{mem['prompt_tokens']}-token prompt), {mem['seconds']:.1f} s", wrap=True)
-        rep.kv(mem["measure"], "n/a" if mem["bytes"] is None else
-               f"{mem['bytes'] / 2**30:.1f} GiB")
+        mem = armed(memory_at_cap, root, quick, start, 1, replace(s0, **ov), batch_size)
+        shape = (f"{mem['rows']} rows x {mem['reply_tokens']} tokens (+{mem['prompt_tokens']}"
+                 "-token prompt, the longest train prompt)")
+        if mem.get("oom"):
+            rep.kv("one update at the cap", "OOM at the cap: " + shape, wrap=True)
+            rep.note("  " + mem["oom"][:140], wrap=True)
+        else:
+            rep.kv("one update at the cap", f"{shape}, {mem['seconds']:.1f} s", wrap=True)
+            rep.kv(mem["measure"], "n/a" if mem["bytes"] is None else
+                   f"{mem['bytes'] / 2**30:.1f} GiB")
+    else:
+        _not_started(rep, "the memory probe")
     lengths = reply_lengths(groups)
     rep.kv("start's replies at T=1 (tokens)", "median {median:.0f}, p90 {p90:.0f}, p95 "
            "{p95:.0f}, max {max}".format(**lengths), wrap=True)
@@ -346,39 +509,70 @@ def run(root: Path, quick: bool, batch_size: int | None, deadline: float | None)
     rep.kv("max new tokens for the runs", f"{SHORT_CAP if short else 512} (plan 3c's rule)")
     rec["throughput"] = {"steps": len(secs), "median": p50, "p95": p95, "memory": mem,
                          "lengths": lengths, "max_new_tokens": SHORT_CAP if short else 512}
+    done("OOM at the cap" if mem and mem.get("oom") else
+         "done" if mem else "memory probe not started")
 
-    # 6. determinism -------------------------------------------------------------------
-    rep.section("6. Determinism: the chosen run's first steps again")
+    # 6. determinism and resume ------------------------------------------------------------
+    part("6. determinism and resume")
+    rep.section("6. Determinism and resume: the chosen run's first steps again")
     n = sizes["determinism_steps"]
+    half = max(1, n // 2)
     rep_tag = f"{tag}-repeat"
-    lab2 = arm_label(f"quick-{start}" if quick else start, "rl", 1, "", rep_tag)
-    if (base / rl_lab / "run.json").exists() and clock.fits(n):
-        run_grpo(root, quick, start, 1, "rl", dict(ov, steps=n), batch_size, tree=TREE,
-                 tag=rep_tag, deadline=deadline, skip_done=True, out_capture=cap(lab2))
-        a, b = steps_of(rl_lab)[:n], steps_of(lab2)
-        diffs = step_differences(a, b)
-        roll_a = [r for r in read_jsonl(base / rl_lab / "rollouts.jsonl") if r["step"] <= n]
-        roll_b = read_jsonl(base / lab2 / "rollouts.jsonl")
-        texts = sum(x["text"] != y["text"] for x, y in zip(roll_a, roll_b, strict=False))
-        ckf = base / rl_lab / "checkpoints.jsonl"
-        cks = {c["step"]: c["adapter_digest"] for c in (read_jsonl(ckf) if ckf.exists()
-                                                         else [])}
-        won = json.loads((base / rl_lab / "run.json").read_text())
-        if won["settings"]["steps"] == n:  # the run itself is n steps: its final adapter
-            cks[n] = won["adapter_sha256"]
-        again = json.loads((base / lab2 / "run.json").read_text())["adapter_sha256"]
-        same_ad = cks.get(n) == again
-        rep.kv("steps compared", f"{min(len(a), len(b))} (timings aside)")
-        rep.kv("fields that differ", ", ".join(diffs[:6]) + (" ..." if len(diffs) > 6 else "")
-               if diffs else "none", wrap=True)
-        rep.kv("replies that differ", f"{texts} of {len(roll_b)}")
-        rep.kv(f"adapter after {n} steps", "identical tensors" if same_ad else
-               ("no checkpoint at that step" if n not in cks else "DIFFERS"))
-        rec["determinism"] = {"fields": diffs, "replies": texts, "adapter_same": same_ad}
+    lab2 = arm_label(name_of(start), "rl", 1, "", rep_tag)
+    out2 = base / lab2
+    if (base / rl_lab / "run.json").exists() and clock.fits(n, 600):
+        if not (out2 / "run.json").exists() and checkpoint_dir(out2) is None:
+            armed(run_grpo, root, quick, start, 1, "rl", dict(ov, steps=n), batch_size,
+                  tree=TREE, tag=rep_tag, deadline=deadline, stop_after=half,
+                  out_capture=out2 / "capture-stop.txt")
+        code = armed(run_grpo, root, quick, start, 1, "rl", dict(ov, steps=n), batch_size,
+                     tree=TREE, tag=rep_tag, deadline=deadline, skip_done=True,
+                     out_capture=cap(lab2))  # resumes from the stop's checkpoint
+        if code == STOPPED or not (out2 / "run.json").exists():
+            _not_started(rep, "the repeat's second half (stopped at the deadline)")
+            rec["determinism"] = {"finished": False}
+            done("stopped at the deadline")
+        else:
+            again = json.loads((out2 / "run.json").read_text())
+            resumed = again.get("resumed_after")
+            a, b = steps_of(rl_lab)[:n], steps_of(lab2)
+            diffs = step_differences(a, b)
+            roll_a = [r for r in read_jsonl(base / rl_lab / "rollouts.jsonl")
+                      if r["step"] <= n]
+            roll_b = read_jsonl(out2 / "rollouts.jsonl")
+            texts = sum(x["text"] != y["text"] for x, y in zip(roll_a, roll_b, strict=False))
+            ckf = base / rl_lab / "checkpoints.jsonl"
+            cks = {c["step"]: c["adapter_digest"] for c in (read_jsonl(ckf) if ckf.exists()
+                                                             else [])}
+            won = json.loads((base / rl_lab / "run.json").read_text())
+            if won["settings"]["steps"] == n:  # the run itself is n steps: its final adapter
+                cks[n] = won["adapter_sha256"]
+            same_ad = cks.get(n) == again["adapter_sha256"]
+            both = resumed == half
+            rep.kv("the repeat", f"stopped after step {half}, resumed from its checkpoint "
+                   f"to step {n}" if both else "ran without the planned stop (resumed "
+                   f"after: {resumed})", wrap=True)
+            rep.kv("what it tests", "determinism and resume at once: the uninterrupted "
+                   "run's steps, replies and adapter, across a stop and a resume (adapter, "
+                   "optimizer, RNG and traces restored); a difference would not say which "
+                   "failed" if both else "determinism only (no resume in it)", wrap=True)
+            rep.kv("steps compared", f"{min(len(a), len(b))} (timings aside)")
+            rep.kv("fields that differ", ", ".join(diffs[:6]) +
+                   (" ..." if len(diffs) > 6 else "") if diffs else "none", wrap=True)
+            rep.kv("replies that differ", f"{texts} of {len(roll_b)}")
+            rep.kv(f"adapter after {n} steps", "identical tensors" if same_ad else
+                   ("no checkpoint at that step" if n not in cks else "DIFFERS"))
+            rec["determinism"] = {"fields": diffs, "replies": texts, "adapter_same": same_ad,
+                                  "stopped_after": half, "resumed_after": resumed,
+                                  "tests": "determinism and resume" if both
+                                  else "determinism"}
+            done()
     else:
         _not_started(rep, "the determinism repeat")
+        done("not started")
 
     # 7. steps from p95, the gate on them ------------------------------------------------
+    part("7. steps from the p95 and the gate")
     rep.section("7. Steps from the p95, and the gate on those steps")
     if secs:
         b = S.plan_budget(p95)
@@ -389,40 +583,51 @@ def run(root: Path, quick: bool, batch_size: int | None, deadline: float | None)
         rep.kv("expected informative fits groups", f"{fig:.0f} on {b.steps} steps (gate "
                f"{S.GATE})")
         verdict = "passes" if fig >= S.GATE else "SHORT"
-        if fig < S.GATE and fits_w != 25:
-            fig25 = gate_figure(shares, 25, 15, s0.prompts, b.steps)
+        if fig < S.GATE and fits_w != RAISED_FITS_WEIGHT:
+            fig25 = gate_figure(shares, RAISED_FITS_WEIGHT, nf_w, s0.prompts, b.steps)
             rep.kv("with weights 25 + 15", f"{fig25:.0f}")
             if fig25 >= S.GATE:
                 verdict = "passes with weights 25 + 15"
         rep.kv("the gate", f"{start}: {verdict}")
+        if br.row == "C":
+            rep.kv("the branch", C_LABEL, wrap=True)
         rep.note("Han re-approves the steps and the estimate (plan T6b) before the seed "
                  "runs; a gate short on these steps takes the branch table's next row.",
                  wrap=True)
         rec["budget"] = {"steps": b.steps, "limits": [list(x) for x in b.limits],
                          "main_cost": b.main_cost, "stage2_cost": b.stage2_cost}
         rec["gate"].update(final_groups=fig, final_steps=b.steps, verdict=verdict)
+        done()
     else:
         rep.note("No step measured: no steps, no gate on them.")
         rec["gate"].update(final_groups=rec["gate"]["provisional_groups"], final_steps=None,
                            verdict="not read")
+        done("no step measured")
 
     # 8. dev scorings and the report -------------------------------------------------------
+    part("8. dev scorings and grpo-report")
     rep.section("8. Dev scorings, then grpo-report on them")
     for arm, lab_, t in (("control", ctl, tag), ("sftsame", sft_lab, f"{sizes['mini_rows']}rows")):
         if (base / lab_ / ("train.json" if arm == "sftsame" else "run.json")).exists() and \
                 not (base / lab_ / "score-dev" / "score.json").exists() and clock.fits(0, 600):
-            run_score(root, quick, start, 1, arm, "dev", False, batch_size, tree=TREE, tag=t,
-                      skip_done=True, out_capture=scap(lab_))
+            armed(run_score, root, quick, start, 1, arm, "dev", False, batch_size, tree=TREE,
+                  tag=t, skip_done=True, out_capture=scap(lab_))
         rep.kv(f"{arm} scored on dev", "yes" if (base / lab_ / "score-dev" / "score.json")
                .exists() else "no")
     _write(root, quick, rec)
     report = root / "outputs" / ("grpo-report-milestone1" + ("-quick" if quick else "") + ".txt")
-    run_report(root, quick, start, TREE, "dev", {"rl": tag, "control": tag,
-                                                 "sftsame": f"{sizes['mini_rows']}rows"},
-               out_capture=report)
+    armed(run_report, root, quick, start, TREE, "dev", {"rl": tag, "control": tag,
+                                                       "sftsame": f"{sizes['mini_rows']}rows"},
+          out_capture=report)
     rep.kv("grpo-report", "/".join(report.parts[report.parts.index("outputs"):]), wrap=True)
-    rep.close()
+    done()
     return 0
+
+
+def fits_call_rate(one: list[dict]) -> float:
+    """The greedy call rate on dev one-tool fits (0 with none). Pure."""
+    fits = [r for r in one if r["kind"] == ot.FITS]
+    return sum(TAG_in(r) for r in fits) / len(fits) if fits else 0.0
 
 
 def TAG_in(r: dict) -> bool:
@@ -431,7 +636,7 @@ def TAG_in(r: dict) -> bool:
     return TAG in r["reply"]
 
 
-def _print_gate(rep, cand, shares, one, fig, fig25) -> None:
+def _print_gate(rep, cand, shares, one, fig, fig25, steps) -> None:
     rep.blank()
     rep.note(f"start {cand}: train-sample groups, 8 at T=1")
     rep.table(["kind", "mixed", "groups", "share"],
@@ -441,8 +646,11 @@ def _print_gate(rep, cand, shares, one, fig, fig25) -> None:
         mine = [r for r in one if r["kind"] == kind]
         rep.kv(f"dev one tool, {name}: calls", f"{sum(TAG_in(r) for r in mine)} of "
                f"{len(mine)} (greedy)")
-    rep.kv("expected fits groups, 200 steps", f"{fig:.0f} (gate {S.GATE}); weights 25 + 15: "
-           f"{fig25:.0f}", wrap=True)
+    if cand == "A":
+        rep.kv(f"already calls (>= {100 * S.ALREADY_CALLS:.0f}% on fits)",
+               "yes" if fits_call_rate(one) >= S.ALREADY_CALLS else "no")
+    rep.kv(f"expected fits groups, {steps} steps", f"{fig:.0f} (gate {S.GATE}); weights 25 + "
+           f"15: {fig25:.0f}", wrap=True)
 
 
 def _not_started(rep, what: str) -> None:

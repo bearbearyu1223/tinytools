@@ -1,10 +1,22 @@
 {
   "quick": true,
-  "parts": {},
+  "parts": {
+    "1. the gate": "done",
+    "2. the KL at lr 1e-9": "done",
+    "3. the lr pick": "done",
+    "4. control and mini SFT-same": "done",
+    "5. throughput and memory": "done",
+    "6. determinism and resume": "done",
+    "7. steps from the p95 and the gate": "done",
+    "8. dev scorings and grpo-report": "done"
+  },
+  "stopped": null,
   "gate": {
+    "branch": "C",
     "start": "A",
     "fits_weight": 15,
     "not_fit_weight": 15,
+    "label": "gate: C \u2014 rehearsal on A, not a pass",
     "mixed": {
       "choose+fill": [
         0,
@@ -27,8 +39,20 @@
         4
       ]
     },
+    "provisional_steps": 30,
+    "provisional_s_per_step": 151.3223489752214,
     "provisional_groups": 0.0,
     "fits_call_rate": 0.0,
+    "figures": {
+      "A": [
+        0.0,
+        0.0
+      ],
+      "B": [
+        9.0,
+        13.636363636363637
+      ]
+    },
     "final_groups": 0.0,
     "final_steps": 20,
     "verdict": "SHORT"
@@ -40,7 +64,8 @@
       -9.838587305965873e-09
     ],
     "floor": 0.0,
-    "exit": 0
+    "exit": 0,
+    "note": "not a rounding floor (update below a bf16 ulp); stage-2 rule 4 is set at T-PR"
   },
   "lr_runs": {
     "lr1e-5": {
@@ -58,15 +83,16 @@
   },
   "throughput": {
     "steps": 5,
-    "median": 165.83495333298924,
-    "p95": 221.59468518301728,
+    "median": 209.95901325001614,
+    "p95": 230.93972459976794,
     "memory": {
       "rows": 32,
       "reply_tokens": 96,
-      "prompt_tokens": 301,
-      "seconds": 22.015368916996522,
-      "bytes": 2129406208,
-      "measure": "memory (MPS: current, at the end)"
+      "prompt_tokens": 750,
+      "seconds": 46.60348599997815,
+      "bytes": 2120207872,
+      "measure": "memory (MPS: current, at the end)",
+      "oom": null
     },
     "lengths": {
       "replies": 112,
@@ -82,7 +108,10 @@
   "determinism": {
     "fields": [],
     "replies": 0,
-    "adapter_same": true
+    "adapter_same": true,
+    "stopped_after": 1,
+    "resumed_after": 1,
+    "tests": "determinism and resume"
   },
   "budget": {
     "steps": 20,
@@ -104,7 +133,7 @@
         20
       ]
     ],
-    "main_cost": 28.10902552885416,
-    "stage2_cost": 12.562012764427081
+    "main_cost": 28.790901904963068,
+    "stage2_cost": 12.902950952481534
   }
 }

@@ -80,7 +80,7 @@ Training, step by step (r4a)
   shuffle: rewards moved             0 of 32
   replies cut off at the cap         26 of 32
   replies ended at <|endoftext|>     6 of 32
-  s/step median, p95                 165.8, 165.8
-  generation vs update, total s      26, 140
+  s/step median, p95                 227.1, 227.1
+  generation vs update, total s      29, 198
   memory (MPS: current, at the end)  2.2 GiB
-  wall time                          2.8 min
+  wall time                          3.8 min

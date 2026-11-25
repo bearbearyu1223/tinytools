@@ -36,4 +36,4 @@ Scored
   BFCL, right                        2 of 10
   wall: ours                         0.1 min
   wall: onetool                      0.1 min
-  wall: bfcl                         1.9 min
+  wall: bfcl                         2.6 min

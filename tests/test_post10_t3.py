@@ -229,3 +229,153 @@ def test_seed_experiments_fit_max_hours_at_the_slow_end():
         b = S.plan_budget(sps)
         for e in S.main_experiments():
             assert S.run_hours(e, b.steps, sps) + S.RESERVE_H <= S.MAX_HOURS
+
+
+# -- T3b: the review's run-flow fixes (F1, F2, F7, F9) ---------------------------------------
+
+
+def test_clock_starts_a_part_that_fits_twice_over():
+    """F1 with the review's numbers: 4,756 s left, ~2,378 s needed -> it starts."""
+    c = M.Clock(time.time() + 4756)
+    c.step_s = [50.0] * 40 + [62.5]
+    assert c.s_per_step() == pytest.approx(50.0)  # the p95, not the slowest
+    assert c.need(40, 900) == pytest.approx(40 * 50 * 1.2 + 900)
+    assert c.fits(40, 900)
+
+
+def test_clock_refuses_a_part_that_does_not_fit():
+    c = M.Clock(time.time() + 3000)
+    c.step_s = [50.0] * 41
+    assert not c.fits(40, 900)  # 3,300 s allowed, 3,000 left
+    assert M.Clock(None).fits(10_000)
+    assert M.Clock(time.time() + 1).s_per_step() == M.PRIOR_S_PER_STEP
+
+
+def test_branch_on_a_reads_already_calls_first():
+    w = G.MAIN.fits_weight
+    assert M.branch_on_a(250, 300, 0.2, w).row == "A passes"
+    b = M.branch_on_a(150, 220, 0.2, w)
+    assert (b.row, b.start, b.fits_weight) == ("A with 25 + 15", "A", 25)
+    assert M.branch_on_a(150, 180, 0.2, w) is None  # measure B
+    # A already calls: run A anyway, B never looked at, even when short of the gate
+    b = M.branch_on_a(10, 20, 0.85, w)
+    assert (b.row, b.start, b.fits_weight) == ("A already calls", "A", 25)
+    assert "BFCL transfer only" in b.text and "short of the gate even so" in b.text
+    b = M.branch_on_a(250, 300, 0.80, w)
+    assert (b.row, b.fits_weight) == ("A already calls", w)
+
+
+def test_branch_on_b_and_c_carries_on_on_a():
+    w = G.MAIN.fits_weight
+    assert M.branch_on_b(200, 210, w).start == "B"
+    b = M.branch_on_b(100, 200, w)
+    assert (b.start, b.fits_weight) == ("B", 25)
+    c = M.branch_on_b(60, 91, w)
+    assert (c.row, c.start, c.fits_weight) == ("C", "A", w)
+    assert M.C_LABEL == "gate: C — rehearsal on A, not a pass"
+
+
+def test_truncate_refuses_a_short_trace(tmp_path):
+    f = tmp_path / "steps.jsonl"
+    f.write_text('{"step": 1}\n')
+    with pytest.raises(SystemExit, match="shorter"):
+        rlrun.truncate(f, 40)
+    assert f.read_bytes() == b'{"step": 1}\n'  # untouched, no NUL padding
+
+
+def test_is_oom():
+    assert rlrun.is_oom(torch.OutOfMemoryError("CUDA out of memory. Tried to allocate"))
+    assert rlrun.is_oom(RuntimeError("MPS backend out of memory (MPS allocated: 17 GB)"))
+    assert not rlrun.is_oom(RuntimeError("index_put_ does not have a deterministic impl"))
+    assert not rlrun.is_oom(ValueError("out of memory"))
+
+
+def test_the_probe_prompt_is_the_longest_real_one():
+    class Tok:
+        def __call__(self, text, add_special_tokens=False):
+            return {"input_ids": list(range(len(text.split())))}
+    tasks = [{"q": "a b"}, {"q": "a b c d e"}, {"q": "x y z w v"}, {"q": "c"}]
+    got = rlrun.longest_prompt(Tok(), tasks, lambda tok, t: t["q"])
+    assert got == [0, 1, 2, 3, 4]
+
+
+# -- T3b: Milestone 1's flow on fakes (no model) -----------------------------------------------
+
+
+def _fake_milestone1(monkeypatch, tmp_path, *, a_mixed: bool, a_calls: bool,
+                     kl_seconds: float = 40.0):
+    """Fakes for scoring and training: start scorings write groups and one-tool replies,
+    the KL steps write timed steps, and the next training run sends SIGTERM to this
+    process (so the rehearsal stops after part 2 and its record can be read)."""
+    import os
+    import signal
+
+    calls = []
+    base = tmp_path / "outputs" / "milestone1-quick"
+
+    def fake_score(root, quick, cand, seed, arm, sets, groups, batch, **k):
+        calls.append(("score", cand, arm))
+        d = base / rlscore.arm_label(f"quick-{cand}", arm, seed) / "score-dev"
+        d.mkdir(parents=True, exist_ok=True)
+        mixed = a_mixed if cand == "A" else False
+        g = [{"kind": kind, "rewards": [0, 1] if mixed else [0, 0], "tokens": [5, 6],
+              "capped": [False, False]} for kind in G.ALL_KINDS for _ in range(4)]
+        one = [{"kind": kind, "reply": "<tool_call>{}" if a_calls and cand == "A" else "no"}
+               for kind in (ot.FITS, ot.NOT_FIT) for _ in range(5)]
+        rlscore.write_jsonl(d / "groups.jsonl", g)
+        rlscore.write_jsonl(d / "onetool.jsonl", one)
+        (d / "score.json").write_text("{}")
+
+    def fake_grpo(root, quick, start, seed, arm, overrides, batch, *, tag="", **k):
+        calls.append(("grpo", start, arm, tag))
+        if tag != "klfloor":
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(5)
+            raise AssertionError("SIGTERM did not stop the rehearsal")
+        d = base / rlscore.arm_label(f"quick-{start}", arm, seed, "", tag)
+        d.mkdir(parents=True, exist_ok=True)
+        rlscore.write_jsonl(d / "steps.jsonl", [
+            {"step": i + 1, "kl": 1e-9, "ratio_min": 1.0, "ratio_max": 1.0,
+             "gen_seconds": kl_seconds - 5, "update_seconds": 5.0} for i in range(3)])
+        return 0
+
+    monkeypatch.setattr(rlscore, "run_score", fake_score)
+    monkeypatch.setattr(rlrun, "run_grpo", fake_grpo)
+    code = M.run(tmp_path, True, None, None)
+    rec = json.loads((tmp_path / "outputs" / "milestone1-quick.json").read_text())
+    text = (tmp_path / "outputs" / "milestone1-quick.txt").read_text()
+    return code, rec, text, calls
+
+
+def test_milestone1_c_carries_on_on_a_labelled(monkeypatch, tmp_path):
+    code, rec, text, calls = _fake_milestone1(monkeypatch, tmp_path, a_mixed=False,
+                                              a_calls=False)
+    assert ("score", "B", "start") in calls  # A short: B measured
+    assert rec["gate"]["branch"] == "C" and rec["gate"]["start"] == "A"
+    assert rec["gate"]["label"] == M.C_LABEL and M.C_LABEL in text
+    # it went on to the lr pick on A (where the fake's SIGTERM stopped it), not return 1
+    assert ("grpo", "A", "rl", "lr1e-5") in calls
+    assert rec["parts"]["1. the gate"] == "done" and rec["parts"]["2. the KL at lr 1e-9"] == "done"
+    assert code == 143 and rec["stopped"] == "SIGTERM during 3. the lr pick"
+    assert "Stopped by SIGTERM" in text
+    assert "not a rounding floor (update below a" in text  # F3 interim, beside the number
+    assert rec["kl_floor"]["note"].startswith("not a rounding floor")
+    assert rec["kl_floor"]["floor"] == pytest.approx(1e-9)  # rlreport's r7a reads this key
+
+
+def test_milestone1_provisional_steps_come_from_the_kl_steps(monkeypatch, tmp_path):
+    _, rec, text, _ = _fake_milestone1(monkeypatch, tmp_path, a_mixed=True, a_calls=False,
+                                       kl_seconds=58.0)
+    want = S.plan_budget(58.0).steps
+    assert want != M.WORKING_STEPS
+    assert rec["gate"]["provisional_steps"] == want
+    assert rec["gate"]["provisional_s_per_step"] == pytest.approx(58.0)
+    assert f"branch (provisional, {want} steps)" in text
+
+
+def test_milestone1_a_already_calls_never_measures_b(monkeypatch, tmp_path):
+    _, rec, text, calls = _fake_milestone1(monkeypatch, tmp_path, a_mixed=False,
+                                           a_calls=True)
+    assert ("score", "B", "start") not in calls
+    assert rec["gate"]["branch"] == "A already calls" and rec["gate"]["start"] == "A"
+    assert "BFCL transfer only" in text

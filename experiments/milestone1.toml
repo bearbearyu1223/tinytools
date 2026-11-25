@@ -4,33 +4,38 @@
 #
 # One command, tinytools milestone1, in plan 3f's order (src/tinytools/milestone1.py):
 #   1. the gate: start A (SFT seed 1) scored on dev and its train-sample groups (all five
-#      kinds, 8 at T=1); the branch table (weights 25 + 15, then start B; C stops for Han)
-#   2. the bf16 KL floor: 3 GRPO steps at lr 1e-9 (T2 review F1)
+#      kinds, 8 at T=1); the steps from part 2's s/step; the branch table (A already
+#      calling runs A; weights 25 + 15, then start B; C: the rest runs on A, labelled
+#      "gate: C - rehearsal on A, not a pass")
+#   2. the KL at lr 1e-9: 3 GRPO steps on A (not a rounding floor, T3 review F3)
 #   3. the lr pick: 40 steps at 1e-5 and at 3e-5, each scored on dev (280 tasks)
 #   4. 20 shuffle-control steps; a mini SFT-same (100 rows)
 #   5. s/step median and p95, generation vs update; memory of one update at the cap; the
 #      start's reply lengths and the 256-token rule
-#   6. determinism: the chosen run's first 10 steps again vs its log and its step-10
-#      checkpoint
+#   6. determinism and resume: the chosen run's first 10 steps again, stopped after 5
+#      and resumed, vs its log and its step-10 checkpoint
 #   7. steps from the p95 (no experiment past max_hours 6, main within $34, stage 2 within
 #      $15) and the gate on those steps
 #   8. dev scorings of the control and the mini SFT-same, then grpo-report on them
-# Parts that can't finish before the deadline ($TINYTOOLS_DEADLINE_EPOCH) are not started
-# and say so; training runs stop cleanly at it with a checkpoint.
+# Parts that can't finish before the deadline ($TINYTOOLS_DEADLINE_EPOCH: steps x p95 x 1.2
+# + their extra) are not started and say so; training runs stop cleanly at it with a
+# checkpoint. outputs/milestone1.json is rewritten after every part; SIGTERM keeps it.
 #
 # Hours (tinytools milestone1 --estimate, outputs/milestone1-estimate.txt): setup 0.4,
 # the groups 0.35, four dev scorings 0.08 each, ~9 model loads 0.15, probe and mini
 # SFT-same 0.05, wrap-up 0.1, plus 113 GRPO steps x s/step x 1.1:
 #   35 s/step 2.58 h ($5.13), 45 s/step 2.92 h ($5.82), 58 s/step 3.37 h ($6.71).
-# Worst case: max_hours x price, 3.0 h x $1.99 = $5.97 <= the $6 cap (plan 3g, H5). At the
-# slow end the last parts (determinism, the last dev scorings) may not start: said in
-# the capture, and the main session decides whether to rerun them.
+# Worst case: max_hours x price, 3.5 h x $1.99 = $6.97 <= the $7 cap (plan 3g, H5). Raised
+# from 3.0 h / $6 after the T3b re-review: the estimate above counts one start and four dev
+# scorings, but a gate that measures start B adds ~0.43 h and the flow has 5-6 scorings, so
+# at 3.0 h the lr 3e-5 run, the control or the determinism part could be cut at 45-58
+# s/step. At the slow end parts that don't fit still don't start and say so.
 name = "milestone1"
 post = 10
 instance_type = "gpu_1x_a100_sxm4"   # 40 GB; post 9's runs ran on it
-max_hours = 3.0                      # 3.0 x $1.99 = $5.97 <= cap_usd
-expected_hours = 2.6                 # 35 s/step; 3.4 h at 58 s/step, cut by the deadline
-cap_usd = 6                          # plan 3f / 3g (H5)
+max_hours = 3.5                      # 3.5 x $1.99 = $6.97 <= cap_usd
+expected_hours = 2.9                 # 45 s/step; 3.4 h at 58 s/step, plus ~0.4 h if B is measured
+cap_usd = 7                          # plan 3f / 3g (H5); $6 -> $7 after the T3b re-review
 commands = [
   "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
   "uv run tinytools tasks",

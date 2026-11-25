@@ -618,6 +618,29 @@ rules and the budget), `rlreport.py` (the report), `milestone1.py`.
   adapter (checked in quick mode); `--skip-done` lets an experiment run again pass what
   finished. If deterministic CUDA has no kernel for an op, the update is redone warn-only and
   the capture says where (as post 9's trainer). A finished run removes its checkpoint.
+* **A stopped experiment can't simply be rerun under the same name** (T3 review F4).
+  `lambda_run` charges `cap_usd` cumulatively per experiment name, and refuses a launch
+  whose worst case (max_hours x price) is more than that cap has left: post10-seed1 stopped
+  at its deadline has been charged ~$11.6 of its $12, so launching it again ($11.94 worst
+  case) is refused. To resume one: commit the fetched `outputs/grpo/<run>/` (checkpoint
+  included), then either add a separate resume experiment (e.g.
+  `experiments/post10-seed1-resume.toml`: its own name and cap, max_hours sized to what is
+  left, the same commands, which pass what finished with `--skip-done` and continue from the
+  checkpoint) or commit an edit to the stopped experiment's `cap_usd` or `max_hours` so its
+  worst case fits what its cap has left. Either is a new launch for Han to approve, and its
+  cost counts against the post's cap too.
+* **Milestone 1's flow** (T3 review F1, F2, F7). The gate's provisional steps come from
+  `plan_budget` at the s/step of the three lr-1e-9 steps (run on A before the branch); A
+  already calling on our one-tool fits (>= 80% greedy) runs A anyway without measuring B;
+  A and B both short is C, and the rest of the rehearsal runs on A, labelled "gate: C —
+  rehearsal on A, not a pass". A part starts if its steps x the p95 s/step x 1.2, plus its
+  fixed extra, fit before the deadline. `milestone1.json` is rewritten after every part;
+  SIGTERM keeps what was written and exits 143; an out-of-memory error in the memory probe
+  (the longest train prompt + 128 x 512 tokens) reads "OOM at the cap" and the rehearsal
+  goes on. Part 6 repeats the chosen run's first 10 steps as a stop after 5 and a resume to
+  10, so its comparison with the run's step-10 checkpoint checks determinism and resume.
+  The lr-1e-9 KL is not a rounding floor (the update is below a bf16 ulp); stage 2's rule
+  4 is set at T-PR.
 * **Experiments** (`experiments/`): `milestone1.toml` (cap $6, max 3 h),
   `post10-seed{1,2,3}.toml` (one per seed: the start scored, RL, SFT-same, control, each
   scored; cap $12, max 6 h), `post10-stage2-seed{1,2,3}.toml` (the design `grpo-report`

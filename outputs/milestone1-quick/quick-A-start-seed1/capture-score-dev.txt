@@ -40,5 +40,5 @@ Scored
   groups mixed: one tool, doesn't fi 0 of 4
   wall: ours                         0.2 min
   wall: onetool                      0.1 min
-  wall: bfcl                         3.0 min
+  wall: bfcl                         2.7 min
   wall: groups                       1.2 min

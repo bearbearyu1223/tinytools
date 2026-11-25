@@ -80,7 +80,7 @@ Training, step by step (r4a)
   ratio uses the update's own, so it is 1 at the first inner step)
   replies cut off at the cap         54 of 64
   replies ended at <|endoftext|>     10 of 64
-  s/step median, p95                 139.8, 216.5
-  generation vs update, total s      51, 228
+  s/step median, p95                 149.6, 223.7
+  generation vs update, total s      50, 249
   memory (MPS: current, at the end)  2.2 GiB
-  wall time                          4.7 min
+  wall time                          5.0 min

@@ -45,13 +45,13 @@
   "adapter_sha256": "95ed1721287ca8d31bac3176dfc13c4572b67f03871ef9c44f22664e6da0ad1e",
   "engine_batch": 8,
   "device": "mps",
-  "seconds": 147.75308266698266,
-  "memory_bytes": 2338549760,
+  "seconds": 205.40250475000357,
+  "memory_bytes": 2083069952,
   "memory_measure": "memory (MPS: current, at the end)",
   "shuffle_ok": true,
   "tokenizer": "Qwen/Qwen2.5-0.5B-Instruct",
   "tokenizer_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
-  "resumed_after": null,
+  "resumed_after": 1,
   "determinism_note": "",
   "tag": "lr1e-5-repeat"
 }
