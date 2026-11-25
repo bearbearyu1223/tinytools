@@ -47,8 +47,8 @@ def test_real_data_block():
     people, cal, docs = tools.contacts(), tools.calendar(), tools.documents()
     lines = example_lines(people, cal, docs)
     first_tricky = next(c for c in people if c["tricky_spelling"])
-    assert lines[0] == (f"  contacts (2 of {len(people)}, and the first with a tricky "
-                        "spelling)")
+    assert lines[0] == (f"  contacts (3 of {len(people)}: the first two, and the first "
+                        "with a tricky spelling)")
     assert first_tricky["email"] in lines[4]
     assert f"  calendar events (2 of {len(cal)})" in lines
     assert f"  documents (3 of {len(docs)})" in lines

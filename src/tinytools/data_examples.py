@@ -62,8 +62,8 @@ def example_lines(contacts: Sequence[dict], calendar: Sequence[dict],
                   documents: Sequence[dict]) -> list[str]:
     picked = pick_contacts(contacts)
     tricky_added = len(picked) > N_CONTACTS
-    head = f"contacts ({min(N_CONTACTS, len(contacts))} of {len(contacts)}"
-    head += ", and the first with a tricky spelling)" if tricky_added else ")"
+    head = f"contacts ({len(picked)} of {len(contacts)}"
+    head += ": the first two, and the first with a tricky spelling)" if tricky_added else ")"
     lines = ["  " + head, *table_lines(CONTACT_COLUMNS, picked)]
     events = list(calendar[:N_EVENTS])
     lines += [f"  calendar events ({len(events)} of {len(calendar)})",

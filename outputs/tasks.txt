@@ -41,7 +41,7 @@ The data the tools run on
 --------------------------------------------------------------------------
 Some of that data, as the tools hold it
 --------------------------------------------------------------------------
-  contacts (2 of 90, and the first with a tricky spelling)
+  contacts (3 of 90: the first two, and the first with a tricky spelling)
     id     name          team       email
     c-001  Maria Garcia  Design     maria.garcia@example.com
     c-002  David Chen    Marketing  david.chen@example.com
