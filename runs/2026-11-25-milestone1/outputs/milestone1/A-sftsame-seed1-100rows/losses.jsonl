@@ -1,0 +1,7 @@
+{"step": 1, "loss": 0.32669084566133516, "lr": 0.0, "rows": 16, "scored": 444, "micro_batches": 2}
+{"step": 2, "loss": 0.7933012066465436, "lr": 0.0002, "rows": 16, "scored": 330, "micro_batches": 2}
+{"step": 3, "loss": 0.5626130024402409, "lr": 0.00018660254037844388, "rows": 16, "scored": 419, "micro_batches": 2}
+{"step": 4, "loss": 0.26122683611783115, "lr": 0.00015000000000000001, "rows": 16, "scored": 440, "micro_batches": 2}
+{"step": 5, "loss": 0.10547562603536806, "lr": 0.0001, "rows": 16, "scored": 438, "micro_batches": 2}
+{"step": 6, "loss": 0.06548559733799526, "lr": 5.000000000000002e-05, "rows": 16, "scored": 350, "micro_batches": 2}
+{"step": 7, "loss": 0.039984187823814035, "lr": 1.339745962155613e-05, "rows": 4, "scored": 149, "micro_batches": 1}

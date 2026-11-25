@@ -1,0 +1,135 @@
+{
+  "quick": false,
+  "parts": {
+    "1. the gate": "done",
+    "2. the KL at lr 1e-9": "done",
+    "3. the lr pick": "done",
+    "4. control and mini SFT-same": "done",
+    "5. throughput and memory": "done",
+    "6. determinism and resume": "done",
+    "7. steps from the p95 and the gate": "done",
+    "8. dev scorings and grpo-report": "done"
+  },
+  "stopped": null,
+  "gate": {
+    "branch": "A already calls",
+    "start": "A",
+    "fits_weight": 15,
+    "not_fit_weight": 15,
+    "label": null,
+    "mixed": {
+      "choose+fill": [
+        114,
+        300
+      ],
+      "tricky arguments": [
+        56,
+        100
+      ],
+      "no tool fits": [
+        34,
+        100
+      ],
+      "one tool, fits": [
+        56,
+        100
+      ],
+      "one tool, doesn't fit": [
+        69,
+        100
+      ]
+    },
+    "provisional_steps": 200,
+    "provisional_s_per_step": 21.45789799920008,
+    "provisional_groups": 268.8,
+    "fits_call_rate": 0.95,
+    "figures": {
+      "A": [
+        268.8,
+        407.2727272727273
+      ]
+    },
+    "final_groups": 228.48000000000002,
+    "final_steps": 170,
+    "verdict": "passes"
+  },
+  "kl_floor": {
+    "per_step": [
+      0.0,
+      1.2350147571282832e-09,
+      0.0
+    ],
+    "floor": 1.2350147571282832e-09,
+    "exit": 0,
+    "note": "not a rounding floor (update below a bf16 ulp); stage-2 rule 4 is set at T-PR"
+  },
+  "lr_runs": {
+    "lr1e-5": {
+      "dev_rewarded": 207,
+      "dev": 280
+    },
+    "lr3e-5": {
+      "dev_rewarded": 232,
+      "dev": 280
+    }
+  },
+  "lr": {
+    "chosen": 3e-05,
+    "why": "3e-05 by 25 dev tasks"
+  },
+  "throughput": {
+    "steps": 100,
+    "median": 20.113382494499888,
+    "p95": 33.257211561000055,
+    "memory": {
+      "rows": 128,
+      "reply_tokens": 512,
+      "prompt_tokens": 750,
+      "seconds": 18.121590711999943,
+      "bytes": 31256909824,
+      "measure": "peak memory (allocated)",
+      "oom": null
+    },
+    "lengths": {
+      "replies": 5600,
+      "median": 29.0,
+      "p90": 62.0,
+      "p95": 69.0,
+      "max": 512,
+      "capped": 1,
+      "right_over_200": 4
+    },
+    "max_new_tokens": 512
+  },
+  "determinism": {
+    "fields": [],
+    "replies": 0,
+    "adapter_same": true,
+    "stopped_after": 5,
+    "resumed_after": 5,
+    "tests": "determinism and resume"
+  },
+  "budget": {
+    "steps": 170,
+    "limits": [
+      [
+        "working figure (plan 3c)",
+        200
+      ],
+      [
+        "max_hours 6 per experiment",
+        180
+      ],
+      [
+        "main run within $34",
+        180
+      ],
+      [
+        "stage 2 within $15",
+        170
+      ]
+    ],
+    "main_cost": 32.56667689699159,
+    "stage2_cost": 14.790838448495792
+  }
+}

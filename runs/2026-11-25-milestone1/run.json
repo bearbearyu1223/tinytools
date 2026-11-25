@@ -1,0 +1,491 @@
+{
+  "experiment": "milestone1",
+  "post": 10,
+  "experiment_file": "experiments/milestone1.toml",
+  "experiment_sha256": "ec90c8e152121ebbe33e80a29eafa6f8acc864feedf8d2e983212f484ba2aa5b",
+  "commit": "74d9050517cd691ad4cf1ae65640b000fddeeb48",
+  "commands": [
+    "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+    "uv run tinytools tasks",
+    "uv run tinytools tasks --onetool",
+    "uv run tinytools grpo-check",
+    "uv run tinytools milestone1 --batch-size 64 --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\""
+  ],
+  "instance": {
+    "id": "c9a4b40a984941749cd17d3cf5d3debb",
+    "name": "tinytools-milestone1-20261125-083618",
+    "tag": "2026-11-25-milestone1-6edeaa96",
+    "type": "gpu_1x_a100_sxm4",
+    "region": "asia-south-1",
+    "price_usd_per_hour": 1.99
+  },
+  "max_hours": 3.5,
+  "launched_at": "2026-11-25T16:36:18+00:00",
+  "ended_at": "2026-11-25T17:49:41+00:00",
+  "hours": 1.2231,
+  "cost_usd": 2.4339,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "ok",
+  "terminated": true,
+  "remote_exit_code": 0,
+  "versions": {
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "driver": "570.148.08",
+    "cuda (torch build)": "12.6",
+    "torch": "2.13.0+cu126",
+    "transformers": "5.14.1",
+    "bfcl-eval": "2025.12.17",
+    "python": "3.12.16",
+    "uv": "uv 0.13.10 (x86_64-unknown-linux-gnu)",
+    "os": "Linux-6.8.0-60-generic-x86_64-with-glibc2.35"
+  },
+  "seeds": null,
+  "determinism": {
+    "fields": [],
+    "replies": 0,
+    "adapter_same": true,
+    "stopped_after": 5,
+    "resumed_after": 5,
+    "tests": "determinism and resume"
+  },
+  "dtype": null,
+  "experiment_setup": {
+    "quick": false,
+    "parts": {
+      "1. the gate": "done",
+      "2. the KL at lr 1e-9": "done",
+      "3. the lr pick": "done",
+      "4. control and mini SFT-same": "done",
+      "5. throughput and memory": "done",
+      "6. determinism and resume": "done",
+      "7. steps from the p95 and the gate": "done",
+      "8. dev scorings and grpo-report": "done"
+    },
+    "stopped": null,
+    "gate": {
+      "branch": "A already calls",
+      "start": "A",
+      "fits_weight": 15,
+      "not_fit_weight": 15,
+      "label": null,
+      "mixed": {
+        "choose+fill": [
+          114,
+          300
+        ],
+        "tricky arguments": [
+          56,
+          100
+        ],
+        "no tool fits": [
+          34,
+          100
+        ],
+        "one tool, fits": [
+          56,
+          100
+        ],
+        "one tool, doesn't fit": [
+          69,
+          100
+        ]
+      },
+      "provisional_steps": 200,
+      "provisional_s_per_step": 21.45789799920008,
+      "provisional_groups": 268.8,
+      "fits_call_rate": 0.95,
+      "figures": {
+        "A": [
+          268.8,
+          407.2727272727273
+        ]
+      },
+      "final_groups": 228.48000000000002,
+      "final_steps": 170,
+      "verdict": "passes"
+    },
+    "kl_floor": {
+      "per_step": [
+        0.0,
+        1.2350147571282832e-09,
+        0.0
+      ],
+      "floor": 1.2350147571282832e-09,
+      "exit": 0,
+      "note": "not a rounding floor (update below a bf16 ulp); stage-2 rule 4 is set at T-PR"
+    },
+    "lr_runs": {
+      "lr1e-5": {
+        "dev_rewarded": 207,
+        "dev": 280
+      },
+      "lr3e-5": {
+        "dev_rewarded": 232,
+        "dev": 280
+      }
+    },
+    "lr": {
+      "chosen": 3e-05,
+      "why": "3e-05 by 25 dev tasks"
+    },
+    "throughput": {
+      "steps": 100,
+      "median": 20.113382494499888,
+      "p95": 33.257211561000055,
+      "memory": {
+        "rows": 128,
+        "reply_tokens": 512,
+        "prompt_tokens": 750,
+        "seconds": 18.121590711999943,
+        "bytes": 31256909824,
+        "measure": "peak memory (allocated)",
+        "oom": null
+      },
+      "lengths": {
+        "replies": 5600,
+        "median": 29.0,
+        "p90": 62.0,
+        "p95": 69.0,
+        "max": 512,
+        "capped": 1,
+        "right_over_200": 4
+      },
+      "max_new_tokens": 512
+    },
+    "determinism": {
+      "fields": [],
+      "replies": 0,
+      "adapter_same": true,
+      "stopped_after": 5,
+      "resumed_after": 5,
+      "tests": "determinism and resume"
+    },
+    "budget": {
+      "steps": 170,
+      "limits": [
+        [
+          "working figure (plan 3c)",
+          200
+        ],
+        [
+          "max_hours 6 per experiment",
+          180
+        ],
+        [
+          "main run within $34",
+          180
+        ],
+        [
+          "stage 2 within $15",
+          170
+        ]
+      ],
+      "main_cost": 32.56667689699159,
+      "stage2_cost": 14.790838448495792
+    }
+  },
+  "fetched": [
+    {
+      "path": "outputs/grpo-check.txt",
+      "sha256": "4185045075baab2e44472b1f9c5f1446a6ae5fe9d80e1cb948618e15b9bf2a9c",
+      "bytes": 8150
+    },
+    {
+      "path": "outputs/grpo-report-milestone1.txt",
+      "sha256": "1f8425f11df7a30dafc20abfc0450339aedb9c6876eb3b35117807e9b47bbf45",
+      "bytes": 17694
+    },
+    {
+      "path": "outputs/milestone1.json",
+      "sha256": "2627054b56db03d6bab60c316a255c11e43f8065f2df07c55edb680d51e34dcd",
+      "bytes": 2690
+    },
+    {
+      "path": "outputs/milestone1.txt",
+      "sha256": "04111391051cd41e95a34199ab68bb61b05fa21647e532c067cb376158e07019",
+      "bytes": 6379
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/capture-score-dev.txt",
+      "sha256": "c397399832e1d602e4cf4150464c02ee0ee82864bc31e1ebf79cce34d9602065",
+      "bytes": 1935
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/capture.txt",
+      "sha256": "db7da82e41463132d6cce76cf9dccb3b73ee5b4f08c8f323003cf22da0399e93",
+      "bytes": 4603
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/checkpoints.jsonl",
+      "sha256": "b89834bf8c217c7a3fc04bc4df662798c7aee870da29c1aac8f6f8d0d53c6c76",
+      "bytes": 99
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/rollouts.jsonl",
+      "sha256": "c6be0b77ac6c9bc72fef51fafb92252238b15e1b2b2a0f36a49b681cab071ee5",
+      "bytes": 871750
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/run.json",
+      "sha256": "cc150bc1c6129a68c452043b8745619028a0aed24e8b939a42dca92a9718112e",
+      "bytes": 1793
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/score-dev/bfcl.jsonl",
+      "sha256": "67c2b1049a4c28aa728f04b5bf95984f901911edaf0416de1011939d7214b3ab",
+      "bytes": 75097
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/score-dev/onetool.jsonl",
+      "sha256": "4dd740d830e6d47f889c06a1f8610344922ce2348dd5734c83d743a0cc52dc23",
+      "bytes": 28745
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/score-dev/ours.jsonl",
+      "sha256": "0150d2f5e8062b7c9edcf79437efe03757203479e793d8ae2a612a7f59147921",
+      "bytes": 61595
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/score-dev/score.json",
+      "sha256": "68092c16b68a403303982355a120706e807f25dc25836e0a7f8974c4fc11d4e1",
+      "bytes": 918
+    },
+    {
+      "path": "outputs/milestone1/A-control-seed1-lr3e-5/steps.jsonl",
+      "sha256": "66ee814b691b73ae2f98fc409309200228a50b2c9610e04fe7e202df9f684c72",
+      "bytes": 20848
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-klfloor/capture.txt",
+      "sha256": "ae742491236172a367477dd78b23b86b9318ed9d8234e8acca8e4cbbb30b6a87",
+      "bytes": 4367
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-klfloor/rollouts.jsonl",
+      "sha256": "b6c0a4c4b8868a8616759b5f383fd1fa4e7a9c630543729b5d714a358426f8f5",
+      "bytes": 131865
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-klfloor/run.json",
+      "sha256": "1641508bc60b50f3e31703776a286cb4a745963e513e818981bee57e1cd33b6f",
+      "bytes": 1784
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-klfloor/steps.jsonl",
+      "sha256": "1a6a7622c62c07b343e9d93f0eb9d0306d7b7b56adbb75b9ea798d091865e6ff",
+      "bytes": 3164
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/capture-score-dev.txt",
+      "sha256": "75bfbb108a4d4494b1e02f3ae71e6feabcf4cc0c9d2112ec03d37fb66e7ba75e",
+      "bytes": 1929
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/capture.txt",
+      "sha256": "eae342e2a328ba2258da6ac5d783cd396f04898a62f7009f265d32b700341b57",
+      "bytes": 4723
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/checkpoints.jsonl",
+      "sha256": "101e3271432cfeaef29a9f1613a0cbfd4f9e5b4428c4f53f137ecc4450f96dc6",
+      "bytes": 297
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/rollouts.jsonl",
+      "sha256": "b327a0e4a3faea27008886301bb1fd89465010f3bf7121ca2b6cc8fb937a081c",
+      "bytes": 1813909
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/run.json",
+      "sha256": "48fcb6e54cceac51eeaa9b010691245df43e81d755c2c5cdc9cafc50b0487c1a",
+      "bytes": 1778
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/score-dev/bfcl.jsonl",
+      "sha256": "25849173b4a4aa22e2a56aa229cdd834b15d2015fc8cbe5e269a16379dd3b4c1",
+      "bytes": 75664
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/score-dev/onetool.jsonl",
+      "sha256": "4466f7a5975300c9595109df1b17a393ab55c982500e906979081b52d0e46f49",
+      "bytes": 29661
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/score-dev/ours.jsonl",
+      "sha256": "dcbafe35598dcdecc83f6ea6767031d43afcc71a4174879d62e518aacb1dfee7",
+      "bytes": 61449
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/score-dev/score.json",
+      "sha256": "8f66a837bdc244f4712dc71c8a0f02900b205f5207d4c66cdcadee0084f4d29c",
+      "bytes": 903
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr1e-5/steps.jsonl",
+      "sha256": "a15caf0079865c7c6b5260433afd1f94f358d982db10189d1ae07f4723e22bbf",
+      "bytes": 41777
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5-repeat/capture-stop.txt",
+      "sha256": "697236fb625b753eca24a377870af7fb78018ebb887b6fa390d33bb5d893a4b8",
+      "bytes": 3029
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5-repeat/capture.txt",
+      "sha256": "f713bfdb257586c2ab944eb937f8c5f7d000ce0ce053135222680e856aa3c21b",
+      "bytes": 4455
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5-repeat/checkpoints.jsonl",
+      "sha256": "3bfc5fe0fa90120ca37c4c303fecc72f91098f90b84f1d51b510b376955eb844",
+      "bytes": 98
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5-repeat/rollouts.jsonl",
+      "sha256": "624e694a0c0f172e6db647ad212cb84e3843a546f3b3696845ead605bcd7d3fd",
+      "bytes": 466156
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5-repeat/run.json",
+      "sha256": "600d2210db535bb01f3997dc7ec6ffb1e768329ec2478cfbd64911b2a1d0826c",
+      "bytes": 1794
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5-repeat/steps.jsonl",
+      "sha256": "57db775f7fcd7b489bda52cbef3ed0319f7402a87f36922ec363e5d77edb9d9a",
+      "bytes": 10487
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/capture-score-dev.txt",
+      "sha256": "a35e7e2d32c47af3cad4a65a828bda65bd748f4cbb170176c1ef57e805c64687",
+      "bytes": 1929
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/capture.txt",
+      "sha256": "6829273a5c687c11c0a2edf74bd88950124e13a3b62c5736c9ba27db748e766d",
+      "bytes": 4723
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/checkpoints.jsonl",
+      "sha256": "bafd29cd6bcea92cfe3f7f41077d57a3fd1db5b1cf4e1c0a62706b9377264ae1",
+      "bytes": 297
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/rollouts.jsonl",
+      "sha256": "4b506c1b2570d3c3ecdf03619f4ee8a5967906011ca746b0c5ac93043ac740fb",
+      "bytes": 1805971
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/run.json",
+      "sha256": "0dd6c1e8047d466085949af499304819594052bf2c1482c1691ac132e884287f",
+      "bytes": 1782
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/score-dev/bfcl.jsonl",
+      "sha256": "a8cde183abfec6cff4338d9482b12231452514aec73b88a92044b451f8e52205",
+      "bytes": 69689
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/score-dev/onetool.jsonl",
+      "sha256": "9caa4478fa2c343ddb41f8e09951866f14eba1d78032704ebfda8e5af92f6334",
+      "bytes": 27473
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/score-dev/ours.jsonl",
+      "sha256": "40b8950aac1dac076c3df302fa2b4762db7168042eb7219e105230e6c972698d",
+      "bytes": 61633
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/score-dev/score.json",
+      "sha256": "f95e72f6c9b91a3889f6ad0b6899c6ecd118d6e75d58ae3a3427f8f7f1b04a05",
+      "bytes": 902
+    },
+    {
+      "path": "outputs/milestone1/A-rl-seed1-lr3e-5/steps.jsonl",
+      "sha256": "5c0aa5bba609d4e36654d504e42d9e3168136c5df033125d8bff6d9ebc3710fe",
+      "bytes": 41704
+    },
+    {
+      "path": "outputs/milestone1/A-sftsame-seed1-100rows/capture-score-dev.txt",
+      "sha256": "79d038b331282c716a88a6b34ea31b8238c6e5d220fcfc6792efa49c2aa21afa",
+      "bytes": 1935
+    },
+    {
+      "path": "outputs/milestone1/A-sftsame-seed1-100rows/capture.txt",
+      "sha256": "15ff8f02f11cda7813542e679915075dac1f0e597219972fcfec8c1fa1017d4b",
+      "bytes": 2951
+    },
+    {
+      "path": "outputs/milestone1/A-sftsame-seed1-100rows/losses.jsonl",
+      "sha256": "a77369a6661aaa701ee106ff74f39067d3c7a40c2fd05b7f5a5cf3539d6c50d2",
+      "bytes": 771
+    },
+    {
+      "path": "outputs/milestone1/A-sftsame-seed1-100rows/score-dev/bfcl.jsonl",
+      "sha256": "cb702342ef034e857384e1daa2dae74305e51e65d8909aceba3e86e62dbc87d9",
+      "bytes": 61382
+    },
+    {
+      "path": "outputs/milestone1/A-sftsame-seed1-100rows/score-dev/onetool.jsonl",
+      "sha256": "5d74ceeca7443106602bddffc50d04af2a8423aaf9fa1355545be614681cc59d",
+      "bytes": 20707
+    },
+    {
+      "path": "outputs/milestone1/A-sftsame-seed1-100rows/score-dev/ours.jsonl",
+      "sha256": "ced35434ff4a1b29d41e9ec2ecfa80e1104705956b91e6ed32ef6e3b40f7955e",
+      "bytes": 60597
+    },
+    {
+      "path": "outputs/milestone1/A-sftsame-seed1-100rows/score-dev/score.json",
+      "sha256": "5495c4c19413eb16d0d47672ec0bd19fbad09c55f39e08e2f577c752d6365deb",
+      "bytes": 919
+    },
+    {
+      "path": "outputs/milestone1/A-sftsame-seed1-100rows/train.json",
+      "sha256": "d8713aa5cdd9bd10ab569e56d0341fc630d46f3405ee5e59e9bda1e701309285",
+      "bytes": 1897
+    },
+    {
+      "path": "outputs/milestone1/A-start-seed1/capture-score-dev.txt",
+      "sha256": "c3302716767febc53c05a6cd4f1e399616c55c2ab99edf5a4107dfdaa041e9e2",
+      "bytes": 2128
+    },
+    {
+      "path": "outputs/milestone1/A-start-seed1/score-dev/bfcl.jsonl",
+      "sha256": "b7c06e97873ff5088b280629750f2cde2257eb8178d3355abad8d0abb031e91e",
+      "bytes": 76512
+    },
+    {
+      "path": "outputs/milestone1/A-start-seed1/score-dev/groups.jsonl",
+      "sha256": "cf28b177a010a811051d35be052fb880b445efd21b623121be3e548ac31efbb3",
+      "bytes": 1139961
+    },
+    {
+      "path": "outputs/milestone1/A-start-seed1/score-dev/onetool.jsonl",
+      "sha256": "cfab4f346f811033b6cf135f472df9457a08145b679c883c16e442f0696eb8e6",
+      "bytes": 27247
+    },
+    {
+      "path": "outputs/milestone1/A-start-seed1/score-dev/ours.jsonl",
+      "sha256": "731b6136cd2f53b33c5c80f7e8820aa31b730224470f8eec39220b557004db9f",
+      "bytes": 63245
+    },
+    {
+      "path": "outputs/milestone1/A-start-seed1/score-dev/score.json",
+      "sha256": "9ee01ff85cec3eaecb4c99e7bfa92acccc08b5f4e6408c87a3c033e30b76073e",
+      "bytes": 776
+    }
+  ],
+  "not_found": [],
+  "checkpoints": 8,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 12221,
+    "key_removed": true
+  }
+}

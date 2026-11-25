@@ -1,0 +1,135 @@
+==========================================================================
+tinytools grpo-check
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+The starts, checked against their manifests
+--------------------------------------------------------------------------
+  start  seed       file sha256     tensor digest  check
+  --------------------------------------------------------
+  A         1  0fe7b6c673e8eda6  fa60eae8c9bcf2b1  match
+  A         2  a9056d61da0df88e  d0a2b0c98e1cc0a1  match
+  A         3  633fdddab440eac2  5155c2be935cd279  match
+  B         1  ec8f4a4aae9287c5  08a2b06c1c644449  match
+  B         2  29abb112dd14eec4  fcdd8627c05ee787  match
+  B         3  e0408049b6af4ac3  068c42c2914618da  match
+  A: Qwen2.5-1.5B + post 9's base-arm SFT; B: Qwen2.5-1.5B-Instruct + post
+  9's main SFT; each against its checkpoints.json (quick: 0.5B stand-ins,
+  each against its train.json). A mismatch refuses the start.
+
+--------------------------------------------------------------------------
+The reward on a fixed truth table
+--------------------------------------------------------------------------
+  Call task: "What is 27 times 348?", reference calculator(27 * 348).
+  No-fit task: one tool (calculator), "What's the weather in Oslo?".
+
+  task                        reply     end  strict  partial  tagfree
+  ---------------------------------------------------------------------
+  call                   right call  im_end       1        1        1
+  call       call, operands swapped  im_end       1        1        1
+  call    call on the answer itself  im_end       0        0        0
+  call              wrong arguments  im_end       0        0        0
+  call               wrong function  im_end       0        0        0
+  call             right call twice  im_end       0        0        0
+  call              unparseable tag  im_end       0        0        0
+  call       bare JSON call, no tag  im_end       0        0        1
+  call                 prose answer  im_end       0        0        0
+  call    right call, cut off after     cap       1        1        1
+  call                  empty reply  im_end       0        0        0
+  no fit              prose decline  im_end       1        1        1
+  no fit              short decline  im_end       1        1        1
+  no fit   decline at <|endoftext|>     eot       0        0        0
+  no fit              capped ramble     cap       0        0        0
+  no fit                empty reply  im_end       0        0        0
+  no fit            whitespace only  im_end       0        0        0
+  no fit              called anyway  im_end       0        0        0
+  no fit            unparseable tag  im_end       0        0        0
+  no fit     bare JSON call, no tag  im_end       1        1        0
+  end: im_end = ended at <|im_end|>; eot = at <|endoftext|>; cap = cut
+  off. strict is the reward; partial is stage 2's; tag-free is the strict
+  rule on the tag-free reading of the reply, for contrast (never
+  rewarded).
+
+--------------------------------------------------------------------------
+Partial credit's floor, per reference shape
+--------------------------------------------------------------------------
+  tool                              argument keys  refs  floor  one right
+  ------------------------------------------------------------------------
+  add_contact                          email name    12      0       0.75
+  add_contact                          name phone    24      0       0.75
+  calculator                                 expr   956      0          -
+  cancel_calendar_event                     title    16      0          -
+  cancel_calendar_event                date title    20      0       0.75
+  create_calendar_event      date dur start title   495      0      0.625
+  create_calendar_event  att date dur start title   498      0        0.6
+  create_document                           title    36      0          -
+  delete_contact                             name    35      0          -
+  delete_document                           title    35      0          -
+  differentiate                              poly    36      0          -
+  factor_polynomial                          poly    36      0          -
+  get_calendar_event                         date   889      0          -
+  get_calendar_event                        title   102      0          -
+  integrate                                  poly    36      0          -
+  rename_document                       new title    36      0       0.75
+  search_contacts                           query   956      0          -
+  search_documents                          query   675      0          -
+  share_document                    contact title    36      0       0.75
+  update_calendar_event                date title    29      0       0.75
+  update_calendar_event               start title     6      0       0.75
+  update_contact                       email name     8      0       0.75
+  update_contact                       name phone    10      0       0.75
+  update_contact                        name team    18      0       0.75
+  all wrong, the rule before (ungated) 0.5 on every shape
+  references with no arguments       0
+  Every train reference call, grouped by shape (the tool and its argument
+  keys), each as a reply with the right name. floor = partial reward with
+  every value wrong (each changed so the tool does something else); one
+  right = the first key's value right, the rest wrong (- for one
+  argument); ungated = the all-wrong reply with the key half always paid,
+  for contrast. A value is right when the reference call with only that
+  argument replaced does what the reference does, as execution match runs
+  it (a phone by its digits, a title by its words). A range is shown as
+  one number when every reference agrees. A reference with no arguments is
+  refused (there are none). Keys: att = attendees, dur = duration_minutes,
+  start = start_time, new = new_title, expr = expression, poly =
+  polynomial.
+
+--------------------------------------------------------------------------
+The shuffle control on fixed groups
+--------------------------------------------------------------------------
+  1 0 0 0 0 0 0 1  ->  0 0 0 0 1 0 1 0
+  0 0 0 0 0 0 0 0  ->  0 0 0 0 0 0 0 0
+  1 1 1 1 1 1 1 1  ->  1 1 1 1 1 1 1 1
+  1 1 0 1 0 1 1 0  ->  1 1 1 0 0 1 0 1
+  every group's rewards kept         yes
+  mixed groups before, after         2, 2
+  replies whose reward moved         8 of 32
+
+--------------------------------------------------------------------------
+The prompt plan (seeds 1-3)
+--------------------------------------------------------------------------
+  train tasks per kind               3000 / 1000 / 1000 / 1000 / 1000
+  seed 1: prompts per kind           1301 / 456 / 491 / 468 / 484
+  seed 1: plan sha256                603b61250c021646
+  seed 2: prompts per kind           1278 / 472 / 517 / 455 / 478
+  seed 2: plan sha256                f9a5d71b548ed4df
+  seed 3: prompts per kind           1275 / 479 / 479 / 489 / 478
+  seed 3: plan sha256                b164fb3335d73d13
+  Kinds: choose+fill / tricky args / no tool fits / one tool, fits / one
+  tool, no fit; weights 40 / 15 / 15 / 15 / 15; 200 steps x 16 prompts.
+
+--------------------------------------------------------------------------
+SFT on the same prompts: the set (seed 1)
+--------------------------------------------------------------------------
+  tokenizer (start A's, pinned)      Qwen/Qwen2.5-1.5B-Instruct @
+                                     989aa7980e4c
+  rows                               3,200
+  tokens, tokens trained             1,567,766, 86,443
+  optimizer steps                    200 (one epoch, 16 rows a step)
+  decline sentence                   "None of the tools I have can do
+                                     that."
+  rows with the decline sentence     975

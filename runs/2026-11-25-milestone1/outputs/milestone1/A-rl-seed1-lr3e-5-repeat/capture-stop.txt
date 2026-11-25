@@ -1,0 +1,56 @@
+==========================================================================
+tinytools grpo-train (A-rl-seed1-lr3e-5-repeat)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Settings (fixed before the run)
+--------------------------------------------------------------------------
+  run                                A-rl-seed1-lr3e-5-repeat
+  arm                                GRPO, real reward
+  G replies per prompt, P prompts    8, 16 (128 replies)
+  steps                              10
+  lr (AdamW, constant)               3e-05, betas 0.9/0.999, wd 0
+  clip, beta (k3 KL), inner steps    0.2, 0.04, 1
+  temperature, max new tokens        1, 512
+  new LoRA                           r16, alpha 32, q k v o gate up down
+    embedding rows trained           none
+  reward                             strict 0/1
+  step mix (weights)                 40 / 15 / 15 / 15 / 15
+    choose+fill / tricky args / no tool fits / one tool, fits /
+    one tool, no fit
+  train tasks                        train.jsonl d44888a0368a, onetool-
+                                     train.jsonl bc4289c6b3b2
+  prompt plan sha256                 a5b23857d6150507
+  engine batch, update token budget  64 sequences, 8192
+  dtype                              bfloat16
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+
+--------------------------------------------------------------------------
+The start, checked against its manifest
+--------------------------------------------------------------------------
+  start                              A: base + SFT, SFT seed 1
+  manifest                           runs/2026-11-23-base-
+                                     2/outputs/base/checkpoints.json
+  base model                         Qwen/Qwen2.5-1.5B @ 8faed761d45a
+  adapter file sha256                0fe7b6c673e8eda6... matches
+  adapter tensor digest              fa60eae8c9bcf2b1... matches
+  embedding rows in the adapter      yes
+  modules merged, embedding rows     196, 4
+  chat template (tokenizer)          Qwen/Qwen2.5-1.5B-Instruct @
+                                     989aa7980e4c
+  replies end at                     <|im_end|> or <|endoftext|>
+  new LoRA A init sha256             48473f756c69945a
+  checkpoints                        every 10 steps, optimizer and RNG too
+
+--------------------------------------------------------------------------
+Stopped before the deadline
+--------------------------------------------------------------------------
+  steps done                         5 of 10
+  checkpoint                         outputs/milestone1/A-rl-
+                                     seed1-lr3e-5-repeat/checkpoint (the
+                                     same command resumes)
