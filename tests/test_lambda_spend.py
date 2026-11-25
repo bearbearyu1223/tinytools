@@ -71,7 +71,7 @@ def make_runner(repo, fake, tmp_path, *, remote_cls=LocalRemote, exp="demo", **k
     out = io.StringIO()
     settings = dict(approve=100.0, setup_script=SETUP, poll_s=0.05, boot_poll_s=0.02,
                     reserve_s=1.0, margin_s=0.5, confirm_s=5.0, keep_awake=False, stream=out,
-                    lost_launch_s=1.0)
+                    lost_launch_s=1.0, share_laptop_key=True)
     settings.update(kw)
     runner = lr.Runner(repo, e, path, lr.make_api(env, rate_wait=0.05), env,
                        remote_factory=lambda ip: remote_cls(tmp_path / "remote"), **settings)

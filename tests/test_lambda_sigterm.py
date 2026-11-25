@@ -150,3 +150,49 @@ def test_nothing_runs_between_installing_the_handlers_and_the_try():
     lines = [x.strip() for x in inspect.getsource(lr.Runner.run).splitlines()]
     i = next(i for i, x in enumerate(lines) if "self._handlers()" in x)
     assert lines[i + 1] == "try:"
+
+
+@pytest.mark.parametrize("sig,status", [(signal.SIGTERM, "interrupted (SIGTERM)"),
+                                        (signal.SIGINT, "interrupted (Ctrl-C)")])
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_a_first_signal_inside_an_except_body_reaches_the_exit_code(repo, tmp_path, sig,
+                                                                     status, confirmed):
+    """T-SDb review F2: setup fails, and the first signal lands while ``except
+    Exception`` formats its status. run() still cleans up and returns an exit code: the
+    run's own, or EXIT 3 when termination isn't confirmed (the check after ``finally``
+    is not skipped)."""
+    tl.write_exp(repo, ["true"])
+
+    class Boom(RuntimeError):
+        def __str__(self):
+            os.kill(os.getpid(), sig)
+            time.sleep(0.05)  # the handler raises here, inside the except body
+            return "setup broke"
+
+    saved = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)}
+    try:
+        with FakeLambda(tl.KEY, boot_polls=2, term_polls=2) as fake:
+            runner, out = tl.make_runner(repo, fake, tmp_path)
+
+            def setup():
+                raise Boom()
+            runner._setup = setup
+            if not confirmed:
+                original = runner._cleanup
+
+                def unconfirmed(old):
+                    original(old)
+                    return False
+                runner._cleanup = unconfirmed
+            code = runner.run()
+            statuses = fake.statuses()
+    finally:
+        for s, h in saved.items():
+            signal.signal(s, h)
+    assert statuses == ["terminated"], statuses
+    assert tl.run_json(repo)["status"] == status
+    if confirmed:
+        assert code == lr.EXIT_FAILED
+    else:
+        assert code == lr.EXIT_UNCONFIRMED
+        assert "EXIT 3: termination is not confirmed" in out.getvalue()

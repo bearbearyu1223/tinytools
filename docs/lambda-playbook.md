@@ -52,14 +52,21 @@ while it terminates, and the whole flow is tested against a fake API.
 
    **The instance gets an API key for the run, so it can terminate itself** (post 10's
    decision H8 (b): a laptop that sleeps must not leave an instance billing). Which key:
-   `LAMBDA_INSTANCE_API_KEY`, a second key made in the dashboard for this alone. Without
-   it (or with the same value as `LAMBDA_API_KEY`) `run` refuses (exit 2, nothing started)
-   and `doctor` fails, unless `--share-laptop-key` is given (`run EXP --share-laptop-key`,
-   `doctor --share-laptop-key`): the instance then holds a copy of the laptop's own
-   full-access key, which can't be revoked without breaking the laptop's. Use it only for
-   a run you stay with from launch to `terminated`; never for an unattended one.
-   `run.json` records which key setting the instance got (`self_termination.key`). Its
-   safeguards:
+   either `LAMBDA_INSTANCE_API_KEY`, a second key made in the dashboard for this alone, or a
+   copy of the laptop's own `LAMBDA_API_KEY`. Without a separate key (or with the same
+   value as `LAMBDA_API_KEY`, compared after stripping spaces) `run` refuses (exit 2,
+   nothing started) and `doctor` fails, unless `--share-laptop-key` is given on that very
+   command (`run EXP --share-laptop-key`, `doctor --share-laptop-key`); a `Runner` built
+   in code refuses the same way unless given `share_laptop_key=True`. **Sharing is a
+   supported choice for any run, attended or unattended** (Han's decision, 2026-11-24):
+   the flag stays explicit on every command, so sharing is never a default. The risk: the
+   instance then holds the laptop's full-access key in the watchdog's memory for the
+   run's life, and it can't be revoked mid-run without breaking the laptop's own calls
+   (its terminate included). The remedy: **rotate the laptop key** (delete and recreate
+   `LAMBDA_API_KEY` in the dashboard, update `lambda.env`) after the post's runs, and at
+   once after any run whose instance was not confirmed terminated or whose log shows
+   anything unexpected. `run.json` records which key setting the instance got
+   (`self_termination.key`). Its safeguards:
 
    - **In transit:** sent as ssh's *stdin* into a file made under `umask 077` (mode 0600) in
      `~/.tinytools-selfterm/`, outside the repo copy, where no `fetch` pattern can reach it
@@ -88,9 +95,10 @@ while it terminates, and the whole flow is tested against a fake API.
      when the watchdog is gone. An accepted call later writes `armed <pid>` again.
    - **Scope and rotation:** as far as this repo knows, a Lambda API key carries the
      account's full access, with no per-action or per-instance scope, so a leaked key could
-     launch instances. That is why a separate `LAMBDA_INSTANCE_API_KEY` is required: it
-     is used for nothing else and can be deleted in the dashboard without touching the
-     laptop's key. Delete and recreate it after each post's runs, and at once after any run
+     launch instances. A separate `LAMBDA_INSTANCE_API_KEY` is used for nothing else and
+     can be deleted in the dashboard without touching the laptop's key; with
+     `--share-laptop-key` the laptop's key is the one to rotate. Either way, delete and
+     recreate the key the instance held after each post's runs, and at once after any run
      whose instance was not confirmed terminated or whose log shows anything unexpected. If
      the dashboard offers scopes or an expiry, use the narrowest that still allows reading
      instances and terminating (and an expiry past the run's `max_hours`), and update this
@@ -110,7 +118,7 @@ when it can't confirm.
 | `lambda.env` | `cp lambda.env.example lambda.env`, fill in `LAMBDA_API_KEY`, `LAMBDA_SSH_KEY_NAME`, `LAMBDA_SSH_KEY` | the SSH key path must be the private key, not the `.pub` |
 | SSH key registered with Lambda | dashboard, SSH keys, from this laptop's public key | a key registered from another machine won't match |
 | key loaded | `ssh-add --apple-use-keychain <key>` | a passphrase key not in the agent makes every SSH step fail (the runner never prompts) |
-| instance key (required) | dashboard, API keys: a second key; `LAMBDA_INSTANCE_API_KEY=` in `lambda.env` | unset, `run` refuses and `doctor` fails, unless `--share-laptop-key` (attended runs only; rule 5) |
+| instance key (or share) | dashboard, API keys: a second key; `LAMBDA_INSTANCE_API_KEY=` in `lambda.env`; or none, and `--share-laptop-key` on every `run` and `doctor` | unset (or equal to `LAMBDA_API_KEY`), `run` refuses and `doctor` fails without `--share-laptop-key`; sharing puts the laptop's full-access key on the instance: rotate it after the post's runs (rule 5) |
 | check | `scripts/lambda.sh doctor` | checks all of the above without launching |
 
 `doctor` checks: `lambda.env` exists; each key is set (name and length shown); ssh,
@@ -208,7 +216,7 @@ the API, whatever the laptop is doing, at the first of:
   laptop's heartbeat is stale (below). The grace is longer than the laptop's worst path
   from `.run/exit` to its own terminate, every step at its own timeout
   (`laptop_worst_path_s()`, 844 s): the 5-minute checks just after a poll (an API call at
-  its worst, 82 s with every 429 retry; the watchdog check, 30 s), the 15 s sleep, a poll
+  its worst, 82 s with every 429 retry answered at once, about 262 s if Lambda answers 429s slowly; the watchdog check, 30 s), the 15 s sleep, a poll
   that times out (60 s), the sleep, the poll that sees the exit (60 s), stopping the job
   after a failure (20 + 30 s), the fetch (7 minutes at most), removing the key file (30 s),
   and the status read before terminate (82 s). A test sums it from the constants the code
@@ -326,17 +334,21 @@ work.
 **Operating rule: stay with the laptop, awake and online, until `self-termination armed`
 appears** (a few minutes to about half an hour after `run` starts; it is printed in the
 terminal and `runs/<date>-<exp>/log.txt`). After that a laptop that stops costs at most the
-grace; before it, it can cost up to `max_hours`.
+grace after the list ends, or 10 minutes after its last heartbeat if that is later (up to
+~23 minutes; see the end of "The first real run"); before it, it can cost up to `max_hours`.
 
 ## The first real run
 
 Nothing of rule 5 has met real Lambda yet. Before any unattended run (T7), on the cheapest
 instance type, check each of these and fix this page (and `selfterm.py`) wherever reality
-differs:
+differs. Every check uses the key arrangement T7 will use: with sharing (the plan as of
+2026-11-24), `--share-laptop-key` on each `doctor` and `run`; with a separate key, no flag.
 
-1. `scripts/lambda.sh doctor` passes **without** `--share-laptop-key`: a separate
-   `LAMBDA_INSTANCE_API_KEY` is set, differs from `LAMBDA_API_KEY`, and the API answers it.
-2. `run` prints `self-termination armed on the instance (LAMBDA_INSTANCE_API_KEY, ...)`.
+1. `scripts/lambda.sh doctor` passes with T7's arrangement: with `--share-laptop-key`, it
+   reports `LAMBDA_INSTANCE_API_KEY: not set; --share-laptop-key`; with a separate key, it
+   is set, differs from `LAMBDA_API_KEY`, and the API answers it.
+2. `run` prints `self-termination armed on the instance (<key setting>, ...)`, naming
+   `LAMBDA_API_KEY` when shared or `LAMBDA_INSTANCE_API_KEY` when separate.
 3. On the instance, while it runs: `ls -la ~/.tinytools-selfterm` shows the directory mode
    `drwx------` (700) and **no `key` file**.
 4. `ps -A -ww -o args` on the instance shows the `selfterm.py` command line with no key in it
@@ -346,13 +358,37 @@ differs:
    answers 200; after termination, `GET /instances/<id>` answers 404 or `data.status`
    `terminated`. Read the watchdog's log (`~/.tinytools-selfterm/log.txt`, copied into the
    run's `log.txt` by the cleanup) for the HTTP codes it saw.
-6. A kill test: an experiment whose only command is `sleep 60`, on the cheapest instance.
-   Once `self-termination armed` is printed and the job runs, `kill -9` the runner (its pid,
-   not Ctrl-C: no cleanup may run). The dashboard should show the instance terminated about
-   the grace (15 minutes, plus up to a 15 s tick) after the `sleep` ends; the watchdog's log
-   says `the command list ended and the laptop has not terminated the instance`. Then `list`
-   shows nothing up, and the ledger row is charged the worst case (the laptop didn't
-   finish).
+6. A kill test: an experiment whose only command is `sleep 60`, on the cheapest instance
+   (`experiments/post10-killtest.toml`), run **with the key T7 will use** (with
+   `--share-laptop-key` if T7 shares; with `LAMBDA_INSTANCE_API_KEY` if not). Once `self-termination armed` is
+   printed and the job runs, `kill -9` the runner (its pid, not Ctrl-C: no cleanup may run).
+   The dashboard should show the instance terminated about the grace (15 minutes, plus up
+   to a 15 s tick and up to one 5-minute check call, 82 s at its worst, about 262 s if Lambda answers 429s slowly) after the `sleep`
+   ends; the watchdog's log says `the command list ended and the laptop has not terminated
+   the instance`. Then `list` shows nothing up, and the ledger row is charged the worst case
+   (the laptop didn't finish). Cost: about 20 minutes of the cheapest instance after setup
+   (the experiment file budgets 0.7 h with boot and setup, `max_hours` 1.0).
+7. The instance's key can terminate, not just read. Arming and `doctor` only prove it can
+   read (`GET /instances`); a read-only key would arm, pass `doctor`, and fail only at the
+   watchdog's terminate. The kill test (6) is what proves the key T7 uses may terminate.
+   (`doctor` has no cheap way to prove it without terminating something: Lambda's answer
+   to a terminate of an id that doesn't exist, by a key without the right, is unknown, so
+   it is left to the kill test.) With a separate key only: on an attended run (the laptop
+   stays with it), delete the instance key in the dashboard mid-run and confirm the laptop
+   prints `LAMBDA REFUSES THE INSTANCE'S KEY` once and still terminates the instance
+   itself; then make a new instance key for the next run. **Skip this revocation check
+   when sharing**: it would revoke the laptop's own key, and the laptop could then no
+   longer terminate the instance.
+8. `python3 --version` on the instance image is 3.8 or newer (`selfterm.py` runs under the
+   image's own `python3`).
+9. On a normal attended run, the watchdog's log (copied into the run's `log.txt`) shows no
+   `terminating` line before the laptop's own terminate: the laptop went first, as the
+   grace and the heartbeat intend.
+
+The bound for a laptop that dies after `.run/exit` is its **last heartbeat** + 10 minutes
+(`SELF_FRESH_S`) + one 15 s tick, or the grace if that is later, not "the grace after
+exit": with a checkpoint fetch in flight at exit, the last heartbeat can land up to ~12
+minutes after exit, so the instance can bill up to ~23 minutes after the list ends.
 
 ## The record
 
@@ -495,8 +531,8 @@ are built from those numbers.
 | SSH never answers | key not in the agent, or registered from another machine (`doctor` checks both); the runner gives up after 10 minutes and terminates |
 | `doctor`: "redirects to ..." | Lambda's API moved; if the `Location` is Lambda's, set `LAMBDA_API_URL` to its base |
 | exit 3 / `NOT CONFIRMED` | `scripts/lambda.sh list`, `down <id>`; if that fails too, the dashboard, then find out why |
-| laptop slept or lost network mid-run | after `self-termination armed`: the instance terminates itself 15 minutes after the commands end (or at `max_hours` - 2 minutes); before it: nothing terminates it. When back, `list` (and `down <id>` if it is still up); unfetched outputs past the last checkpoint are gone |
-| `run` refused: `LAMBDA_INSTANCE_API_KEY is not set` | make a second API key in the dashboard and set it in `lambda.env`; or, for a run you stay with throughout, pass `--share-laptop-key` (rule 5) |
+| laptop slept or lost network mid-run | after `self-termination armed`: the instance terminates itself 15 minutes after the commands end, or 10 minutes after the laptop's last heartbeat if that is later (about 23 minutes in the worst case, a checkpoint fetch in flight at the end), or at `max_hours` - 2 minutes; before it: nothing terminates it. When back, `list` (and `down <id>` if it is still up); unfetched outputs past the last checkpoint are gone |
+| `run` refused: `LAMBDA_INSTANCE_API_KEY is not set` | make a second API key in the dashboard and set it in `lambda.env`; or pass `--share-laptop-key` (any run; rotate the laptop key after the post's runs; rule 5) |
 | `self-termination did not arm` | the key the instance gets is refused (`doctor` checks `LAMBDA_INSTANCE_API_KEY`), or the image has no `python3`; nothing ran, the laptop terminated |
 | `SELF-TERMINATION WATCHDOG IS GONE` | the run goes on; only the laptop can terminate now: keep it awake until the run ends |
 | `LAMBDA REFUSES THE INSTANCE'S KEY` | the instance key was revoked or expired mid-run; the run goes on and the laptop terminates as always: keep it awake until the run ends; then make a new instance key before the next run |

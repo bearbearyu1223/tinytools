@@ -222,7 +222,7 @@ def env_for(fake: FakeLambda) -> dict:
 
 
 def make_runner(repo, fake, tmp_path, *, remote_cls=LocalRemote, approve=100.0,
-                setup_script=SETUP, reserve_s=1.0, margin_s=0.5):
+                setup_script=SETUP, reserve_s=1.0, margin_s=0.5, share_laptop_key=True):
     env = env_for(fake)
     exp, path = lr.load_experiment(repo, "demo")
     out = io.StringIO()
@@ -230,7 +230,7 @@ def make_runner(repo, fake, tmp_path, *, remote_cls=LocalRemote, approve=100.0,
                        remote_factory=lambda ip: remote_cls(tmp_path / "remote"),
                        approve=approve, setup_script=setup_script, poll_s=0.05,
                        boot_poll_s=0.02, reserve_s=reserve_s, margin_s=margin_s, confirm_s=5,
-                       keep_awake=False, stream=out)
+                       keep_awake=False, stream=out, share_laptop_key=share_laptop_key)
     return runner, out
 
 
@@ -479,7 +479,7 @@ def test_the_ssh_remote_end_to_end_through_a_fake_ssh(repo, fake, tmp_path, shim
                        remote_factory=lambda ip: lr.SSHRemote(ip, KEY_PATH, tmp_path / "kh"),
                        approve=100.0, setup_script="cd ~/tinytools && " + SETUP, poll_s=0.1,
                        boot_poll_s=0.02, reserve_s=1.0, margin_s=0.5, confirm_s=5,
-                       keep_awake=False, stream=out)
+                       keep_awake=False, stream=out, share_laptop_key=True)
     assert runner.run() == 0, out.getvalue()
     run_dir = next((repo / "runs").glob("*-demo"))
     assert (run_dir / "outputs" / "demo.txt").read_text() == "from-the-instance\n"
@@ -663,7 +663,7 @@ def test_the_ssh_remote_checkpoint_and_skip_through_a_fake_ssh(repo, fake, tmp_p
                        remote_factory=lambda ip: lr.SSHRemote(ip, KEY_PATH, tmp_path / "kh"),
                        approve=100.0, setup_script="cd ~/tinytools && " + SETUP, poll_s=0.1,
                        boot_poll_s=0.02, reserve_s=1.0, margin_s=0.5, confirm_s=5,
-                       keep_awake=False, stream=out)
+                       keep_awake=False, stream=out, share_laptop_key=True)
     assert runner.run() == 0, out.getvalue()
     run_dir = next((repo / "runs").glob("*-demo"))
     # appended to after the checkpoint: its size changed, so the final fetch copied it again
@@ -690,7 +690,7 @@ def test_a_same_size_rewrite_after_a_checkpoint_is_fetched_again(repo, fake, tmp
                        remote_factory=lambda ip: lr.SSHRemote(ip, KEY_PATH, tmp_path / "kh"),
                        approve=100.0, setup_script="cd ~/tinytools && " + SETUP, poll_s=0.1,
                        boot_poll_s=0.02, reserve_s=1.0, margin_s=0.5, confirm_s=5,
-                       keep_awake=False, stream=out)
+                       keep_awake=False, stream=out, share_laptop_key=True)
     assert runner.run() == 0, out.getvalue()
     run_dir = next((repo / "runs").glob("*-demo"))
     assert (run_dir / "outputs" / "demo-a.jsonl").read_text() == "verdict: BBBB\n"

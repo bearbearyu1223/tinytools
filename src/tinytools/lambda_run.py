@@ -79,7 +79,7 @@ REMOTE_DIR = "tinytools"
 ENV_KEYS = ("LAMBDA_API_KEY", "LAMBDA_SSH_KEY_NAME", "LAMBDA_SSH_KEY")
 # The key the instance's self-termination watchdog gets (rule 5 of the playbook): a
 # second key made for it alone, so it can be revoked without touching the laptop's.
-# Unset: `run` refuses and `doctor` fails, unless --share-laptop-key (an attended run)
+# Unset: `run` refuses and `doctor` fails, unless --share-laptop-key (explicit on every command)
 # gives the watchdog a copy of LAMBDA_API_KEY.
 INSTANCE_KEY_ENV = "LAMBDA_INSTANCE_API_KEY"
 SHARE_FLAG = "--share-laptop-key"
@@ -120,7 +120,12 @@ POST_CAP_USD = 50.0  # the plan's cap per post, summed over the post's experimen
 # younger than SELF_FRESH_S), or if the commands never start.
 SELF_DIR = ".tinytools-selfterm"  # in the instance's home, outside the repo copy (fetch can't reach it)
 # Over the laptop's worst path from .run/exit to its terminate (laptop_worst_path_s(),
-# 844 s), so an awake laptop is never cut off mid-fetch even without its heartbeat
+# 844 s), counted from .run/exit. It alone covers an awake laptop only when no fetch is
+# in flight at exit: a checkpoint fetch that runs past .run/exit pushes the laptop's
+# terminate later than the grace, and there the heartbeat (SELF_FRESH_S after the last
+# touch) is what keeps the watchdog off it (T-SDb review F3). A dead laptop's bound is
+# its last heartbeat + SELF_FRESH_S + one tick: up to ~23 min after exit with a
+# checkpoint fetch in flight at exit, not "grace after exit"
 SELF_GRACE_S = 900
 # Over the laptop's longest gap between heartbeats while it works and SSH answers
 # (laptop_heartbeat_gap_s(), 532 s) plus one watchdog tick
@@ -289,10 +294,12 @@ def describe_env(env: dict[str, str]) -> list[str]:
 
 def instance_key(env: dict[str, str]) -> tuple[str, str]:
     """(setting name, value) of the key the instance's watchdog gets: the separate
-    :data:`INSTANCE_KEY_ENV` if set, else ``LAMBDA_API_KEY``. Pure."""
-    if env.get(INSTANCE_KEY_ENV):
-        return INSTANCE_KEY_ENV, env[INSTANCE_KEY_ENV]
-    return "LAMBDA_API_KEY", env.get("LAMBDA_API_KEY", "")
+    :data:`INSTANCE_KEY_ENV` if set, else ``LAMBDA_API_KEY``. Stripped, as the watchdog
+    strips its key file: the value compared is the value sent (T-SDb review F1). Pure."""
+    own = env.get(INSTANCE_KEY_ENV, "").strip()
+    if own:
+        return INSTANCE_KEY_ENV, own
+    return "LAMBDA_API_KEY", env.get("LAMBDA_API_KEY", "").strip()
 
 
 def watchdog_args(*, instance_id: str, api: str, deadline_in: float, start_within: float,
@@ -353,14 +360,15 @@ def laptop_heartbeat_gap_s() -> float:
 def instance_key_refusal(env: dict[str, str], share_laptop_key: bool) -> str | None:
     """Why ``run`` must not start: the instance would hold the laptop's own key
     (:data:`INSTANCE_KEY_ENV` unset, or the same value) and ``--share-laptop-key`` wasn't
-    given. ``None``: go on. Pure."""
-    own = env.get(INSTANCE_KEY_ENV)
-    if share_laptop_key or (own and own != env.get("LAMBDA_API_KEY")):
+    given. Both values are stripped first: a padded copy of the laptop's key is the
+    same key to Lambda (T-SDb review F1). ``None``: go on. Pure."""
+    own = env.get(INSTANCE_KEY_ENV, "").strip()
+    if share_laptop_key or (own and own != env.get("LAMBDA_API_KEY", "").strip()):
         return None
     why = "is not set" if not own else "is the same key as LAMBDA_API_KEY"
     return (f"{INSTANCE_KEY_ENV} {why}: the instance would hold the laptop's full-access key. "
             f"Make a second API key for it (dashboard, API keys; playbook rule 5), or pass "
-            f"{SHARE_FLAG} for a run you stay with")
+            f"{SHARE_FLAG} (the instance then holds it: rotate it after the post's runs)")
 
 
 def self_end(hard_end: float, reserve_s: float) -> float:
@@ -1118,7 +1126,8 @@ class Runner:
                  keep_awake: bool = True, stream=None,
                  ask: Callable[[str], str] | None = None, self_grace_s: float = SELF_GRACE_S,
                  self_tick_s: float = SELF_TICK_S, self_check_s: float = SELF_CHECK_S,
-                 self_retry_s: float = SELF_RETRY_S, self_fresh_s: float = SELF_FRESH_S) -> None:
+                 self_retry_s: float = SELF_RETRY_S, self_fresh_s: float = SELF_FRESH_S,
+                 share_laptop_key: bool = False) -> None:
         self.root, self.exp, self.exp_path, self.api, self.env = root, exp, exp_path, api, env
         self.remote_factory = remote_factory
         self.approve = approve
@@ -1135,6 +1144,9 @@ class Runner:
         self.self_grace_s, self.self_tick_s = self_grace_s, self_tick_s
         self.self_check_s, self.self_retry_s = self_check_s, self_retry_s
         self.self_fresh_s = self_fresh_s
+        # the instance may hold a copy of LAMBDA_API_KEY only when told (--share-laptop-key):
+        # checked in preflight, before launch, and again in _arm (T-SDb review F1)
+        self.share_laptop_key = share_laptop_key
         self._cleaning = False  # set first in run()'s finally: the handlers then do nothing
         self.redact = api.redact
         self.state = RunState()
@@ -1169,6 +1181,9 @@ class Runner:
     # -- checks before launch ---------------------------------------------------------
 
     def preflight(self) -> Estimate:
+        refusal = instance_key_refusal(self.env, self.share_laptop_key)
+        if refusal:
+            raise Refused(refusal)
         self.commit = clean_commit(self.root)
         est = make_estimate(self.exp, self.api.instance_types(),
                             read_ledger(self.root / "runs" / "ledger.csv"))
@@ -1217,23 +1232,32 @@ class Runner:
         clean = None
         old = self._handlers()  # nothing between installing the handlers and the try
         try:
-            self._awake()
-            region = self.env.get("LAMBDA_REGION")
-            region = region if region in est.regions else est.regions[0]
-            self._launch(region)
-            ip = self._wait_active()
-            self.remote = self.remote_factory(ip)
-            self._wait_ssh()
-            self._setup()
-            self._job()
-        except KeyboardInterrupt:
-            st.status = "interrupted (Ctrl-C)"
-        except Interrupted as e:
-            st.status = f"interrupted ({e})"
-        except TimeLimit:
-            st.status = "time limit"
-        except Exception as e:  # noqa: BLE001 - every failure ends in the same cleanup
-            st.status = f"failed: {type(e).__name__}: {e}"
+            try:
+                self._awake()
+                region = self.env.get("LAMBDA_REGION")
+                region = region if region in est.regions else est.regions[0]
+                self._launch(region)
+                ip = self._wait_active()
+                self.remote = self.remote_factory(ip)
+                self._wait_ssh()
+                self._setup()
+                self._job()
+            except KeyboardInterrupt:
+                st.status = "interrupted (Ctrl-C)"
+            except Interrupted as e:
+                st.status = f"interrupted ({e})"
+            except TimeLimit:
+                st.status = "time limit"
+            except Exception as e:  # noqa: BLE001 - every failure ends in the same cleanup
+                st.status = f"failed: {type(e).__name__}: {e}"
+        except (KeyboardInterrupt, Interrupted) as e:
+            # a first signal that landed inside one of the except bodies above (T-SDb
+            # review F2): it must not leave run() past the EXIT 3 check below. The handler
+            # ignored all three signals before it raised, so nothing interrupts this body
+            st.status = ("interrupted (Ctrl-C)" if isinstance(e, KeyboardInterrupt)
+                         else f"interrupted ({e})")
+        except Exception as e:  # noqa: BLE001 - an except body above failed (str(e) raised)
+            st.status = f"failed: {type(e).__name__} while recording a failure"
         finally:
             self._cleaning = True  # first: a signal from here on can't raise out of finally
             clean = self._cleanup(old)
@@ -1465,6 +1489,9 @@ class Runner:
         in memory only. A watchdog that doesn't say "armed" fails the run (the laptop
         then terminates): the safeguard is the point."""
         st = self.state
+        refusal = instance_key_refusal(self.env, self.share_laptop_key)
+        if refusal:  # preflight refused already; this guards a caller that skipped it
+            raise RuntimeError(refusal)
         name, key = instance_key(self.env)
         end = self_end(self.hard_end, self.reserve_s)
         start_within = self.setup_timeout_s + self.self_grace_s
@@ -1937,22 +1964,24 @@ def doctor_checks(root: Path, env: dict[str, str], api: LambdaAPI,
                   share_laptop_key: bool = False) -> list[tuple[bool, str]]:
     """Everything a launch needs, checked without launching. Values are never shown.
     Without a separate :data:`INSTANCE_KEY_ENV` it fails, as ``run`` refuses, unless
-    ``share_laptop_key`` (``--share-laptop-key``, attended runs)."""
+    ``share_laptop_key`` (``--share-laptop-key``)."""
     out: list[tuple[bool, str]] = []
     out.append(((root / "lambda.env").exists(), "lambda.env present (gitignored)"))
     for k, line in zip(ENV_KEYS, describe_env(env), strict=True):
         out.append((bool(env.get(k)), line))
-    if env.get(INSTANCE_KEY_ENV):
-        out.append((env[INSTANCE_KEY_ENV] != env.get("LAMBDA_API_KEY"),
-                    f"{INSTANCE_KEY_ENV}: set ({len(env[INSTANCE_KEY_ENV])} characters), "
+    own = env.get(INSTANCE_KEY_ENV, "").strip()  # stripped, as run compares and sends it
+    if own:
+        out.append((own != env.get("LAMBDA_API_KEY", "").strip(),
+                    f"{INSTANCE_KEY_ENV}: set ({len(own)} characters), "
                     "a key other than LAMBDA_API_KEY: the instance's watchdog gets it"))
     elif share_laptop_key:
         out.append((True, f"{INSTANCE_KEY_ENV}: not set; {SHARE_FLAG}: the instance's "
-                          "watchdog gets a copy of LAMBDA_API_KEY (attended runs only)"))
+                          "watchdog gets a copy of LAMBDA_API_KEY (rotate it after the "
+                          "post's runs)"))
     else:
         out.append((False, f"{INSTANCE_KEY_ENV}: not set: `run` refuses (the instance would "
-                           f"hold LAMBDA_API_KEY); make a second key, or {SHARE_FLAG} for "
-                           "an attended run"))
+                           f"hold LAMBDA_API_KEY); make a second key, or pass {SHARE_FLAG} "
+                           "(then rotate LAMBDA_API_KEY after the post's runs)"))
     for tool in ("ssh", "ssh-keygen", "rsync", "git"):
         out.append((shutil.which(tool) is not None, f"{tool} installed"))
     if sys.platform == "darwin":
@@ -1989,8 +2018,8 @@ def doctor_checks(root: Path, env: dict[str, str], api: LambdaAPI,
         out.append((not up, f"no instance of this repo is up ({len(up)} up)"))
     except ApiError as e:
         out.append((False, f"API at {api.base}: {e}"))
-    if env.get(INSTANCE_KEY_ENV):
-        other = LambdaAPI(api.base, env[INSTANCE_KEY_ENV], api.redact,
+    if own:
+        other = LambdaAPI(api.base, own, api.redact,
                           min_interval=api.min_interval, rate_wait=api.rate_wait)
         try:
             other.instances()
@@ -2017,8 +2046,8 @@ def make_api(env: dict[str, str], min_interval: float | None = None,
     base = env.get("LAMBDA_API_URL") or API_URL
     if min_interval is None:
         min_interval = API_MIN_INTERVAL_S if _is_lambda_host(base) else 0.0
-    redact = Redactor([env.get("LAMBDA_API_KEY", ""), env.get("LAMBDA_SSH_KEY", ""),
-                       env.get(INSTANCE_KEY_ENV, "")])
+    keys = [env.get("LAMBDA_API_KEY", ""), env.get(INSTANCE_KEY_ENV, "")]
+    redact = Redactor([*keys, *(k.strip() for k in keys), env.get("LAMBDA_SSH_KEY", "")])
     return LambdaAPI(base, env.get("LAMBDA_API_KEY", ""), redact, min_interval=min_interval,
                      rate_wait=rate_wait)
 
@@ -2039,7 +2068,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                    help="the approved worst case in USD; refuses if the estimate is higher")
     s.add_argument(SHARE_FLAG, action="store_true", dest="share_laptop_key",
                    help=f"without {INSTANCE_KEY_ENV}, give the instance a copy of "
-                        "LAMBDA_API_KEY; only for a run you stay with (playbook rule 5)")
+                        "LAMBDA_API_KEY; rotate that key after the post's runs (playbook rule 5)")
     sub.add_parser("list")
     s = sub.add_parser("down")
     s.add_argument("instance_id")
@@ -2069,7 +2098,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         runner = Runner(root, exp, path, api, env,
                         remote_factory=lambda ip: SSHRemote(ip, env.get("LAMBDA_SSH_KEY", ""),
                                                             known),
-                        approve=args.approve, ask=input if sys.stdin.isatty() else None)
+                        approve=args.approve, ask=input if sys.stdin.isatty() else None,
+                        share_laptop_key=args.share_laptop_key)
         return runner.run()
     except (Refused, ApiError) as e:
         print(f"refused: {api.redact(str(e))}", file=sys.stderr)

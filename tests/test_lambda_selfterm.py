@@ -135,8 +135,12 @@ def test_the_grace_and_the_heartbeat_window_cover_the_laptops_timeouts():
               lr.POLL_TIMEOUT_S + lr.STOP_WAIT_S + lr.STOP_SSH_S + lr.SSH_CONNECT_S)
     assert lr.laptop_heartbeat_gap_s() == gap == 532
     assert lr.SELF_FRESH_S > gap + lr.SELF_TICK_S
-    # a dead laptop: the deferral ends SELF_FRESH_S after its last heartbeat, which can't
-    # come later than its final fetch's touch
+    # a dead laptop: the list's end waits until SELF_FRESH_S (plus one tick) after its last
+    # heartbeat, and with a checkpoint fetch in flight at exit that heartbeat (the watchdog
+    # check's touch after the fetch) lands up to ~12 min after .run/exit: the bound is last
+    # heartbeat + SELF_FRESH_S + one tick, up to ~23 min after exit, not "grace after exit"
+    # (T-SDb review F3). The grace alone doesn't cover an awake laptop then; the heartbeat
+    # does. This line only checks the window is the shorter of the two settings.
     assert lr.SELF_FRESH_S < lr.SELF_GRACE_S
 
 
@@ -596,7 +600,7 @@ def _runner(repo, fake, tmp_path, remote_cls, env, **kw):
                        remote_factory=factory, approve=100.0, setup_script=tl.SETUP,
                        poll_s=0.05, boot_poll_s=0.02, reserve_s=1.0, margin_s=0.5,
                        confirm_s=5, keep_awake=False, stream=out, self_tick_s=0.05,
-                       self_retry_s=0.1, **kw)
+                       self_retry_s=0.1, **{"share_laptop_key": True, **kw})
     return runner, out, remotes
 
 
@@ -672,3 +676,62 @@ def test_run_and_doctor_refuse_the_laptops_own_key_unless_told(repo, tmp_path, m
         lr.cmd_doctor(tmp_path, env, lr.make_api(env), share_laptop_key=True)
         assert f"ok    {lr.INSTANCE_KEY_ENV}: not set; {lr.SHARE_FLAG}" in capsys.readouterr().out
     assert KEY not in err
+
+
+def test_a_padded_copy_of_the_laptops_key_is_the_same_key(tmp_path, capsys):
+    """T-SDb review F1: both values are stripped before they are compared, in run's
+    refusal and in doctor, as the watchdog strips its key file."""
+    r = lr.instance_key_refusal
+    for padded in (f"{KEY} ", f" {KEY}", f"{KEY}\n", f"\t{KEY}  "):
+        assert "same key" in r({"LAMBDA_API_KEY": KEY, lr.INSTANCE_KEY_ENV: padded}, False)
+        assert "same key" in r({"LAMBDA_API_KEY": padded, lr.INSTANCE_KEY_ENV: KEY}, False)
+    assert "is not set" in r({"LAMBDA_API_KEY": KEY, lr.INSTANCE_KEY_ENV: "   "}, False)
+    assert lr.instance_key({"LAMBDA_API_KEY": KEY, lr.INSTANCE_KEY_ENV: f" {INSTANCE_KEY} "}) \
+        == (lr.INSTANCE_KEY_ENV, INSTANCE_KEY)
+    assert lr.instance_key({"LAMBDA_API_KEY": f"{KEY}\n", lr.INSTANCE_KEY_ENV: " "}) \
+        == ("LAMBDA_API_KEY", KEY)
+    with FakeLambda(KEY) as fake:
+        env = {**tl.env_for(fake), lr.INSTANCE_KEY_ENV: f"{KEY} "}
+        assert lr.cmd_doctor(tmp_path, env, lr.make_api(env)) == 1
+        out = capsys.readouterr().out
+    assert f"FAIL  {lr.INSTANCE_KEY_ENV}: set ({len(KEY)} characters), a key other" in out
+    assert KEY not in out
+
+
+def test_a_runner_built_directly_refuses_the_laptops_key_before_launch(repo, tmp_path):
+    """T-SDb review F1: the refusal lives in Runner too, so a caller that builds it
+    without main() (a T7 orchestrator) can't share the laptop's key silently."""
+    tl.write_exp(repo, tl.WRITES)
+    with FakeLambda(KEY, boot_polls=1, term_polls=1) as fake:
+        for own in (None, KEY, f"{KEY} "):
+            env = tl.env_for(fake) if own is None else {**tl.env_for(fake),
+                                                        lr.INSTANCE_KEY_ENV: own}
+            runner, out, _ = _runner(repo, fake, tmp_path, LocalRemote, env,
+                                     share_laptop_key=False)
+            assert runner.run() == lr.EXIT_REFUSED
+            assert lr.SHARE_FLAG in out.getvalue() and KEY not in out.getvalue()
+        assert fake.count("POST", "/instance-operations/launch") == 0
+        runner, out, _ = _runner(repo, fake, tmp_path, LocalRemote, tl.env_for(fake),
+                                 share_laptop_key=False)
+        runner.state.instance_id = "i-x"
+        with pytest.raises(RuntimeError, match="is not set"):  # _arm checks it again
+            runner._arm(10)
+
+
+def test_the_instance_gets_the_stripped_key(repo, tmp_path):
+    """T-SDb review F1: what goes over SSH stdin is ``key.strip()``."""
+    sent = []
+
+    class Recording(LocalRemote):
+        def arm(self, script, key, args, timeout):
+            sent.append(key)
+            return super().arm(script, key, args, timeout)
+    tl.write_exp(repo, tl.WRITES)
+    with FakeLambda(KEY, boot_polls=1, term_polls=1) as fake:
+        fake.also_accept.add(INSTANCE_KEY)
+        env = {**tl.env_for(fake), lr.INSTANCE_KEY_ENV: f"  {INSTANCE_KEY}\n"}
+        runner, out, _ = _runner(repo, fake, tmp_path, Recording, env, share_laptop_key=False)
+        assert runner.run() == 0, out.getvalue()
+        assert fake.statuses() == ["terminated"]
+    assert sent == [INSTANCE_KEY]
+    assert INSTANCE_KEY not in out.getvalue()
