@@ -1,0 +1,109 @@
+==========================================================================
+tinytools grpo-kl32-check --quick
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+The run read, and grpo-kl32 on it
+--------------------------------------------------------------------------
+  run                                outputs/kl32check-quick/quick-A-rl-
+                                     seed1 (3 steps, lr 1e-05, float32,
+                                     mps)
+  groups, replies, reply tokens      12, 96, 8856
+  exact KL per token (float32)       1.359e-04
+  KL as logged (float32)             1.569e-04
+
+--------------------------------------------------------------------------
+5. The reference is the start training used
+--------------------------------------------------------------------------
+  start                              quick-A, SFT seed 1
+  start adapter digest               e12a297521706875... matches the
+                                     manifest and run.json
+  start rebuilt in                   float32 (the run's dtype), merge in
+                                     float32
+  merged start digest                7894141f9ce007a9... matches run.json
+  then upcast to                     float32 (every weight)
+  RL adapter digest                  9fdd06d33f14f2eb... matches run.json
+  RL adapter                         r16, alpha 32, A and B float32
+  digest equals run.json's           yes
+  rebuilt in bfloat16                refused: the start was rebuilt in
+                                     bfloat16, the run trained in float32;
+                                     the merged start's digest is
+                                     10b6e94b70df71da..., the run recorded
+                                     7894141f9ce007a9...
+  the other quick start (B)          refused: the start adapter's digest
+                                     is 8b2776b2170f7dcd..., the run's
+                                     e12a297521706875...; the merged
+                                     start's digest is
+                                     7bd1709c63e5ed9a..., the run recorded
+                                     7894141f9ce007a9...
+
+--------------------------------------------------------------------------
+1. B = 0 gives KL exactly 0
+--------------------------------------------------------------------------
+  groups, reply tokens               12, 8856
+  exact KL sum, k3 sum               0, 0
+  both exactly 0                     yes
+
+--------------------------------------------------------------------------
+3. Scaling the delta by s scales the KL by s^2
+--------------------------------------------------------------------------
+  s = 1                              1.359e-04
+  s = 0.5                            3.409e-05
+  s = 0.25                           8.537e-06
+  KL(1) / KL(1/2), KL(1/2) / KL(1/4) 3.9856, 3.9930
+  both within 1% of 4                yes
+
+--------------------------------------------------------------------------
+2. Float64 agrees (CPU, one group)
+--------------------------------------------------------------------------
+  group                              step 1 slot 0: 8 replies, 674 tokens
+  mean KL, float32 / float64         1.086e-04 / 1.087e-04
+  relative difference: mean, worst token 3.5e-04, 1.1e-01
+  mean within 1e-3                   yes
+  float64 here is Hugging Face's Qwen2 in float64, which still computes
+  RMSNorm and RoPE in float32 inside (modeling_qwen2.py); both patched to
+  float64 moved the mean by 2e-6 (measured once, 2026-11-25).
+  float32 reads ~4e-4 low here, a relative shrink constant from s = 1/4 to
+  16 (not a floor), from the float32 transformer body (the head and the KL
+  arithmetic account for 5e-5). The bar was 1e-4 at first; it failed at
+  3.5e-4 and was set to 1e-3 after that diagnosis.
+
+--------------------------------------------------------------------------
+4. |B| ~ 1e-5: bf16 as logged vs float32
+--------------------------------------------------------------------------
+  start, LoRA                        quick-B merged in bfloat16 (as on
+                                     CUDA), new LoRA seed 1; mps
+  replies                            quick-B RL seed 1's step 1: 4 groups,
+                                     32 replies, 1170 reply tokens;
+                                     nonzero advantages 25%
+  B                 adv  mean |B|    bf16 k3    fp32 k3    fp32 KL
+  ------------------------------------------------------------------
+  review, by hand     -  1.00e-05  1.651e-04  1.278e-08  1.926e-08
+  step, adv zeroed   0%  9.49e-06  1.003e-04  2.893e-03  2.976e-03
+  step, run's adv   25%  9.98e-06  1.279e-04  5.464e-03  4.855e-03
+  adv = nonzero advantages; bf16 k3 = the KL training would log (bf16
+  passes, k3 at the drawn token, each reply's mean averaged); fp32 k3 =
+  the same estimator and aggregation in float32; fp32 KL = grpo-kl32's
+  exact number (per token, over the vocabulary). Review: every B entry
+  +/-1e-5 with a random sign (generator seed 0), as the T3 review set it.
+  Steps: one GRPO update (rlrun.grpo_update, lr 1e-5) on these replies;
+  with the advantages zeroed its gradient is the KL term's alone.
+  quick-B's run predates stored ids: its replies are retokenized from
+  their text here (a training batch, the KL then read on those same ids);
+  quick-A's run earns no reward (every advantage 0), so it can't give a
+  mixed batch.
+  review's B: bf16 k3 / fp32 k3      12915x
+  the review's contrast (>= 100x)    yes
+  step, adv zeroed: bf16 / fp32 k3   0.035x (a finding, no bar)
+  step, run's adv: bf16 / fp32 k3    0.023x (a finding, no bar)
+  The T3 review measured bf16 2.46e-3 vs float32 1.43e-6 with that B on
+  one decline reply (0.5B Instruct).
+
+--------------------------------------------------------------------------
+Summary
+--------------------------------------------------------------------------
+  checks that hold                   7 of 7

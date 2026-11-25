@@ -392,7 +392,7 @@ def _rehearsal(root: Path, quick: bool, batch_size: int | None, deadline: float 
                "4 is set at T-PR", wrap=True)
         rep.note("Run in part 1, on A, before the branch: its steps time the provisional "
                  "gate." + ("" if start == "A" else " Not rerun on B."), wrap=True)
-        rec["kl_floor"] = {"per_step": kls, "floor": top, "exit": kl_code,  # r7a reads it
+        rec["kl_floor"] = {"per_step": kls, "floor": top, "exit": kl_code,  # not read by r7a
                            "note": "not a rounding floor (update below a bf16 ulp); "
                                    "stage-2 rule 4 is set at T-PR"}
         done()

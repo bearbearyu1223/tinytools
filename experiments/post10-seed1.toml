@@ -13,16 +13,18 @@
 #
 # Hours (tinytools milestone1 --estimate; per seed): setup 0.4; the start scored on the
 # test sets 0.25 and its train-sample groups 0.35; RL and control, steps x s/step x 1.1
-# each; SFT-same 0.15; three arm scorings 0.25 each; wrap-up 0.1. With the steps the caps
-# allow: 35 s/step 160 steps 5.42 h ($10.79); 45 s/step 120 steps 5.30 h; 58 s/step 90
-# steps 5.19 h ($10.33). Re-estimated from Milestone 1's p95 (T6b) before launch.
-# Worst case: max_hours x price, 6.0 h x $1.99 = $11.94 <= cap_usd. The three seeds' expected
-# total is $31-32 against the main run's $34 (H5).
+# each; SFT-same 0.15; three arm scorings 0.25 each; grpo-kl32 on RL 0.2, run last (stage
+# 2 rule 4's float32 KL, T3 review F3; an estimate that must be measured on CUDA in the
+# first seed run); wrap-up 0.1. With the steps the caps allow: 35 s/step 160 steps 5.62 h
+# ($11.19); 45 s/step 120 steps 5.50 h; 58 s/step 90 steps 5.39 h ($10.73). Re-estimated
+# from Milestone 1's p95 (T6b) before launch. Worst case: max_hours x price, 6.0 h x $1.99
+# = $11.94 <= cap_usd. The three seeds' expected total is $32.2-33.6 against the main
+# run's $34 (H5).
 name = "post10-seed1"
 post = 10
 instance_type = "gpu_1x_a100_sxm4"   # 40 GB
 max_hours = 6.0                      # 6.0 x $1.99 = $11.94 <= cap_usd (plan 3g, H8)
-expected_hours = 5.4                 # 35 s/step; 5.2 h at 58 s/step (fewer steps)
+expected_hours = 5.6                 # 35 s/step; 5.4 h at 58 s/step (fewer steps)
 cap_usd = 12
 commands = [
   "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
@@ -39,6 +41,7 @@ commands = [
   'uv run tinytools grpo-train --start A --seed 1 --arm control --batch-size 64 --skip-done --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
   "echo TINYTOOLS_FETCH_NOW",
   "uv run tinytools grpo-score --start A --seed 1 --arm control --batch-size 64 --skip-done",
+  "uv run tinytools grpo-kl32 --start A --seed 1 --arm rl --skip-done",  # last: a refusal can't stop the rest
 ]
 # Every run's logs, rollouts (post 12 reads the T=1 samples), adapters, checkpoints and
 # scorings, and the captures. Patterns name seed 1's runs only.

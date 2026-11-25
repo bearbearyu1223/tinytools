@@ -5,7 +5,8 @@ the verdict and r7a, from saved replies and training logs.
 ``-quick`` trees): per seed N the start's scoring (``<S>-start-seedN/score-<sets>/``), the
 RL, control and SFT-same runs (``<S>-rl-seedN``, ``<S>-control-seedN``,
 ``<S>-sftsame-seedN``) with their scorings; Milestone 1's record (``outputs/milestone1.json``:
-the KL floor and the gate figure, read by the stage-2 rule); BFCL's references read from
+the gate figure, read by the stage-2 rule) and each RL run's ``kl32.json`` (``grpo-kl32``:
+rule 4's float32 KL); BFCL's references read from
 post 9's saved replies (untrained Instruct, ``runs/2026-11-23-main``; the one-tool rerun,
 ``runs/2026-11-24-onetool``), on the same items. Every scoring must cover the same items
 in the same order (refused otherwise). The stage-2 design of any run is re-derived from
@@ -244,7 +245,7 @@ def run_report(root: Path, quick: bool, start: str = "A", tree: str = "grpo",
     sens = _sensitivity(rep, root, arms, ours_t, one_t, first.bfcl, sets)
     _r5d(rep, arms, ours_t, sets, quick)
     v = _verdict(rep, arms, qs, diffs, shortcut, complete, quick)
-    _r7a(rep, root, v, diffs, kl50, complete, quick, sets, base)
+    _r7a(rep, root, v, diffs, kl50, complete, quick, sets, base, lab)
     del sens
     rep.close()
     return 0
@@ -679,24 +680,68 @@ def _verdict(rep, arms, qs, diffs, bar, complete, quick) -> str | None:
     return v.name
 
 
-def _r7a(rep, root, verdict_name, diffs, kl50, complete, quick, sets, base) -> None:
+def kl32_mean(base: Path, lab: dict) -> tuple[float, list[tuple[int, float | None, str]]]:
+    """Rule 4's KL: the mean over the RL seeds (those with a finished run) of each run's
+    ``kl32.json`` exact per-token KL; NaN if any of them has none, or one whose
+    ``adapter_sha256`` is not its run.json's (refused: another adapter's KL). Also per
+    seed: (seed, value or None, why it is None)."""
+    per = []
+    for seed in SEEDS:
+        d = base / lab["rl"](seed)
+        if not (d / "run.json").exists():
+            continue
+        f = d / "kl32.json"
+        if not f.exists():
+            per.append((seed, None, "kl32.json missing"))
+            continue
+        got = json.loads(f.read_text())
+        want = json.loads((d / "run.json").read_text()).get("adapter_sha256")
+        if got.get("adapter_sha256") != want:
+            per.append((seed, None, "kl32.json is another adapter's (refused)"))
+            continue
+        per.append((seed, got["kl_token_mean"], ""))
+    if not per or any(v is None for _, v, _ in per):
+        return math.nan, per
+    return sum(v for _, v, _ in per) / len(per), per
+
+
+def _r7a(rep, root, verdict_name, diffs, kl50, complete, quick, sets, base, lab) -> None:
     rep.section("Stage 2: the rule's choice (r7a)")
     if verdict_name is None or sets != "test":
         rep.note("Not read here (it needs the verdict on the test sets).")
         return
     m1 = root / "outputs" / f"milestone1{'-quick' if quick else ''}.json"
     if not m1.exists():
-        rep.note(f"{m1.name} is missing: rule 3's gate figure and rule 4's KL floor come "
-                 "from Milestone 1. Not read.", wrap=True)
+        rep.note(f"{m1.name} is missing: rule 3's gate figure comes from Milestone 1. "
+                 "Not read.", wrap=True)
         return
     m = json.loads(m1.read_text())
-    cant = [k for (a, b, k), d in diffs.items() if (a, b) == ("rl", "sftsame")
-            and k in PRIMARY5 and S.margin_label(d) == S.CANT_TELL]
-    r = S.stage2_rule(verdict_name, m["gate"]["final_groups"], cant,
-                      kl50 if kl50 is not None else math.nan, m["kl_floor"]["floor"])
+    p5 = {k: S.margin_label(d) for (a, b, k), d in diffs.items()
+          if (a, b) == ("rl", "sftsame") and k in PRIMARY5}
+    kl32, per = kl32_mean(base, lab)
+    r = S.stage2_rule(verdict_name, m["gate"]["final_groups"], p5, kl32,
+                      kl_logged=kl50 if kl50 is not None else math.nan)
     for k, v in r.lines:
         rep.kv(k, v, wrap=True)
+    rep.kv("KL fp32 per RL seed", ", ".join(
+        f"{sd}: {why if v is None else f'{v:.3g}'}" for sd, v, why in per) or "none",
+        wrap=True)
+    rep.note("KL fp32: grpo-kl32, exact KL(RL || start) per reply token over each RL "
+             "seed's last 50 steps, recomputed in float32 (kl32.json). The logged KL is "
+             "training's own k3 in its dtype: with |B| ~ 1e-5 the bf16 logged KL reads "
+             "about the same whatever the movement (MPS bf16); not usable for rule 4 "
+             "(T3 review F3).", wrap=True)
     rep.kv("fired", S.RULE_TEXT[r.fired], wrap=True)
+    if r.design is None:
+        bad = [f"seed {sd}: {why}" for sd, v, why in per if v is None] or [
+            "no RL run with a finished run.json"]
+        rep.kv("stage-2 design", "undecided: nothing written", wrap=True)
+        rep.kv("why", "; ".join(bad) + " (run grpo-kl32 on it)", wrap=True)
+        old = base / "stage2-design.txt"
+        if old.exists() and not quick:  # an earlier report's design is not this one's
+            old.unlink()
+            rep.kv("removed", "an earlier outputs/grpo/stage2-design.txt", wrap=True)
+        return
     rep.kv("stage-2 design", r.design)
     if complete and not quick:
         (base / "stage2-design.txt").write_text(r.design + "\n")

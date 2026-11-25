@@ -27,10 +27,18 @@ tell"; an interval that is both inside the margin and off 0 reads "matches, diff
 Half-widths are printed beside every label.
 
 **The verdict** (plan 3e, two levels, evaluated in order, the first that holds is it):
-:func:`verdict`. **Stage 2's rule** (plan 3h): :func:`stage2_rule`, with rule 4's KL
-condition read **above the measured bf16 KL floor** (T2 review F1): it fires when the
-RL seeds' mean per-token KL over the last 50 steps minus Milestone 1's floor is under
-:data:`KL_MOVEMENT` (0.01, the plan's placeholder).
+:func:`verdict`. **Stage 2's rule** (plan 3h): :func:`stage2_rule`. Rule 3's "can't tell"
+reads only primary 5's c+ and c- rows (on R and on the near-miss pairs,
+:data:`CANT_TELL_ROWS`; T3 review F6, Han 2026-11-25): D_R and D_near are expected to
+read can't tell (H10), and counting them made rules 4 and 5 unreachable. Rule 4's KL is
+**recomputed in float32** (``grpo-kl32``, :mod:`tinytools.kl32`; T3 review F3, Han
+2026-11-25): the exact per-token KL(policy || start) over the reply tokens of each RL
+seed's last 50 steps, averaged over the RL seeds; it fires when that is under
+:data:`KL_MOVEMENT` (0.01, the plan's placeholder). The KL training logs (bf16 on the GPU)
+is printed beside it, not used: with |B| ~ 1e-5 the bf16 logged KL reads about the same
+whatever the movement (MPS bf16, ``grpo-kl32-check``); not usable for rule 4. Nor is
+Milestone 1's lr-1e-9 floor (it reads 0: an update that small is under a bf16 ulp). A
+missing fp32 KL leaves "kept the habit" undecided (no design written).
 
 **The budget** (plan 3g; T2 review F3): :func:`plan_budget` sets the main run's steps from
 Milestone 1's p95 seconds per step so that (a) no experiment can be cut by its
@@ -52,7 +60,7 @@ RESAMPLES = 10_000
 BOOT_SEED = 0
 LEVEL = 95
 MARGIN = 5.0  # M = X = 5 points (H2)
-KL_MOVEMENT = 0.01  # stage 2 rule 4: mean KL over the last 50 steps above the floor
+KL_MOVEMENT = 0.01  # stage 2 rule 4: fp32 KL from the start, last 50 steps (placeholder)
 THIN_GROUPS = 400  # stage 2 rule 3: under twice the gate (placeholder)
 GATE = 200  # Milestone 1's gate: expected informative one-tool-fits groups (H3)
 ALREADY_CALLS = 0.80  # the branch table: the start already calls on our one-tool fits
@@ -301,43 +309,74 @@ def verdict(v: VerdictInputs) -> Verdict:
 PARTIAL, G16, BETA0 = "partial", "g16", "beta0"
 
 
+# primary 5's rows rule 3's "can't tell" reads (T3 review F6): c+ and c- of RL - SFT-same,
+# on R and on the near-miss pairs, as r5b prints them. D_R and D_near are not read.
+CANT_TELL_ROWS = ("c+ on R", "c- on R", "c+ near", "c- near")
+
+
+UNDECIDED = 0  # Stage2.fired: kept the habit, but rule 4's fp32 KL is missing (no design)
+
+
 @dataclass(frozen=True)
 class Stage2:
-    design: str
-    fired: int  # the rule that fired (1-5)
+    design: str | None  # None: undecided (nothing is written)
+    fired: int  # the rule that fired (1-5), or UNDECIDED
     lines: tuple[tuple[str, str], ...]  # (condition, value) as printed
 
 
-def stage2_rule(verdict_name: str, gate_groups: float, cant_tell: list[str],
-                kl_last50: float, kl_floor: float, movement: float = KL_MOVEMENT,
-                thin: float = THIN_GROUPS) -> Stage2:
-    """The first rule that fires wins (plan 3h). ``cant_tell``: primary 5's rows on the
-    one-tool test that read "can't tell"; ``kl_last50``: the RL seeds' mean KL over their
-    last 50 steps; ``kl_floor``: Milestone 1's measured bf16 floor."""
-    above = kl_last50 - kl_floor
+def _kl_text(x: float) -> str:
+    return "missing" if math.isnan(x) else f"{x:.3g}"
+
+
+def stage2_rule(verdict_name: str, gate_groups: float, primary5: dict[str, str],
+                kl32_last50: float, kl_logged: float = math.nan,
+                movement: float = KL_MOVEMENT, thin: float = THIN_GROUPS) -> Stage2:
+    """The first rule that fires wins (plan 3h). ``primary5``: primary 5's readings on the
+    one-tool test, row -> :func:`margin_label`; only :data:`CANT_TELL_ROWS` count for rule 3
+    (the rest are printed, marked not read); all four must be there (ValueError
+    otherwise: a renamed row would read nothing). ``kl32_last50``: the RL seeds' mean
+    float32 KL from the start over their last 50 steps; NaN (a seed's kl32.json missing
+    or refused) leaves "kept the habit" **undecided** (:data:`UNDECIDED`, design None)
+    rather than falling to rule 5. ``kl_logged``: the KL training logged over the same
+    steps (printed, not used)."""
+    missing = [k for k in CANT_TELL_ROWS if k not in primary5]
+    if missing:
+        raise ValueError(f"primary 5 lacks {missing}: rule 3 can't be read")
+    read = list(CANT_TELL_ROWS)
+    cant = [k for k in read if primary5[k] == CANT_TELL]
+    other = [k for k in primary5 if k not in CANT_TELL_ROWS and primary5[k] == CANT_TELL]
     lines = (("verdict", verdict_name),
              ("expected informative fits groups", f"{gate_groups:.0f} (thin if under "
                                                   f"{thin:.0f})"),
-             ("primary 5 can't tell (one-tool)", ", ".join(cant_tell) or "none"),
-             ("KL, last 50 steps (RL mean)", f"{kl_last50:.4f}"),
-             ("KL floor (Milestone 1, bf16)", f"{kl_floor:.4f}"),
-             ("KL above the floor", f"{above:.4f} (low if under {movement:g})"))
+             ("primary 5 rows read (one-tool)", ", ".join(read) or "none"),
+             ("  of them can't tell", ", ".join(cant) or "none"),
+             ("  can't tell, not read (H10)", ", ".join(other) or "none"),
+             ("KL fp32, last 50 steps (RL mean)", f"{_kl_text(kl32_last50)} (low if under "
+                                                  f"{movement:g})"),
+             ("KL as logged by training, not used", _kl_text(kl_logged)))
     if verdict_name == FLIPPED:
         return Stage2(PARTIAL, 1, lines)
     if verdict_name == READS_APP:
         return Stage2(G16, 2, lines)
-    if gate_groups < thin or verdict_name == INCONCLUSIVE or cant_tell:
+    if gate_groups < thin or verdict_name == INCONCLUSIVE or cant:
         return Stage2(G16, 3, lines)
-    if verdict_name == KEPT and above < movement:
+    if verdict_name == KEPT and math.isnan(kl32_last50):
+        return Stage2(None, UNDECIDED, lines)
+    if verdict_name == KEPT and kl32_last50 < movement:
         return Stage2(BETA0, 4, lines)
     return Stage2(G16, 5, lines)
 
 
-RULE_TEXT = {1: "1: flipped the rule -> partial credit",
+RULE_TEXT = {UNDECIDED: "undecided: kept the habit, but rule 4's fp32 KL is missing; "
+                        "no design",
+             1: "1: flipped the rule -> partial credit",
              2: "2: reads the app, not the operation -> G = 16 vs 8",
-             3: "3: thin groups, inconclusive or can't tell -> G = 16 vs 8",
-             4: "4: kept the habit, KL near its floor -> beta = 0",
-             5: "5: read the tool, nothing above -> G = 16 vs 8 (default)"}
+             3: "3: thin groups, inconclusive, or can't tell on c+ / c- (R, near-miss) "
+                "-> G = 16 vs 8",
+             4: f"4: kept the habit, fp32 KL from the start under {KL_MOVEMENT:g} -> "
+                "beta = 0",
+             5: f"5: nothing above (read the tool, or kept the habit with fp32 KL at "
+                f"or above {KL_MOVEMENT:g}) -> G = 16 vs 8 (default)"}
 
 
 # -- Milestone 1: the gate, the lr pick ----------------------------------------------------
@@ -382,6 +421,12 @@ SCORING_H = 0.25  # one model on ours test + one-tool test + BFCL eval, greedy (
 GROUPS_H = 0.35  # the start's train-sample groups, 700 tasks x 8 at T = 1
 SFT_SAME_H = 0.15
 WRAP_H = 0.1  # report, last fetch, terminate
+# grpo-kl32 on RL seed N (T3 review F3): the start loaded and upcast, then two float32
+# forwards (no TF32: ~19.5 TFLOP/s peak on an A100) over the last 50 steps' 800 groups:
+# each prompt once (~500 tokens) and its 8 replies (Milestone 1: median 29, p95 69 reply
+# tokens), ~5-10 min plus loading (the T3b review's FLOP estimate). Not measured on CUDA:
+# it must be measured in the first seed run (its capture's wall time) and this re-read.
+KL32_H = 0.2
 MAIN_CAP = 34.0
 STAGE2_CAP = 15.0
 MILESTONE1_CAP = 6.0
@@ -400,9 +445,9 @@ def main_experiments() -> list[Experiment]:
     train-sample groups, RL seed N, SFT-same seed N, control seed N, each scored. Split
     per seed rather than per arm: the caps bind before max_hours does (at 35-58 s/step
     the caps allow 100-170 steps, max_hours 6 fits two runs of them), and each split
-    costs another setup."""
+    costs another setup. Each also runs grpo-kl32 on its RL run (:data:`KL32_H`)."""
     return [Experiment(f"post10-seed{s}", 2, SETUP_H + SCORING_H + GROUPS_H + SFT_SAME_H
-                       + 3 * SCORING_H + WRAP_H) for s in (1, 2, 3)]
+                       + 3 * SCORING_H + KL32_H + WRAP_H) for s in (1, 2, 3)]
 
 
 def stage2_experiments() -> list[Experiment]:

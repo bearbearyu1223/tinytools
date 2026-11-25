@@ -34,6 +34,8 @@ Commands (``tinytools <command> --help`` for each one's flags):
     grpo-sft-same   post 10: SFT on exactly the prompts RL seed N drew, in its order
     grpo-score      post 10: a start or an arm scored on the held-out sets (greedy)
     grpo-report     post 10: r1-r5 and stage 2's rule, from saved replies
+    grpo-kl32       post 10: rule 4's KL, a finished run vs its start in float32
+    grpo-kl32-check post 10: grpo-kl32's validation on the quick start
     milestone1      post 10: the dress rehearsal (plan 3f); --estimate: hours and cost
 
 Every command prints a report on stdout (progress goes to stderr) and saves the
@@ -2077,6 +2079,19 @@ def cmd_grpo_report(args) -> None:
     sys.exit(rlreport.run_report(ROOT, args.quick, args.start, sets=args.sets))
 
 
+def cmd_grpo_kl32(args) -> None:
+    from . import kl32
+
+    sys.exit(kl32.run_kl32(ROOT, args.quick, args.start, args.seed, args.arm,
+                           ablation=args.ablation or "", skip_done=args.skip_done))
+
+
+def cmd_grpo_kl32_check(args) -> None:
+    from . import kl32check
+
+    sys.exit(kl32check.run_check(ROOT))
+
+
 def cmd_milestone1(args) -> None:
     from . import milestone1
 
@@ -2407,6 +2422,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--start", choices=["A", "B"], default="A")
     s.add_argument("--sets", choices=["test", "dev"], default="test")
     s.set_defaults(fn=cmd_grpo_report)
+
+    s = sub.add_parser("grpo-kl32", help="stage 2 rule 4's KL: a finished run's final "
+                       "adapter vs its start, recomputed in float32 on its last 50 steps' "
+                       "replies (kl32.json)")
+    start_flags(s)
+    s.add_argument("--arm", choices=["rl", "control"], default="rl")
+    s.add_argument("--ablation", choices=["partial", "g16", "beta0"], default=None,
+                   help="a stage-2 run of the arm")
+    s.set_defaults(fn=cmd_grpo_kl32)
+
+    s = sub.add_parser("grpo-kl32-check", help="grpo-kl32's validation on the quick start "
+                       "(B = 0, float64, s^2, the bf16 contrast, the reference digest)")
+    s.set_defaults(fn=cmd_grpo_kl32_check)
 
     s = sub.add_parser("milestone1", help="post 10's dress rehearsal (plan 3f); "
                        "--estimate: hours and cost, no model")

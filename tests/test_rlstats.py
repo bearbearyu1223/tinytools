@@ -127,19 +127,87 @@ def test_the_verdict_order():
     assert len(S.verdict(v).conditions) == 7
 
 
-def test_stage2_rule_order_and_the_kl_floor():
-    r = S.stage2_rule(S.FLIPPED, 100, ["D_R"], 0.0, 0.0)
+def _p5(**cant):
+    """Primary 5's readings, every row "matches" unless named (D_R, D_near, c+R, c-R,
+    c+n, c-n) as can't tell."""
+    names = {"D_R": "D_R", "D_near": "D_near", "cpR": "c+ on R", "cmR": "c- on R",
+             "cpn": "c+ near", "cmn": "c- near"}
+    return {row: S.CANT_TELL if cant.get(k) else S.MATCHES for k, row in names.items()}
+
+
+def test_stage2_rule_reaches_every_rule_and_every_design():
+    r = S.stage2_rule(S.FLIPPED, 100, _p5(cpR=True), 0.0)
     assert (r.design, r.fired) == (S.PARTIAL, 1)
-    assert S.stage2_rule(S.READS_APP, 900, [], 0.5, 0.0).fired == 2
-    assert S.stage2_rule(S.KEPT, 300, [], 0.001, 0.0).fired == 3  # thin
-    assert S.stage2_rule(S.KEPT, 900, ["c+ on R"], 0.001, 0.0).fired == 3
-    assert S.stage2_rule(S.INCONCLUSIVE, 900, [], 0.5, 0.0).fired == 3
-    # kept, low movement above the floor: beta 0
-    r = S.stage2_rule(S.KEPT, 900, [], 0.015, 0.010)
+    r = S.stage2_rule(S.READS_APP, 900, _p5(), 0.5)
+    assert (r.design, r.fired) == (S.G16, 2)
+    assert S.stage2_rule(S.KEPT, 300, _p5(), 0.001).fired == 3  # thin
+    assert S.stage2_rule(S.INCONCLUSIVE, 900, _p5(), 0.001).fired == 3
+    r = S.stage2_rule(S.KEPT, 900, _p5(), 0.001)
     assert (r.design, r.fired) == (S.BETA0, 4)
-    # the same KL with no floor is above 0.01: not rule 4 (F1: read above the floor)
-    assert S.stage2_rule(S.KEPT, 900, [], 0.015, 0.0).fired == 5
-    assert S.stage2_rule(S.READ_TOOL, 900, [], 0.5, 0.0).design == S.G16
+    r = S.stage2_rule(S.READ_TOOL, 900, _p5(), 0.001)
+    assert (r.design, r.fired) == (S.G16, 5)
+    assert S.stage2_rule(S.KEPT, 900, _p5(), 0.5).fired == 5  # kept, but moved
+    assert {S.stage2_rule(*a).design for a in [(S.FLIPPED, 900, _p5(), 0.5),
+                                               (S.READ_TOOL, 900, _p5(), 0.5),
+                                               (S.KEPT, 900, _p5(), 0.0)]} == \
+        {S.PARTIAL, S.G16, S.BETA0}
+
+
+def test_stage2_rule3_reads_only_the_c_rows():
+    # H10: D_R and D_near reading can't tell does not fire rule 3 (T3 review F6)
+    r = S.stage2_rule(S.KEPT, 900, _p5(D_R=True, D_near=True), 0.001)
+    assert (r.design, r.fired) == (S.BETA0, 4)
+    lines = dict(r.lines)
+    assert lines["primary 5 rows read (one-tool)"] == "c+ on R, c- on R, c+ near, c- near"
+    assert lines["  of them can't tell"] == "none"
+    assert lines["  can't tell, not read (H10)"] == "D_R, D_near"
+    assert S.stage2_rule(S.READ_TOOL, 900, _p5(D_R=True), 0.5).fired == 5
+    # any c row can't tell: rule 3
+    for k in ("cpR", "cmR", "cpn", "cmn"):
+        r = S.stage2_rule(S.KEPT, 900, _p5(**{k: True}), 0.001)
+        assert (r.design, r.fired) == (S.G16, 3), k
+    r = S.stage2_rule(S.KEPT, 900, _p5(cpR=True, D_R=True), 0.001)
+    assert dict(r.lines)["  of them can't tell"] == "c+ on R"
+    # a "matches, differs" reading is not can't tell
+    p = _p5()
+    p["c+ on R"] = f"{S.MATCHES}, {S.DIFFERS}"
+    assert S.stage2_rule(S.KEPT, 900, p, 0.001).fired == 4
+
+
+def test_stage2_rule4_kl_boundary_and_missing():
+    assert S.stage2_rule(S.KEPT, 900, _p5(), 0.0099999).fired == 4
+    assert S.stage2_rule(S.KEPT, 900, _p5(), S.KL_MOVEMENT).fired == 5  # 0.01: not under
+    assert S.KL_MOVEMENT == 0.01
+    # missing fp32 KL: kept the habit is undecided (no design), never rule 5 (T3b B1)
+    r = S.stage2_rule(S.KEPT, 900, _p5(), float("nan"))
+    assert (r.fired, r.design) == (S.UNDECIDED, None)
+    assert "undecided" in S.RULE_TEXT[r.fired]
+    # ... but the rules before it still fire, and read the tool still gets its default
+    assert S.stage2_rule(S.KEPT, 300, _p5(), float("nan")).fired == 3
+    assert S.stage2_rule(S.READ_TOOL, 900, _p5(), float("nan")).fired == 5
+    # the logged (bf16) KL is printed, never read
+    r = S.stage2_rule(S.KEPT, 900, _p5(), 0.001, kl_logged=0.5)
+    assert r.fired == 4 and dict(r.lines)["KL as logged by training, not used"] == "0.5"
+    assert "missing" in dict(S.stage2_rule(S.KEPT, 900, _p5(), float("nan")).lines)[
+        "KL fp32, last 50 steps (RL mean)"]
+    # the gate: thin is under 400
+    assert S.stage2_rule(S.KEPT, 399, _p5(), 0.001).fired == 3
+    assert S.stage2_rule(S.KEPT, 400, _p5(), 0.001).fired == 4
+
+
+def test_rule_text_names_the_new_conditions():
+    assert "c+ / c-" in S.RULE_TEXT[3] and "fp32 KL" in S.RULE_TEXT[4]
+    assert "floor" not in " ".join(S.RULE_TEXT.values())
+    assert f"under {S.KL_MOVEMENT:g}" in S.RULE_TEXT[4]
+    assert f"above {S.KL_MOVEMENT:g}" in S.RULE_TEXT[5]
+
+
+def test_stage2_rule_refuses_a_primary5_without_every_c_row():
+    for row in S.CANT_TELL_ROWS:
+        p = _p5()
+        del p[row]
+        with pytest.raises(ValueError, match="primary 5 lacks"):
+            S.stage2_rule(S.KEPT, 900, p, 0.001)
 
 
 def test_gate_figure_and_lr_pick():

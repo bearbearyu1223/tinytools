@@ -197,8 +197,10 @@ def start_tokenizer(start: Start):
     return tok, commit, name
 
 
-def load_start(start: Start, device) -> Loaded:
-    """Verify, then load the base at its revision, merge the adapter, set the stops."""
+def load_start(start: Start, device, dtype=None) -> Loaded:
+    """Verify, then load the base at its revision, merge the adapter, set the stops.
+    ``dtype``: the weights' (default :func:`device.preferred_dtype`, what training uses;
+    ``grpo-kl32`` passes the dtype a run recorded, so it rebuilds that run's start)."""
     from transformers import AutoModelForCausalLM
 
     from .device import preferred_dtype
@@ -207,7 +209,7 @@ def load_start(start: Start, device) -> Loaded:
     v = verify(start)
     tok, commit, name = start_tokenizer(start)
     lm = AutoModelForCausalLM.from_pretrained(start.base_model, revision=start.revision,
-                                              dtype=preferred_dtype(device))
+                                              dtype=dtype or preferred_dtype(device))
     lm.to(device)
     lm.eval()
     scaling = float(v.meta["alpha"]) / int(v.meta["rank"])
@@ -216,3 +218,11 @@ def load_start(start: Start, device) -> Loaded:
     ids = T.token_ids(tok, T.STOP_TOKENS)
     lm.generation_config.eos_token_id = list(ids)
     return Loaded(tok, lm, v, n, 0 if rows is None else len(rows[0]), ids, name, commit)
+
+
+def weights_sha256(model) -> str:
+    """A digest of a model's weights (its ``state_dict``: names, dtypes, shapes, bytes).
+    ``grpo-train`` records the merged start's (the KL reference) in run.json, before the
+    new LoRA goes in; ``grpo-kl32`` recomputes it on the start it rebuilds and refuses a
+    different one."""
+    return T.tensors_sha256(model.state_dict())

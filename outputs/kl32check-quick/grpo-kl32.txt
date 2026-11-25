@@ -1,0 +1,38 @@
+==========================================================================
+tinytools grpo-kl32 (quick-A-rl-seed1) --quick
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+The reference and the policy, rebuilt in float32
+--------------------------------------------------------------------------
+  start                              quick-A, SFT seed 1
+  start adapter digest               e12a297521706875... matches the
+                                     manifest and run.json
+  start rebuilt in                   float32 (the run's dtype), merge in
+                                     float32
+  merged start digest                7894141f9ce007a9... matches run.json
+  then upcast to                     float32 (every weight)
+  RL adapter digest                  9fdd06d33f14f2eb... matches run.json
+  RL adapter                         r16, alpha 32, A and B float32
+  TF32, autocast                     off, off (matmul precision highest)
+  logits, log-softmax                float32 (checked), float32
+
+--------------------------------------------------------------------------
+KL(policy || start) over the last steps' replies
+--------------------------------------------------------------------------
+  steps                              1-3 (3 of 3)
+  groups, replies, reply tokens      12, 96, 8856
+  exact KL, mean per token (rule 4)  1.359e-04
+  k3 sampled, mean per token         2.004e-04
+  exact KL, mean of reply means      1.376e-04
+  k3 sampled, mean of reply means    1.981e-04
+  KL as logged (float32), not used   1.569e-04
+  Exact: sum over the vocabulary at each reply position; k3: at the token
+  drawn. 'Mean of reply means' is how training aggregates its logged KL
+  (each reply's token mean, averaged); the logged value at step t is the
+  policy before that step's update, the rows above are the final adapter.
+  wall time                          0.3 min

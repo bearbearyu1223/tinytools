@@ -37,11 +37,14 @@ shuffle from N and the step. RL N and control N share all of it, so their first 
 replies are identical and they differ only in the shuffle.
 
 **What a run writes** (``outputs/grpo/<label>/``, ``outputs/grpo-quick/`` with
-``--quick``): ``steps.jsonl`` (one r4a record per step), ``rollouts.jsonl`` (every reply:
-step, task, sample, text, tokens, how it ended, reward, the reward used, advantage; post
-12's sharpening reads these T = 1 samples), ``adapter.safetensors`` (the new LoRA,
-unmerged), ``run.json`` (settings, start check, plan digest, timings) written last; and the
-capture ``outputs/grpo-train-<label>.txt`` (quick labels start ``quick-``). A run directory
+``--quick``): ``steps.jsonl`` (one r4a record per step, with ``prompt_ids``: each slot's
+prompt token ids as the update read them), ``rollouts.jsonl`` (every reply: step, slot,
+task, sample, text, tokens, how it ended, reward, the reward used, advantage, and ``ids``:
+the reply's token ids as the update read them; post 12's sharpening reads these T = 1
+samples, ``grpo-kl32`` the ids), ``adapter.safetensors`` (the new LoRA, unmerged),
+``run.json`` (settings, start check, plan digest, the start's dtype and the digest of its
+merged weights, timings) written last; and the capture ``outputs/grpo-train-<label>.txt``
+(quick labels start ``quick-``). A run directory
 with a trace (``steps.jsonl`` or ``rollouts.jsonl``) but no ``run.json`` is a dead run:
 a rerun refuses rather than overwrite it (:func:`refuse_rerun`).
 """
@@ -541,7 +544,7 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
     from .lora import (ATTENTION_MLP, adapter_state, inject_lora, load_adapter,
                        trainable_parameters)
     from .report import Report
-    from .rlstart import load_start, start_for
+    from .rlstart import load_start, start_for, weights_sha256
 
     if arm not in ARMS:
         sys.exit(f"--arm is one of {ARMS}")
@@ -573,6 +576,8 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
     progress.status(f"loading the start ({start_name}, SFT seed {seed})")
     loaded = load_start(start_for(root, start, seed, quick), device)
     tok, lm = loaded.tok, loaded.model
+    start_dtype = next(lm.parameters()).dtype
+    reference_sha = weights_sha256(lm)  # the KL reference's weights (grpo-kl32 checks it)
     end_id = tok.convert_tokens_to_ids(G.END)
     pad = tok.pad_token_id if tok.pad_token_id is not None else end_id
     wrapped = inject_lora(lm, ATTENTION_MLP, rank=s.rank, alpha=s.alpha,
@@ -724,6 +729,8 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
            "ablation": ablation, "settings": _jsonable(asdict(s)),
            "start_check": dict(loaded.verified.lines()),
            "start_tensor_digest": loaded.verified.tensor_digest,
+           "dtype": str(start_dtype).removeprefix("torch."),
+           "reference_sha256": reference_sha,
            "train_files": shas, "plan_sha256": digest, "init_sha256": init_sha,
            "adapter_sha256": T.tensors_sha256(state), "engine_batch": batch,
            "device": device.type, "seconds": seconds, "memory_bytes": peak,
@@ -862,17 +869,18 @@ def _one_step(step, plan, pools, tok, lm, wrapped, opt, s, seed, arm, batch, end
            "shuffle_moved": moved, "shuffle_kept": same,
            "sampler_gap_max": gap_max, "sampler_gap_mean": gap_mean,
            "gen_seconds": t_gen, "update_seconds": t_upd,
-           "tasks": [t["id"] for t in batch_tasks]}
+           "tasks": [t["id"] for t in batch_tasks], "prompt_ids": prompt_ids}
     if note:
         rec["relaxed"] = note
     rolls = []
     k = 0
-    for t, g, e, rr, uu in zip(batch_tasks, gen.items, endings, rewards, used, strict=True):
+    for slot, (t, g, e, rr, uu) in enumerate(zip(batch_tasks, gen.items, endings, rewards,
+                                                 used, strict=True)):
         for j in range(s.group):
-            rolls.append({"step": step + 1, "task": t["id"], "kind": t["kind"], "sample": j,
-                          "text": g.texts[j], "tokens": g.new_tokens[j], "ended": e[j],
-                          "reward": rr[j], "reward_used": uu[j],
-                          "advantage": float(adv.flatten()[k])})
+            rolls.append({"step": step + 1, "slot": slot, "task": t["id"], "kind": t["kind"],
+                          "sample": j, "text": g.texts[j], "tokens": g.new_tokens[j],
+                          "ended": e[j], "reward": rr[j], "reward_used": uu[j],
+                          "advantage": float(adv.flatten()[k]), "ids": g.ids[j]})
             k += 1
     return rec, rolls, note
 

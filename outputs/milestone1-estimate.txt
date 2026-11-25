@@ -27,19 +27,19 @@ Milestone 1
 Main run and stage 2 at 35.0 s/step
 --------------------------------------------------------------------------
   working figure (plan 3c)           200 steps
-  max_hours 6 per experiment         170 steps
-  main run within $34                170 steps
+  max_hours 6 per experiment         160 steps
+  main run within $34                160 steps
   stage 2 within $15                 160 steps
   steps                              160
   experiment           hours    cost  max_h   worst
   ---------------------------------------------------
-  post10-seed1          5.42  $10.79      6  $11.94
-  post10-seed2          5.42  $10.79      6  $11.94
-  post10-seed3          5.42  $10.79      6  $11.94
+  post10-seed1          5.62  $11.19      6  $11.94
+  post10-seed2          5.62  $11.19      6  $11.94
+  post10-seed3          5.62  $11.19      6  $11.94
   post10-stage2-seed1   2.46   $4.90      3   $5.97
   post10-stage2-seed2   2.46   $4.90      3   $5.97
   post10-stage2-seed3   2.46   $4.90      3   $5.97
-  main run                           16.27 h, $32.37 (cap $34)
+  main run                           16.87 h, $33.56 (cap $34)
   stage 2                            7.38 h, $14.69 (cap $15)
 
 --------------------------------------------------------------------------
@@ -47,18 +47,18 @@ Main run and stage 2 at 45.0 s/step
 --------------------------------------------------------------------------
   working figure (plan 3c)           200 steps
   max_hours 6 per experiment         130 steps
-  main run within $34                130 steps
+  main run within $34                120 steps
   stage 2 within $15                 120 steps
   steps                              120
   experiment           hours    cost  max_h   worst
   ---------------------------------------------------
-  post10-seed1          5.30  $10.55    5.5  $10.95
-  post10-seed2          5.30  $10.55    5.5  $10.95
-  post10-seed3          5.30  $10.55    5.5  $10.95
+  post10-seed1          5.50  $10.95      6  $11.94
+  post10-seed2          5.50  $10.95      6  $11.94
+  post10-seed3          5.50  $10.95      6  $11.94
   post10-stage2-seed1   2.40   $4.78      3   $5.97
   post10-stage2-seed2   2.40   $4.78      3   $5.97
   post10-stage2-seed3   2.40   $4.78      3   $5.97
-  main run                           15.90 h, $31.64 (cap $34)
+  main run                           16.50 h, $32.84 (cap $34)
   stage 2                            7.20 h, $14.33 (cap $15)
 
 --------------------------------------------------------------------------
@@ -66,18 +66,18 @@ Main run and stage 2 at 58.0 s/step
 --------------------------------------------------------------------------
   working figure (plan 3c)           200 steps
   max_hours 6 per experiment         100 steps
-  main run within $34                100 steps
+  main run within $34                90 steps
   stage 2 within $15                 90 steps
   steps                              90
   experiment           hours    cost  max_h   worst
   ---------------------------------------------------
-  post10-seed1          5.19  $10.33    5.5  $10.95
-  post10-seed2          5.19  $10.33    5.5  $10.95
-  post10-seed3          5.19  $10.33    5.5  $10.95
+  post10-seed1          5.39  $10.73      6  $11.94
+  post10-seed2          5.39  $10.73      6  $11.94
+  post10-seed3          5.39  $10.73      6  $11.94
   post10-stage2-seed1   2.34   $4.67      3   $5.97
   post10-stage2-seed2   2.34   $4.67      3   $5.97
   post10-stage2-seed3   2.34   $4.67      3   $5.97
-  main run                           15.57 h, $30.98 (cap $34)
+  main run                           16.17 h, $32.18 (cap $34)
   stage 2                            7.03 h, $14.00 (cap $15)
 
 --------------------------------------------------------------------------
