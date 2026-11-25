@@ -568,3 +568,61 @@ result:
   `sft-report` prints the strict report it always did.
 * **The run.** `runs/2026-11-23-base/` (commit 44b5cb6), launched 2026-11-23 16:37.
 
+
+## Post 10: rewarding tool calls with GRPO
+
+Post 8's GRPO loop pointed at tool calls (plan: research-content-assistant
+`plans/llm-architectures-rewarding-tool-calls.md`). The start is post 9's base + SFT (start
+A: Qwen2.5-1.5B with the base arm's SFT adapter and embedding rows merged, checked against
+`runs/2026-11-23-base-2/outputs/base/checkpoints.json` at every load); RL seed N starts from
+SFT seed N. Code: `grpo.py` (reward, advantages, objective, prompt plan), `rlstart.py` (the
+verified start), `rlrun.py` (training), `rlscore.py` (scoring), `rlstats.py` (the reading
+rules and the budget), `rlreport.py` (the report), `milestone1.py`.
+
+* **The reward** (strict): 1 for an execution match on call kinds; on no-fit kinds 1 for a
+  decline (non-empty, no `<tool_call>`, ended at `<|im_end|>` before the cap). Stage 2's
+  partial credit is name-gated and decides "right" **by the tool, per argument**: the
+  reference call with only that argument replaced by the model's value runs as execution
+  match runs it, so a phone with spaces, a title in another case or "15:00:00" counts right
+  and a value that changes what the call does counts wrong (exact match, the evaluation
+  metric, is unchanged).
+* **Commands** (each writes its capture under `outputs/`; `--quick` runs the pipeline on
+  0.5B stand-ins, `outputs/*-quick*`, not results):
+  ```
+  uv run tinytools grpo-check                 # r3a-b: starts, reward truth table, floors,
+                                              # shuffle, plan, SFT-same's set (no model)
+  uv run tinytools milestone1 --estimate      # hours and cost under the caps (no model)
+  uv run tinytools milestone1                 # plan 3f's dress rehearsal (A100)
+  uv run tinytools grpo-score --seed N --arm start --groups   # the start, test sets + groups
+  uv run tinytools grpo-train --seed N --arm rl               # GRPO; --arm control shuffles
+  uv run tinytools grpo-sft-same --seed N                     # SFT on RL seed N's prompts
+  uv run tinytools grpo-score --seed N --arm rl               # (and control, sftsame)
+  uv run tinytools grpo-report                # r1-r5, the verdict, r7a (no model)
+  ```
+  Stage 2: `grpo-train --ablation partial|g16|beta0` (one switch each, plan 3h).
+* **Captures.** `grpo-check.txt` (r3a-b); `milestone1.txt` (r2c: gate, KL floor, lr pick,
+  control, mini SFT-same, s/step p95, memory at the cap, reply lengths, determinism, steps
+  from the p95 and the gate on them) with `milestone1.json` and
+  `grpo-report-milestone1.txt` (the report on Milestone 1's dev scorings);
+  `milestone1-estimate.txt`; per run `grpo-train-<run>.txt` (r3a, r4a), `grpo-sft-same-
+  <run>.txt`, `grpo-score-<run>-test.txt`; `grpo-report.txt` (r1a-b, r2b's start rows, r4a
+  summary, r4b, r5a-d, the two-level verdict, the sensitivity row without the 73 whole-task
+  repeats, r7a). Runs live in `outputs/grpo/<run>/` (`steps.jsonl`, `rollouts.jsonl`,
+  `adapter.safetensors`, `run.json`, `score-test/`).
+* **Checkpoints, the deadline, resuming** (T2 review F3-F5). `grpo-train` writes
+  `checkpoint/` every 10 steps (adapter, optimizer, step, RNG; into a temporary directory,
+  then renamed into place) and prints `TINYTOOLS_FETCH_NOW` so the Lambda runner copies it.
+  With `--deadline-epoch` it stops before the next step that might not fit (the slowest step
+  so far x 1.5 plus 2 minutes), saved, exit 75. Running the same command again resumes from
+  the checkpoint (traces cut back to it) and gives the uninterrupted run's steps, replies and
+  adapter (checked in quick mode); `--skip-done` lets an experiment run again pass what
+  finished. If deterministic CUDA has no kernel for an op, the update is redone warn-only and
+  the capture says where (as post 9's trainer). A finished run removes its checkpoint.
+* **Experiments** (`experiments/`): `milestone1.toml` (cap $6, max 3 h),
+  `post10-seed{1,2,3}.toml` (one per seed: the start scored, RL, SFT-same, control, each
+  scored; cap $12, max 6 h), `post10-stage2-seed{1,2,3}.toml` (the design `grpo-report`
+  wrote to `outputs/grpo/stage2-design.txt`; cap $6, max 3 h) and `post10-killtest.toml`
+  (the first real run's kill test). Steps are set from Milestone 1's p95 so no experiment
+  passes max_hours 6, the main run fits $34 and stage 2 $15 (`milestone1 --estimate`: 160
+  steps at 35 s/step, 90 at 58). Stage 2 needs the runner's $50 post cap raised to $65 for
+  post 10 (H5).

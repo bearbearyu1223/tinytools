@@ -1,0 +1,126 @@
+==========================================================================
+tinytools milestone1 --quick
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  runs                               outputs/milestone1-quick
+  settings                           G 8, P 4, max new tokens 96, beta
+                                     0.04, clip 0.2
+  deadline                           none
+  Quick mode: 0.5B stand-ins, tiny sizes; a pipeline check, not results.
+
+--------------------------------------------------------------------------
+1. The gate (start A, SFT seed 1)
+--------------------------------------------------------------------------
+
+  start A: train-sample groups, 8 at T=1
+  kind                   mixed  groups  share
+  ---------------------------------------------
+  choose+fill                0       2   0.0%
+  tricky arguments           0       2   0.0%
+  no tool fits               0       2   0.0%
+  one tool, fits             0       4   0.0%
+  one tool, doesn't fit      0       4   0.0%
+  dev one tool, fits: calls          0 of 4 (greedy)
+  dev one tool, doesn't fit: calls   0 of 4 (greedy)
+  expected fits groups, 200 steps    0 (gate 200); weights 25 + 15: 0
+
+  start B: train-sample groups, 8 at T=1
+  kind                   mixed  groups   share
+  ----------------------------------------------
+  choose+fill                1       2   50.0%
+  tricky arguments           2       2  100.0%
+  no tool fits               0       2    0.0%
+  one tool, fits             2       4   50.0%
+  one tool, doesn't fit      0       4    0.0%
+  dev one tool, fits: calls          4 of 4 (greedy)
+  dev one tool, doesn't fit: calls   4 of 4 (greedy)
+  expected fits groups, 200 steps    60 (gate 200); weights 25 + 15: 91
+  branch                             A and B short: C (the cold Instruct
+                                     model)
+  (quick: carrying on with A, so the pipeline after the gate is checked)
+  branch (provisional, 200 steps)    run A
+
+--------------------------------------------------------------------------
+2. The bf16 KL floor (3 steps at lr 1e-9)
+--------------------------------------------------------------------------
+  step  mean per-token KL  ratio min  ratio max
+  -----------------------------------------------
+  1             -1.04e-08     1.0000     1.0000
+  2             -9.27e-09     1.0000     1.0000
+  3             -9.84e-09     1.0000     1.0000
+  the floor (largest step, >= 0)     0.00e+00
+  stage 2 rule 4 reads               KL above the floor under 0.01
+  At lr 1e-9 the new LoRA moves the weights by ~1e-9: what KL is logged is
+  the dtype's rounding of two forward passes of nearly one model. Step 1
+  is the start itself (B = 0).
+
+--------------------------------------------------------------------------
+3. The lr pick (40 steps each, seed 1, scored on dev)
+--------------------------------------------------------------------------
+  lr     dev tasks rewarded  of
+  -------------------------------
+  1e-05                   0  14
+  3e-05                   0  14
+  chosen                             tie (0 under 4 dev tasks): 1e-05
+  Rule (plan 3f): the higher mean dev reward wins; under 4 dev tasks apart
+  is a tie, and ties go to 1e-5. 40 steps favours the higher lr.
+
+--------------------------------------------------------------------------
+4. The shuffle control (20 steps) and a mini SFT-same
+--------------------------------------------------------------------------
+  control steps                      1
+  each group's rewards kept          yes
+  rewards moved by the shuffle       0
+  mini SFT-same rows, steps          6, 2
+  its losses, first and last         1.4668, 1.1793
+
+--------------------------------------------------------------------------
+5. Throughput and memory
+--------------------------------------------------------------------------
+  steps measured (main settings)     5
+  s/step median, p95                 165.8, 221.6
+  generation vs update (median s)    24.2, 140.1
+  one update at the cap              32 rows x 96 tokens (+301-token
+                                     prompt), 22.0 s
+  memory (MPS: current, at the end)  2.0 GiB
+  start's replies at T=1 (tokens)    median 96, p90 96, p95 96, max 96
+  cut off at the cap                 93 of 112
+  rewarded replies over 200 tokens   0
+  max new tokens for the runs        256 (plan 3c's rule)
+
+--------------------------------------------------------------------------
+6. Determinism: the chosen run's first steps again
+--------------------------------------------------------------------------
+  steps compared                     2 (timings aside)
+  fields that differ                 none
+  replies that differ                0 of 64
+  adapter after 2 steps              identical tensors
+
+--------------------------------------------------------------------------
+7. Steps from the p95, and the gate on those steps
+--------------------------------------------------------------------------
+  working figure (plan 3c)           200 steps
+  max_hours 6 per experiment         20 steps
+  main run within $34                20 steps
+  stage 2 within $15                 20 steps
+  steps for the seed runs            20
+  expected informative fits groups   0 on 20 steps (gate 200)
+  with weights 25 + 15               0
+  the gate                           A: SHORT
+  Han re-approves the steps and the estimate (plan T6b) before the seed
+  runs; a gate short on these steps takes the branch table's next row.
+
+--------------------------------------------------------------------------
+8. Dev scorings, then grpo-report on them
+--------------------------------------------------------------------------
+  control scored on dev              yes
+  sftsame scored on dev              yes
+  grpo-report                        outputs/grpo-report-
+                                     milestone1-quick.txt

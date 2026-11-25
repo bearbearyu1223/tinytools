@@ -1,0 +1,23 @@
+# The first real run's kill test (docs/lambda-playbook.md, "The first real run", item 6;
+# T-SDb review F4): before any unattended post 10 run, on the cheapest instance type.
+#   scripts/lambda.sh estimate post10-killtest   (lists the types: put the cheapest here)
+#   scripts/lambda.sh run post10-killtest --approve <USD>
+# Once "self-termination armed" is printed and the sleep is running, kill -9 the runner
+# (its pid, not Ctrl-C: no cleanup may run). Expected: the instance terminated by itself
+# about 15 minutes (the grace, plus up to a 15 s tick and one 5-minute check call) after
+# the sleep ends; the watchdog's log says "the command list ended and the laptop has not
+# terminated the instance"; `scripts/lambda.sh list` shows nothing up; the ledger row is
+# charged the worst case. Use the instance key T7 will use (LAMBDA_INSTANCE_API_KEY, not
+# --share-laptop-key), and revoke it mid-run once on an attended run (F4) to see
+# "LAMBDA REFUSES THE INSTANCE'S KEY".
+# Hours: setup (~0.2-0.4) + 1 minute + the 15-minute grace = ~0.7 h; max_hours 1.0.
+# The fetch pattern matches nothing (the runner is killed before it fetches; a normal end
+# would say "not found" and exit 1, which is expected here).
+name = "post10-killtest"
+post = 10
+instance_type = "gpu_1x_a10"         # assumed the cheapest 1-GPU type; check with estimate
+max_hours = 1.0
+expected_hours = 0.7
+cap_usd = 2                          # 1.0 h at up to $2/h
+commands = ["sleep 60"]
+fetch = ["outputs/killtest.txt"]

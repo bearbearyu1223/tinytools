@@ -184,6 +184,19 @@ def pinned_tokenizer(name: str, revision: str | None):
     return AutoTokenizer.from_pretrained(name, revision=commit), commit
 
 
+def start_tokenizer(start: Start):
+    """(tokenizer, the commit it loaded from, whose it is) as RL on ``start`` uses it: the
+    pinned revision (refused if it resolves elsewhere); for A, the Instruct template, which
+    must split text as the base model's tokenizer does."""
+    name = start.tokenizer or start.base_model
+    tok, commit = pinned_tokenizer(name, start.tokenizer_revision)
+    if name != start.base_model:  # A: the Instruct template must split text as the base does
+        own, _ = pinned_tokenizer(start.base_model, start.revision)
+        if not T.tokenizers_match(tok, own):
+            raise StartMismatch(f"{name}'s tokenizer is not {start.base_model}'s: ids differ")
+    return tok, commit, name
+
+
 def load_start(start: Start, device) -> Loaded:
     """Verify, then load the base at its revision, merge the adapter, set the stops."""
     from transformers import AutoModelForCausalLM
@@ -192,12 +205,7 @@ def load_start(start: Start, device) -> Loaded:
     from .lora import merge_into, split_rows
 
     v = verify(start)
-    name = start.tokenizer or start.base_model
-    tok, commit = pinned_tokenizer(name, start.tokenizer_revision)
-    if name != start.base_model:  # A: the Instruct template must split text as the base does
-        own, _ = pinned_tokenizer(start.base_model, start.revision)
-        if not T.tokenizers_match(tok, own):
-            raise StartMismatch(f"{name}'s tokenizer is not {start.base_model}'s: ids differ")
+    tok, commit, name = start_tokenizer(start)
     lm = AutoModelForCausalLM.from_pretrained(start.base_model, revision=start.revision,
                                               dtype=preferred_dtype(device))
     lm.to(device)

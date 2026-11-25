@@ -1,0 +1,38 @@
+# Post 10's stage 2, seed 1 (plan 3h): one ablation, chosen after the main result by the
+# rule written before it. grpo-report prints the rule (r7a) and writes the design to
+# outputs/grpo/stage2-design.txt (partial, g16 or beta0), committed with the main
+# result; this run reads that file, so the commit is the recipe. Everything else is the
+# main run's (seed 1 starts from SFT seed 1; compared with main RL seed 1).
+#   cat outputs/grpo/stage2-design.txt, scripts/lambda.sh estimate post10-stage2-seed1,
+#   then scripts/lambda.sh run post10-stage2-seed1 --approve <USD> (Han launches, T7s)
+#
+# Hours (tinytools milestone1 --estimate): setup 0.4, one GRPO run steps x s/step x 1.1
+# (G = 16 keeps 128 replies a step, as the main run), one scoring 0.25, wrap-up 0.1:
+# 35 s/step 2.46 h ($4.90); 58 s/step 2.34 h ($4.67, fewer steps). Three seeds $14-15
+# against stage 2's $15. Checkpoints, deadline and resume as post10-seed1.
+# Worst case: 3.0 h x $1.99 = $5.97 <= cap_usd. NOTE: the runner's post cap is $50
+# (lambda_run.POST_CAP_USD); stage 2 brings post 10 to $65 (H5), so that cap must be
+# raised for post 10 before these launch.
+name = "post10-stage2-seed1"
+post = 10
+instance_type = "gpu_1x_a100_sxm4"   # 40 GB
+max_hours = 3.0                      # 3.0 x $1.99 = $5.97 <= cap_usd
+expected_hours = 2.5
+cap_usd = 6
+commands = [
+  "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+  "test -s outputs/grpo/stage2-design.txt",
+  "uv run tinytools tasks",
+  "uv run tinytools tasks --onetool",
+  'uv run tinytools grpo-train --start A --seed 1 --arm rl --ablation "$(cat outputs/grpo/stage2-design.txt)" --batch-size 64 --skip-done --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
+  "echo TINYTOOLS_FETCH_NOW",
+  'uv run tinytools grpo-score --start A --seed 1 --arm rl --ablation "$(cat outputs/grpo/stage2-design.txt)" --batch-size 64 --skip-done',
+]
+fetch = [
+  "outputs/grpo/A-rl-*-seed1/*.json",
+  "outputs/grpo/A-rl-*-seed1/*.jsonl",
+  "outputs/grpo/A-rl-*-seed1/adapter.safetensors",
+  "outputs/grpo/A-rl-*-seed1/checkpoint/*",
+  "outputs/grpo/A-rl-*-seed1/score-test/*",
+  "outputs/grpo-*-A-rl-*-seed1*.txt",
+]

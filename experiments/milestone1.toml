@@ -1,0 +1,53 @@
+# Post 10's Milestone 1 (plan 3f): a dress rehearsal on the A100 before any seed run.
+#   scripts/lambda.sh estimate milestone1, then scripts/lambda.sh run milestone1 --approve <USD>
+#   (attended under H8 (a) if the first-real-run checklist has not been done yet)
+#
+# One command, tinytools milestone1, in plan 3f's order (src/tinytools/milestone1.py):
+#   1. the gate: start A (SFT seed 1) scored on dev and its train-sample groups (all five
+#      kinds, 8 at T=1); the branch table (weights 25 + 15, then start B; C stops for Han)
+#   2. the bf16 KL floor: 3 GRPO steps at lr 1e-9 (T2 review F1)
+#   3. the lr pick: 40 steps at 1e-5 and at 3e-5, each scored on dev (280 tasks)
+#   4. 20 shuffle-control steps; a mini SFT-same (100 rows)
+#   5. s/step median and p95, generation vs update; memory of one update at the cap; the
+#      start's reply lengths and the 256-token rule
+#   6. determinism: the chosen run's first 10 steps again vs its log and its step-10
+#      checkpoint
+#   7. steps from the p95 (no experiment past max_hours 6, main within $34, stage 2 within
+#      $15) and the gate on those steps
+#   8. dev scorings of the control and the mini SFT-same, then grpo-report on them
+# Parts that can't finish before the deadline ($TINYTOOLS_DEADLINE_EPOCH) are not started
+# and say so; training runs stop cleanly at it with a checkpoint.
+#
+# Hours (tinytools milestone1 --estimate, outputs/milestone1-estimate.txt): setup 0.4,
+# the groups 0.35, four dev scorings 0.08 each, ~9 model loads 0.15, probe and mini
+# SFT-same 0.05, wrap-up 0.1, plus 113 GRPO steps x s/step x 1.1:
+#   35 s/step 2.58 h ($5.13), 45 s/step 2.92 h ($5.82), 58 s/step 3.37 h ($6.71).
+# Worst case: max_hours x price, 3.0 h x $1.99 = $5.97 <= the $6 cap (plan 3g, H5). At the
+# slow end the last parts (determinism, the last dev scorings) may not start: said in
+# the capture, and the main session decides whether to rerun them.
+name = "milestone1"
+post = 10
+instance_type = "gpu_1x_a100_sxm4"   # 40 GB; post 9's runs ran on it
+max_hours = 3.0                      # 3.0 x $1.99 = $5.97 <= cap_usd
+expected_hours = 2.6                 # 35 s/step; 3.4 h at 58 s/step, cut by the deadline
+cap_usd = 6                          # plan 3f / 3g (H5)
+commands = [
+  "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+  "uv run tinytools tasks",
+  "uv run tinytools tasks --onetool",
+  "uv run tinytools grpo-check",
+  'uv run tinytools milestone1 --batch-size 64 --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
+]
+# Only what these commands write: the captures, the record, every run's logs, replies and
+# scorings (the rehearsal's adapters and checkpoints stay on the instance).
+fetch = [
+  "outputs/milestone1.txt",
+  "outputs/milestone1.json",
+  "outputs/grpo-report-milestone1.txt",
+  "outputs/grpo-check.txt",
+  "outputs/milestone1/*/*.json",
+  "outputs/milestone1/*/*.jsonl",
+  "outputs/milestone1/*/capture*.txt",
+  "outputs/milestone1/*/score-dev/*",
+]
+setup_record = "outputs/milestone1.json"

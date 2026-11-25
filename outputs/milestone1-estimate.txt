@@ -1,0 +1,96 @@
+==========================================================================
+tinytools milestone1 --estimate
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Milestone 1
+--------------------------------------------------------------------------
+  price (A100 40 GB, the ledger's)   $1.99/h
+  GRPO steps in it                   113 (3 KL floor + 2 x 40 lr + 20
+                                     control + 10 determinism)
+  s/step  hours   cost
+  ----------------------
+  35       2.58  $5.13
+  45       2.92  $5.82
+  58       3.37  $6.71
+  max_hours, worst case              3 h, $5.97 (cap $6)
+  Hours: setup 0.4, the start's groups 0.35, four dev scorings 0.08 each,
+  ~9 loads 0.15, the memory probe and mini SFT-same 0.05, wrap-up 0.1,
+  plus the GRPO steps x s/step x 1.1. At the slow end it passes 3 h: the
+  parts that can't finish before the deadline are not started and say so.
+
+--------------------------------------------------------------------------
+Main run and stage 2 at 35.0 s/step
+--------------------------------------------------------------------------
+  working figure (plan 3c)           200 steps
+  max_hours 6 per experiment         170 steps
+  main run within $34                170 steps
+  stage 2 within $15                 160 steps
+  steps                              160
+  experiment           hours    cost  max_h   worst
+  ---------------------------------------------------
+  post10-seed1          5.42  $10.79      6  $11.94
+  post10-seed2          5.42  $10.79      6  $11.94
+  post10-seed3          5.42  $10.79      6  $11.94
+  post10-stage2-seed1   2.46   $4.90      3   $5.97
+  post10-stage2-seed2   2.46   $4.90      3   $5.97
+  post10-stage2-seed3   2.46   $4.90      3   $5.97
+  main run                           16.27 h, $32.37 (cap $34)
+  stage 2                            7.38 h, $14.69 (cap $15)
+
+--------------------------------------------------------------------------
+Main run and stage 2 at 45.0 s/step
+--------------------------------------------------------------------------
+  working figure (plan 3c)           200 steps
+  max_hours 6 per experiment         130 steps
+  main run within $34                130 steps
+  stage 2 within $15                 120 steps
+  steps                              120
+  experiment           hours    cost  max_h   worst
+  ---------------------------------------------------
+  post10-seed1          5.30  $10.55    5.5  $10.95
+  post10-seed2          5.30  $10.55    5.5  $10.95
+  post10-seed3          5.30  $10.55    5.5  $10.95
+  post10-stage2-seed1   2.40   $4.78      3   $5.97
+  post10-stage2-seed2   2.40   $4.78      3   $5.97
+  post10-stage2-seed3   2.40   $4.78      3   $5.97
+  main run                           15.90 h, $31.64 (cap $34)
+  stage 2                            7.20 h, $14.33 (cap $15)
+
+--------------------------------------------------------------------------
+Main run and stage 2 at 58.0 s/step
+--------------------------------------------------------------------------
+  working figure (plan 3c)           200 steps
+  max_hours 6 per experiment         100 steps
+  main run within $34                100 steps
+  stage 2 within $15                 90 steps
+  steps                              90
+  experiment           hours    cost  max_h   worst
+  ---------------------------------------------------
+  post10-seed1          5.19  $10.33    5.5  $10.95
+  post10-seed2          5.19  $10.33    5.5  $10.95
+  post10-seed3          5.19  $10.33    5.5  $10.95
+  post10-stage2-seed1   2.34   $4.67      3   $5.97
+  post10-stage2-seed2   2.34   $4.67      3   $5.97
+  post10-stage2-seed3   2.34   $4.67      3   $5.97
+  main run                           15.57 h, $30.98 (cap $34)
+  stage 2                            7.03 h, $14.00 (cap $15)
+
+--------------------------------------------------------------------------
+Assumptions
+--------------------------------------------------------------------------
+  Per seed experiment: setup 0.4 h; the start scored on the test sets 0.25
+  h and its train-sample groups 0.35 h; RL and control, steps x s/step x
+  1.1 each; SFT-same 0.15 h; three arm scorings 0.25 h each; wrap-up 0.1
+  h. Stage 2 per seed: setup, one run, one scoring, wrap-up. Steps: the
+  most (a multiple of 10, at most 200) with every experiment inside
+  max_hours 6 less the runner's 10 minutes, the main run inside $34 and
+  stage 2 inside $15. worst = max_hours x price, what the runner charges
+  the caps before a run ends. The runner's post cap is $50
+  (lambda_run.POST_CAP_USD): Milestone 1 $6 + the main run $34 + the
+  reserve $10 (H5). Stage 2's $15 needs that cap at $65 for post 10 before
+  it can launch.

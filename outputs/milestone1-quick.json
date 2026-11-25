@@ -1,0 +1,110 @@
+{
+  "quick": true,
+  "parts": {},
+  "gate": {
+    "start": "A",
+    "fits_weight": 15,
+    "not_fit_weight": 15,
+    "mixed": {
+      "choose+fill": [
+        0,
+        2
+      ],
+      "tricky arguments": [
+        0,
+        2
+      ],
+      "no tool fits": [
+        0,
+        2
+      ],
+      "one tool, fits": [
+        0,
+        4
+      ],
+      "one tool, doesn't fit": [
+        0,
+        4
+      ]
+    },
+    "provisional_groups": 0.0,
+    "fits_call_rate": 0.0,
+    "final_groups": 0.0,
+    "final_steps": 20,
+    "verdict": "SHORT"
+  },
+  "kl_floor": {
+    "per_step": [
+      -1.0438234054888085e-08,
+      -9.268403905471345e-09,
+      -9.838587305965873e-09
+    ],
+    "floor": 0.0,
+    "exit": 0
+  },
+  "lr_runs": {
+    "lr1e-5": {
+      "dev_rewarded": 0,
+      "dev": 14
+    },
+    "lr3e-5": {
+      "dev_rewarded": 0,
+      "dev": 14
+    }
+  },
+  "lr": {
+    "chosen": 1e-05,
+    "why": "tie (0 under 4 dev tasks): 1e-05"
+  },
+  "throughput": {
+    "steps": 5,
+    "median": 165.83495333298924,
+    "p95": 221.59468518301728,
+    "memory": {
+      "rows": 32,
+      "reply_tokens": 96,
+      "prompt_tokens": 301,
+      "seconds": 22.015368916996522,
+      "bytes": 2129406208,
+      "measure": "memory (MPS: current, at the end)"
+    },
+    "lengths": {
+      "replies": 112,
+      "median": 96.0,
+      "p90": 96.0,
+      "p95": 96.0,
+      "max": 96,
+      "capped": 93,
+      "right_over_200": 0
+    },
+    "max_new_tokens": 256
+  },
+  "determinism": {
+    "fields": [],
+    "replies": 0,
+    "adapter_same": true
+  },
+  "budget": {
+    "steps": 20,
+    "limits": [
+      [
+        "working figure (plan 3c)",
+        200
+      ],
+      [
+        "max_hours 6 per experiment",
+        20
+      ],
+      [
+        "main run within $34",
+        20
+      ],
+      [
+        "stage 2 within $15",
+        20
+      ]
+    ],
+    "main_cost": 28.10902552885416,
+    "stage2_cost": 12.562012764427081
+  }
+}

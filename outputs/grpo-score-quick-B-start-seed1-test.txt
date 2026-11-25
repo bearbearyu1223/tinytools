@@ -1,0 +1,44 @@
+==========================================================================
+tinytools grpo-score (quick-B-start-seed1, test) --quick
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  start                              quick-B: 0.5B Instruct + quick SFT,
+                                     SFT seed 1
+  manifest                           outputs/main-quick/real-
+                                     seed1/train.json
+  base model                         Qwen/Qwen2.5-0.5B-Instruct
+  adapter file sha256                d0600eac4c162cd8... (no file sha256
+                                     recorded)
+  adapter tensor digest              8b2776b2170f7dcd... matches
+  embedding rows in the adapter      none
+  decoding                           greedy, 96 new tokens (BFCL 512);
+                                     groups 8 at T=1
+  engine batch                       8
+  determinism                        not set on mps (the CUDA flags only)
+
+--------------------------------------------------------------------------
+Scored
+--------------------------------------------------------------------------
+  ours, right or declined            3 of 6
+  ours, strict reward                3 of 6
+  onetool, right or declined         3 of 8
+  onetool, strict reward             3 of 8
+  one-tool calls where needed (c+)   4 of 4
+  one-tool calls where not (c-)      4 of 4
+  BFCL, right                        8 of 10
+  groups mixed: choose+fill          1 of 2
+  groups mixed: tricky arguments     2 of 2
+  groups mixed: no tool fits         0 of 2
+  groups mixed: one tool, fits       2 of 4
+  groups mixed: one tool, doesn't fi 0 of 4
+  wall: ours                         0.1 min
+  wall: onetool                      0.1 min
+  wall: bfcl                         0.2 min
+  wall: groups                       0.5 min

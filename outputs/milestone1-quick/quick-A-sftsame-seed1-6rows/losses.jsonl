@@ -1,0 +1,2 @@
+{"step": 1, "loss": 1.466754255623653, "lr": 0.0, "rows": 4, "scored": 116, "micro_batches": 1}
+{"step": 2, "loss": 1.1793180612417369, "lr": 0.0002, "rows": 2, "scored": 52, "micro_batches": 1}

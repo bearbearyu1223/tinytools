@@ -1,0 +1,57 @@
+{
+  "label": "quick-A-rl-seed1-lr1e-5-repeat",
+  "arm": "rl",
+  "seed": 1,
+  "start": "quick-A",
+  "ablation": "",
+  "settings": {
+    "group": 8,
+    "prompts": 4,
+    "steps": 2,
+    "lr": 1e-05,
+    "clip": 0.2,
+    "beta": 0.04,
+    "inner_steps": 1,
+    "temperature": 1.0,
+    "max_new_tokens": 96,
+    "rank": 16,
+    "alpha": 32.0,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08,
+    "weight_decay": 0.0,
+    "reward": "strict",
+    "fits_weight": 15,
+    "not_fit_weight": 15,
+    "token_budget": 4096
+  },
+  "start_check": {
+    "start": "quick-A: 0.5B base + quick SFT, SFT seed 1",
+    "manifest": "outputs/base-quick/real-seed1/train.json",
+    "base model": "Qwen/Qwen2.5-0.5B",
+    "adapter file sha256": "c2d6400e0e9b8a1d... (no file sha256 recorded)",
+    "adapter tensor digest": "e12a297521706875... matches",
+    "embedding rows in the adapter": "yes"
+  },
+  "start_tensor_digest": "e12a297521706875d69c1862cd9ccce4d6c6c381068695c8f935ddc36769f423",
+  "train_files": {
+    "train.jsonl": "d44888a0368a1b0a718c53b40c83c248441fd265ce3be66dee0f856db71c61ea",
+    "onetool-train.jsonl": "bc4289c6b3b2663501140604151b5a3d52a8400d7c9d4ac08684ffe042642f55"
+  },
+  "plan_sha256": "a3519651abda66ef6b164c1f91b8234c39ad6de833805142da84e1a57bcaf140",
+  "init_sha256": "a0843c56ea82762724c5e595d9cf64981b5a0280ae2ccf9515b018e067d8066b",
+  "adapter_sha256": "95ed1721287ca8d31bac3176dfc13c4572b67f03871ef9c44f22664e6da0ad1e",
+  "engine_batch": 8,
+  "device": "mps",
+  "seconds": 147.75308266698266,
+  "memory_bytes": 2338549760,
+  "memory_measure": "memory (MPS: current, at the end)",
+  "shuffle_ok": true,
+  "tokenizer": "Qwen/Qwen2.5-0.5B-Instruct",
+  "tokenizer_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "resumed_after": null,
+  "determinism_note": "",
+  "tag": "lr1e-5-repeat"
+}

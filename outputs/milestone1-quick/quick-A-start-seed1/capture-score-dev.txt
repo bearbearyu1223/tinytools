@@ -1,0 +1,44 @@
+==========================================================================
+tinytools grpo-score (quick-A-start-seed1, dev) --quick
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  start                              quick-A: 0.5B base + quick SFT, SFT
+                                     seed 1
+  manifest                           outputs/base-quick/real-
+                                     seed1/train.json
+  base model                         Qwen/Qwen2.5-0.5B
+  adapter file sha256                c2d6400e0e9b8a1d... (no file sha256
+                                     recorded)
+  adapter tensor digest              e12a297521706875... matches
+  embedding rows in the adapter      yes
+  decoding                           greedy, 96 new tokens (BFCL 512);
+                                     groups 8 at T=1
+  engine batch                       8
+  determinism                        not set on mps (the CUDA flags only)
+
+--------------------------------------------------------------------------
+Scored
+--------------------------------------------------------------------------
+  ours, right or declined            2 of 6
+  ours, strict reward                0 of 6
+  onetool, right or declined         4 of 8
+  onetool, strict reward             0 of 8
+  one-tool calls where needed (c+)   0 of 4
+  one-tool calls where not (c-)      0 of 4
+  BFCL, right                        2 of 10
+  groups mixed: choose+fill          0 of 2
+  groups mixed: tricky arguments     0 of 2
+  groups mixed: no tool fits         0 of 2
+  groups mixed: one tool, fits       0 of 4
+  groups mixed: one tool, doesn't fi 0 of 4
+  wall: ours                         0.2 min
+  wall: onetool                      0.1 min
+  wall: bfcl                         3.0 min
+  wall: groups                       1.2 min

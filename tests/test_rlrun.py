@@ -408,7 +408,7 @@ def test_sft_same_checks_the_start_rl_used():
 
 def test_memory_is_labelled_for_what_each_backend_measures():
     assert "peak" in rlrun.memory_label("cuda")
-    assert "current, not peak" in rlrun.memory_label("mps")
+    assert "current, at the end" in rlrun.memory_label("mps")  # T2b review L7
     assert all(len(rlrun.memory_label(d)) <= 34 for d in ("cuda", "mps", "cpu"))  # kv column
 
 
@@ -430,3 +430,34 @@ def test_pinned_tokenizer_records_its_commit():
     commit = sorted(p.name for p in snaps.iterdir())[0]
     tok, got = rlstart.pinned_tokenizer("Qwen/Qwen2.5-0.5B-Instruct", commit)
     assert got == commit and tok.convert_tokens_to_ids("<|im_end|>") == 151645
+
+
+def test_a_wrong_full_hash_pin_refuses(monkeypatch, tmp_path):
+    """T2b review L4: a pinned revision that resolves to another commit is refused."""
+    import huggingface_hub
+
+    real = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
+    snap = tmp_path / "snapshots" / real
+    snap.mkdir(parents=True)
+    (snap / "tokenizer_config.json").write_text("{}")
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download",
+                        lambda name, f, revision=None: str(snap / f))
+    with pytest.raises(rlstart.StartMismatch, match="pinned"):
+        rlstart.pinned_tokenizer("Qwen/Qwen2.5-1.5B-Instruct", "f" * 40)
+
+
+def test_the_stage_2_design_is_rederived_from_settings():
+    """T2b review L5: run.json's ``ablation`` field is never trusted on its own."""
+    ok = dict(seed=1, start="A", train_files={"a": "1"}, checks={})
+    main = _rl()
+    assert rlrun.run_ablation(main) == ""
+    partial = _rl(ablation="")
+    partial["settings"] = dict(partial["settings"], reward="partial")
+    assert rlrun.rl_run_problems(partial, **ok)  # field says main, settings say partial
+    with pytest.raises(ValueError):
+        rlrun.run_ablation(partial)
+    no_field = _rl()
+    del no_field["ablation"]
+    no_field["settings"] = dict(no_field["settings"], beta=0.0)
+    assert rlrun.run_ablation(no_field) == "beta0"
+    assert rlrun.rl_run_problems(no_field, **ok)

@@ -1,0 +1,52 @@
+# Post 10's main run, seed 1 (plan 3d, 3g; H8): the start (SFT seed 1) scored, then RL seed
+# 1, SFT-same seed 1 and the shuffle control seed 1, each scored. Settings are
+# grpo.MAIN's (steps, lr, the step mix and max new tokens set from Milestone 1 in the
+# pre-registration commit, T-PR); every run here passes none, so the commit is the recipe.
+#   scripts/lambda.sh estimate post10-seed1, then scripts/lambda.sh run post10-seed1 --approve <USD>
+#
+# Robustness (T2 review F3-F5): grpo-train checkpoints every 10 steps (adapter, optimizer,
+# step, RNG; written atomically) and asks the runner to fetch it (TINYTOOLS_FETCH_NOW);
+# with the deadline ($TINYTOOLS_DEADLINE_EPOCH) it stops cleanly before max_hours, saved,
+# exit 75. To resume: commit the fetched outputs/grpo/<run>/ (checkpoint included) and run
+# this experiment again; --skip-done passes what finished, and grpo-train continues from
+# its checkpoint (a resumed run equals the uninterrupted one: checked in quick mode).
+#
+# Hours (tinytools milestone1 --estimate; per seed): setup 0.4; the start scored on the
+# test sets 0.25 and its train-sample groups 0.35; RL and control, steps x s/step x 1.1
+# each; SFT-same 0.15; three arm scorings 0.25 each; wrap-up 0.1. With the steps the caps
+# allow: 35 s/step 160 steps 5.42 h ($10.79); 45 s/step 120 steps 5.30 h; 58 s/step 90
+# steps 5.19 h ($10.33). Re-estimated from Milestone 1's p95 (T6b) before launch.
+# Worst case: max_hours x price, 6.0 h x $1.99 = $11.94 <= cap_usd. The three seeds' expected
+# total is $31-32 against the main run's $34 (H5).
+name = "post10-seed1"
+post = 10
+instance_type = "gpu_1x_a100_sxm4"   # 40 GB
+max_hours = 6.0                      # 6.0 x $1.99 = $11.94 <= cap_usd (plan 3g, H8)
+expected_hours = 5.4                 # 35 s/step; 5.2 h at 58 s/step (fewer steps)
+cap_usd = 12
+commands = [
+  "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+  "uv run tinytools tasks",
+  "uv run tinytools tasks --onetool",
+  "uv run tinytools grpo-score --start A --seed 1 --arm start --groups --batch-size 64 --skip-done",
+  "echo TINYTOOLS_FETCH_NOW",
+  'uv run tinytools grpo-train --start A --seed 1 --arm rl --batch-size 64 --skip-done --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
+  "echo TINYTOOLS_FETCH_NOW",
+  "uv run tinytools grpo-sft-same --start A --seed 1 --skip-done",
+  "uv run tinytools grpo-score --start A --seed 1 --arm rl --batch-size 64 --skip-done",
+  "uv run tinytools grpo-score --start A --seed 1 --arm sftsame --batch-size 64 --skip-done",
+  "echo TINYTOOLS_FETCH_NOW",
+  'uv run tinytools grpo-train --start A --seed 1 --arm control --batch-size 64 --skip-done --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
+  "echo TINYTOOLS_FETCH_NOW",
+  "uv run tinytools grpo-score --start A --seed 1 --arm control --batch-size 64 --skip-done",
+]
+# Every run's logs, rollouts (post 12 reads the T=1 samples), adapters, checkpoints and
+# scorings, and the captures. Patterns name seed 1's runs only.
+fetch = [
+  "outputs/grpo/A-*-seed1/*.json",
+  "outputs/grpo/A-*-seed1/*.jsonl",
+  "outputs/grpo/A-*-seed1/adapter.safetensors",
+  "outputs/grpo/A-*-seed1/checkpoint/*",
+  "outputs/grpo/A-*-seed1/score-test/*",
+  "outputs/grpo-*-A-*-seed1*.txt",
+]

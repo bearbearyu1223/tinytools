@@ -23,3 +23,6 @@ lambda.env
 /outputs/main-quick/*/adapter.safetensors
 /outputs/main-quick/b0-adapter.safetensors
 /outputs/grpo-quick/*/adapter.safetensors
+/outputs/milestone1-quick/*/adapter.safetensors
+/outputs/*-quick/*/checkpoint/
+/outputs/*-quick/*/.checkpoint.*/

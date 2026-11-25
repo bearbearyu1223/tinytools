@@ -1,0 +1,29 @@
+{
+  "label": "quick-A-start-seed1",
+  "arm": "start",
+  "seed": 1,
+  "start": "quick-A",
+  "sets": "dev",
+  "adapter_tensor_digest": null,
+  "check": {
+    "start": "quick-A: 0.5B base + quick SFT, SFT seed 1",
+    "manifest": "outputs/base-quick/real-seed1/train.json",
+    "base model": "Qwen/Qwen2.5-0.5B",
+    "adapter file sha256": "c2d6400e0e9b8a1d... (no file sha256 recorded)",
+    "adapter tensor digest": "e12a297521706875... matches",
+    "embedding rows in the adapter": "yes"
+  },
+  "groups": true,
+  "walls": {
+    "ours": 10.097147791006137,
+    "onetool": 7.45882962498581,
+    "bfcl": 182.71268562498153,
+    "groups": 73.67668200001935
+  },
+  "wall_s": 273.9471376669826,
+  "dtype": "float32",
+  "device": "mps",
+  "engine": "batched",
+  "batch_size": 8,
+  "quick": true
+}

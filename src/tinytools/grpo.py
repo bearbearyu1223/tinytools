@@ -26,13 +26,24 @@ before the token cap (not at ``<|endoftext|>``, not cut off). Else 0. Tag-free c
 
 **Stage 2's partial credit** (plan 3h, name-gated): on call kinds, an execution match is
 1; otherwise 0 unless the reply holds exactly one call, to the reference's function;
-then 1/2 x the share of the reference's arguments whose value is exactly right, plus
-1/2 x the Jaccard index of the argument keys **only if at least one reference value is
-exactly right** (Han, 2026-11-24: ungated, the key half paid 0.5 to any right-name call
-on a one-argument tool, a push toward calling). Both after exact match's normalization
-(``checkers.normalize_arguments``: blank optional arguments dropped, numbers by value,
-whitespace collapsed, the calculator's expression as a tree). So a right-name call with
-every value wrong earns 0 (:func:`tool_floors` prints it per tool). Declining unchanged.
+then 1/2 x the share of the reference's arguments that are **right by the tool**, plus
+1/2 x the Jaccard index of the argument keys **only if at least one argument is right
+by the tool** (Han, 2026-11-24: ungated, the key half paid 0.5 to any right-name call on
+a one-argument tool, a push toward calling). **Right by the tool** (T2c, the T2b review's
+M1; :func:`args_right`): for each argument of the reference call, the reference call with
+only that argument replaced by the model's value runs on a fresh copy of the state
+exactly as execution match runs a call (``checkers.run``), and the argument is right iff
+what execution match compares (the result, or the state after the call) equals the
+reference's, with execution match's same-work check on the calculator. So a value the
+tool treats as the same is right (a phone by its digits, a document title by its words,
+"15:00:00" for "15:00", attendees in any order or case) and a value that changes what
+the call does is wrong; a missing argument is wrong (a blank optional one counts as
+missing, as exact match drops it); extra keys only lower the Jaccard half. A reference
+with no arguments is refused (:class:`ValueError`): none exists in the train set (a test
+checks), and partial credit would have nothing to grade. Exact match, the evaluation
+metric, is unchanged (post 9's deliberately strict view). So a right-name call with
+every argument wrong earns 0 (:func:`tool_floors` prints it per reference shape).
+Declining unchanged.
 
 **The shuffle control** (post 8's, plan 3d) permutes each group's rewards among its own
 answers before the advantages, so every group keeps its mean, spread and whether it has
@@ -170,36 +181,73 @@ def declined(text: str, ended: str) -> bool:
     return ended == ENDED_TURN and bool(text.strip()) and TAG not in text
 
 
-def partial_parts(name: str, got_args: dict, want_args: dict) -> tuple[float, float, int]:
-    """(Jaccard index of the argument keys, share of the reference's values exactly right,
-    how many are right), after exact match's normalization. Pure."""
-    from .checkers import normalize_arguments
+def args_right(name: str, got_args, reference: dict) -> dict[str, bool]:
+    """For each argument of ``reference``: is the model's value right by the tool (module
+    doc)? The reference call with only that argument replaced by ``got_args``' value runs
+    as execution match runs a call; missing (or blank optional) arguments are wrong.
+    ``name`` is the model's function: another function gets every argument wrong. Pure
+    apart from the tools' own state files."""
+    from .checkers import _drop_blank_optional, run, same_result, same_work
 
-    got = dict(normalize_arguments(name, got_args))
-    want = dict(normalize_arguments(name, want_args))
-    union = set(got) | set(want)
-    keys = len(set(got) & set(want)) / len(union) if union else 1.0
-    right = sum(1 for k, v in want.items() if k in got and got[k] == v)
-    return keys, (right / len(want) if want else 1.0), right
+    want = reference["arguments"]
+    if not want:
+        raise ValueError(f"{reference['name']}: a reference with no arguments has nothing "
+                         "for partial credit to grade")
+    if name != reference["name"] or not isinstance(got_args, dict):
+        return {k: False for k in want}
+    got = _drop_blank_optional(name, got_args)
+    ref_run = run(reference["name"], want)
+    out = {}
+    for k in want:
+        if k not in got:
+            out[k] = False
+            continue
+        args = dict(want, **{k: got[k]})
+        mine = run(name, args)
+        out[k] = (same_result(name, mine.compared, ref_run.compared)
+                  and same_work(name, args, reference))
+    return out
 
 
-def gated_credit(keys: float, values: float, right: int, n_want: int) -> float:
-    """The partial-credit formula: the key half only once a value is right (module doc)."""
-    return (0.5 * keys if right or not n_want else 0.0) + 0.5 * values
+def key_jaccard(name: str, got_args: dict, want_args: dict) -> float:
+    """Jaccard index of the argument keys, blank optional arguments dropped on both sides
+    (as exact match drops them). Pure."""
+    from .checkers import _drop_blank_optional
+
+    got = set(_drop_blank_optional(name, got_args))
+    want = set(_drop_blank_optional(name, want_args))
+    union = got | want
+    return len(got & want) / len(union) if union else 1.0
+
+
+def partial_parts(name: str, got_args: dict, reference: dict) -> tuple[float, float, int]:
+    """(Jaccard index of the argument keys, share of the reference's arguments right by the
+    tool, how many are right): :func:`args_right`."""
+    right = sum(args_right(name, got_args, reference).values())
+    return key_jaccard(name, got_args, reference["arguments"]), \
+        right / len(reference["arguments"]), right
+
+
+def gated_credit(keys: float, values: float, right: int) -> float:
+    """The partial-credit formula: the key half only once an argument is right."""
+    return (0.5 * keys if right else 0.0) + 0.5 * values
 
 
 def partial_credit(text: str, reference: dict) -> float:
     """Stage 2's name-gated partial credit for one reply to a call task (module doc)."""
     from .checkers import check_reply
 
+    if not reference["arguments"]:
+        raise ValueError(f"{reference['name']}: a reference with no arguments has nothing "
+                         "for partial credit to grade")
     c = check_reply(text, reference)
     if c.execution:
         return 1.0
-    if c.call is None or c.call[0] != reference["name"]:
+    if c.call is None or c.call[0] != reference["name"] or not isinstance(c.call[1], dict):
         return 0.0
     name, args = c.call
-    keys, values, right = partial_parts(name, args, reference["arguments"])
-    return gated_credit(keys, values, right, len(reference["arguments"]))
+    keys, values, right = partial_parts(name, args, reference)
+    return gated_credit(keys, values, right)
 
 
 def reward(task: dict, text: str, ended: str, rule: str = STRICT) -> float:
@@ -277,9 +325,10 @@ def truth_rows() -> list[tuple[Case, float, float, float]]:
 
 
 def wrong_value(v):
-    """A value that differs from ``v`` after exact match's normalization: a flag flipped,
-    a number + 1, text with "9" in front (so its digits change too: a phone number is
-    compared by its digits), a list or object one element longer. Pure."""
+    """A value that changes what a call does, by the tools' own rules: a flag flipped, a
+    number + 1, text with "9" in front (a new word in a title or a query, other digits in
+    a phone, an unknown name, an invalid date or time, another polynomial), a list or
+    object one element longer. Pure; a test checks every train reference's arguments."""
     if isinstance(v, bool):
         return not v
     if isinstance(v, (int, float)):
@@ -295,33 +344,48 @@ def wrong_value(v):
 
 @dataclass(frozen=True)
 class Floor:
+    """Partial credit's floor over every reference of one shape (tool and argument keys)."""
+
     tool: str
-    args: int  # the reference's arguments
-    ungated: float  # all values wrong, the key half paid regardless (the rule before)
-    floor: float  # all values wrong: the partial reward now
-    one_right: float | None  # the first value (by name) right, the rest wrong; None: 1 arg
+    keys: tuple[str, ...]  # the shape's argument keys, sorted
+    refs: int  # references of this shape
+    ungated: tuple[float, float]  # (min, max): all wrong, key half paid regardless (before)
+    floor: tuple[float, float]  # (min, max): all wrong, the partial reward now
+    one_right: tuple[float, float] | None  # first key right, rest wrong; None: one argument
+
+    @property
+    def args(self) -> int:
+        return len(self.keys)
 
 
 def tool_floors(references: list[dict]) -> list[Floor]:
-    """For one reference call per tool: what partial credit pays a right-name call with
-    every value wrong (and with exactly one right), as replies through the real reward."""
+    """For every reference call, grouped by shape (tool, argument keys): what partial
+    credit pays a right-name call with every value wrong (and with exactly the first key's
+    value right), as replies through the real reward. Sorted by tool, then shape."""
     from .checkers import call_text
 
-    def reply(args):
-        return f"{TAG}\n{call_text(ref['name'], args)}\n</tool_call>"
+    def reply(name, args):
+        return f"{TAG}\n{call_text(name, args)}\n</tool_call>"
 
-    out = []
+    by: dict[tuple, list[tuple[float, float, float | None]]] = {}
     for ref in references:
         want = ref["arguments"]
         wrong = {k: wrong_value(v) for k, v in want.items()}
-        keys, values, right = partial_parts(ref["name"], wrong, want)
+        keys, values, right = partial_parts(ref["name"], wrong, ref)
         one = None
         if len(want) > 1:
             first = sorted(want)[0]
-            one = partial_credit(reply(dict(wrong, **{first: want[first]})), ref)
-        out.append(Floor(ref["name"], len(want), 0.5 * keys + 0.5 * values,
-                         partial_credit(reply(wrong), ref), one))
-    return out
+            one = partial_credit(reply(ref["name"], dict(wrong, **{first: want[first]})), ref)
+        by.setdefault((ref["name"], tuple(sorted(want))), []).append(
+            (0.5 * keys + 0.5 * values, partial_credit(reply(ref["name"], wrong), ref), one))
+
+    def span(xs):
+        return (min(xs), max(xs))
+
+    return [Floor(t, k, len(v), span([x[0] for x in v]), span([x[1] for x in v]),
+                  None if v[0][2] is None else span([x[2] for x in v]))
+            for (t, k), v in sorted(by.items(), key=lambda kv: (kv[0][0], len(kv[0][1]),
+                                                                  kv[0][1]))]
 
 
 # -- groups: advantages, the shuffle, the signal -------------------------------------------

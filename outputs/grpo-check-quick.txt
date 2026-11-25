@@ -51,34 +51,48 @@ The reward on a fixed truth table
   rewarded).
 
 --------------------------------------------------------------------------
-Partial credit's floor, per tool
+Partial credit's floor, per reference shape
 --------------------------------------------------------------------------
-  tool                   args  ungated  floor  one right
-  --------------------------------------------------------
-  add_contact               2      0.5      0       0.75
-  calculator                1      0.5      0          -
-  cancel_calendar_event     1      0.5      0          -
-  create_calendar_event     5      0.5      0        0.6
-  create_document           1      0.5      0          -
-  delete_contact            1      0.5      0          -
-  delete_document           1      0.5      0          -
-  differentiate             1      0.5      0          -
-  factor_polynomial         1      0.5      0          -
-  get_calendar_event        1      0.5      0          -
-  integrate                 1      0.5      0          -
-  rename_document           2      0.5      0       0.75
-  search_contacts           1      0.5      0          -
-  search_documents          1      0.5      0          -
-  share_document            2      0.5      0       0.75
-  update_calendar_event     2      0.5      0       0.75
-  update_contact            2      0.5      0       0.75
-  Each tool's reference call from the first train task that calls it
-  (kinds in the step mix's order, ids sorted), as a reply with the right
-  name: floor = partial reward with every value wrong (each changed so it
-  differs after normalization), the key half paid only once a value is
-  right; ungated = the same reply under the rule before (key half always
-  paid), for contrast; one right = the first argument right, the rest
-  wrong (- for one-argument tools).
+  tool                              argument keys  refs  floor  one right
+  ------------------------------------------------------------------------
+  add_contact                          email name    12      0       0.75
+  add_contact                          name phone    24      0       0.75
+  calculator                                 expr   956      0          -
+  cancel_calendar_event                     title    16      0          -
+  cancel_calendar_event                date title    20      0       0.75
+  create_calendar_event      date dur start title   495      0      0.625
+  create_calendar_event  att date dur start title   498      0        0.6
+  create_document                           title    36      0          -
+  delete_contact                             name    35      0          -
+  delete_document                           title    35      0          -
+  differentiate                              poly    36      0          -
+  factor_polynomial                          poly    36      0          -
+  get_calendar_event                         date   889      0          -
+  get_calendar_event                        title   102      0          -
+  integrate                                  poly    36      0          -
+  rename_document                       new title    36      0       0.75
+  search_contacts                           query   956      0          -
+  search_documents                          query   675      0          -
+  share_document                    contact title    36      0       0.75
+  update_calendar_event                date title    29      0       0.75
+  update_calendar_event               start title     6      0       0.75
+  update_contact                       email name     8      0       0.75
+  update_contact                       name phone    10      0       0.75
+  update_contact                        name team    18      0       0.75
+  all wrong, the rule before (ungated) 0.5 on every shape
+  references with no arguments       0
+  Every train reference call, grouped by shape (the tool and its argument
+  keys), each as a reply with the right name. floor = partial reward with
+  every value wrong (each changed so the tool does something else); one
+  right = the first key's value right, the rest wrong (- for one
+  argument); ungated = the all-wrong reply with the key half always paid,
+  for contrast. A value is right when the reference call with only that
+  argument replaced does what the reference does, as execution match runs
+  it (a phone by its digits, a title by its words). A range is shown as
+  one number when every reference agrees. A reference with no arguments is
+  refused (there are none). Keys: att = attendees, dur = duration_minutes,
+  start = start_time, new = new_title, expr = expression, poly =
+  polynomial.
 
 --------------------------------------------------------------------------
 The shuffle control on fixed groups
@@ -107,6 +121,8 @@ The prompt plan (seeds 1-3)
 --------------------------------------------------------------------------
 SFT on the same prompts: the set (seed 1)
 --------------------------------------------------------------------------
+  tokenizer (start A's, pinned)      Qwen/Qwen2.5-0.5B-Instruct @
+                                     7ae557604adf
   rows                               12
   tokens, tokens trained             5,736, 335
   optimizer steps                    3 (one epoch, 4 rows a step)

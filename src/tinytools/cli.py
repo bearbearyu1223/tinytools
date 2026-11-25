@@ -32,6 +32,9 @@ Commands (``tinytools <command> --help`` for each one's flags):
                     table, the shuffle check, the prompt plan, SFT-same's set
     grpo-train      post 10: one GRPO run (--arm rl or control) from a verified start
     grpo-sft-same   post 10: SFT on exactly the prompts RL seed N drew, in its order
+    grpo-score      post 10: a start or an arm scored on the held-out sets (greedy)
+    grpo-report     post 10: r1-r5 and stage 2's rule, from saved replies
+    milestone1      post 10: the dress rehearsal (plan 3f); --estimate: hours and cost
 
 Every command prints a report on stdout (progress goes to stderr) and saves the
 same report under outputs/, so ``tinytools bfcl-score > x.txt`` captures only
@@ -876,7 +879,8 @@ def cmd_tasks_onetool(args) -> None:
     agree = ot.answer_agreement(test, splits["train"])
     rep.kv("right answer in one-tool train", "same {}, both {}, opposite {}".format(
         agree[ot.SAME_ANSWER], agree[ot.BOTH_ANSWERS], agree[ot.OPPOSITE_ANSWER]))
-    rep.note("per test item above: its one-tool train items all have its right")
+    rep.note("(any tool offered) per test item above: its one-tool train items with")
+    rep.note("the same job and values, whatever tool they offer, all have its right")
     rep.note("answer (call or decline), some each way, or all the opposite one.")
     keys = {s: {ot.dated_record_key(t) for t in splits[s]} for s in ("dev", "train")}
     rep.kv("test items whose task is in", "dev {}, train {}".format(
@@ -2038,8 +2042,17 @@ def cmd_grpo_train(args) -> None:
         "beta": args.beta, "reward": args.reward, "max_new_tokens": args.max_new_tokens,
         "fits_weight": args.fits_weight, "token_budget": args.token_budget}.items()
         if v is not None}
+    if args.ablation:
+        from .grpo import STAGE2
+
+        for k, v in STAGE2[args.ablation].items():
+            if overrides.get(k, v) != v:
+                sys.exit(f"--ablation {args.ablation} sets {k} {v}; the command says "
+                         f"{overrides[k]}")
+            overrides[k] = v
     sys.exit(rlrun.run_grpo(ROOT, args.quick, args.start, args.seed, args.arm, overrides,
-                            args.batch_size))
+                            args.batch_size, deadline=_deadline(args),
+                            stop_after=args.stop_after, skip_done=args.skip_done))
 
 
 def cmd_grpo_sft_same(args) -> None:
@@ -2047,7 +2060,29 @@ def cmd_grpo_sft_same(args) -> None:
 
     checks = {"steps": args.steps, "prompts": args.prompts, "fits_weight": args.fits_weight}
     sys.exit(rlrun.run_sft_same(ROOT, args.quick, args.start, args.seed, checks,
-                                args.sentence, args.token_budget))
+                                args.sentence, args.token_budget, skip_done=args.skip_done))
+
+
+def cmd_grpo_score(args) -> None:
+    from . import rlscore
+
+    sys.exit(rlscore.run_score(ROOT, args.quick, args.start, args.seed, args.arm, args.sets,
+                               args.groups, args.batch_size, ablation=args.ablation or "",
+                               skip_done=args.skip_done))
+
+
+def cmd_grpo_report(args) -> None:
+    from . import rlreport
+
+    sys.exit(rlreport.run_report(ROOT, args.quick, args.start, sets=args.sets))
+
+
+def cmd_milestone1(args) -> None:
+    from . import milestone1
+
+    if args.estimate:
+        sys.exit(milestone1.estimate(ROOT))
+    sys.exit(milestone1.run(ROOT, args.quick, args.batch_size, _deadline(args)))
 
 
 # -- entry point -------------------------------------------------------------------
@@ -2295,6 +2330,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     def start_flags(s) -> None:
         s.add_argument("--quick", action="store_true", help=grpo_quick)
+        s.add_argument("--skip-done", action="store_true",
+                       help="exit 0 if this run or scoring has finished already (an "
+                            "experiment run again after a stop resumes where it was)")
         s.add_argument("--start", choices=["A", "B"], default="A",
                        help="A: Qwen2.5-1.5B + post 9's base-arm SFT (default); B: "
                             "Qwen2.5-1.5B-Instruct + post 9's main SFT")
@@ -2326,6 +2364,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--token-budget", type=int, default=None,
                    help="update micro-batches, rows x longest row (default 8192; --quick 4096)")
     s.add_argument("--batch-size", type=int, default=None, help=BATCH_HELP)
+    s.add_argument("--ablation", choices=["partial", "g16", "beta0"], default=None,
+                   help="a stage-2 design (plan 3h): partial = --reward partial; g16 = "
+                        "--group 16 --prompts 8; beta0 = --beta 0")
+    s.add_argument("--deadline-epoch", type=float, default=None,
+                   help="Unix time: stop cleanly before it, checkpoint saved (exit 75); "
+                        "the same command resumes")
+    s.add_argument("--stop-after", type=int, default=None,
+                   help="stop after this many steps as if the deadline came (the resume "
+                        "test)")
     s.set_defaults(fn=cmd_grpo_train)
 
     s = sub.add_parser("grpo-sft-same", help="SFT on the prompts RL seed N drew, in order "
@@ -2341,6 +2388,34 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--token-budget", type=int, default=None,
                    help="micro-batch budget (default 8192; --quick 4096)")
     s.set_defaults(fn=lambda a: cmd_grpo_sft_same(_sentence(a)))
+
+    s = sub.add_parser("grpo-score", help="score a start or a trained arm on the held-out "
+                       "sets (greedy), optionally the start's train-sample groups")
+    start_flags(s)
+    s.add_argument("--arm", choices=["start", "rl", "control", "sftsame"], required=True)
+    s.add_argument("--sets", choices=["test", "dev"], default="test",
+                   help="test: ours, one-tool and BFCL eval; dev: Milestone 1's dev sets")
+    s.add_argument("--groups", action="store_true",
+                   help="also the train-sample groups (8 at T=1, all five kinds)")
+    s.add_argument("--ablation", choices=["partial", "g16", "beta0"], default=None,
+                   help="a stage-2 run of the arm")
+    s.add_argument("--batch-size", type=int, default=None, help=BATCH_HELP)
+    s.set_defaults(fn=cmd_grpo_score)
+
+    s = sub.add_parser("grpo-report", help="r1-r5 and r7a from saved replies (no model)")
+    s.add_argument("--quick", action="store_true", help="the quick tree")
+    s.add_argument("--start", choices=["A", "B"], default="A")
+    s.add_argument("--sets", choices=["test", "dev"], default="test")
+    s.set_defaults(fn=cmd_grpo_report)
+
+    s = sub.add_parser("milestone1", help="post 10's dress rehearsal (plan 3f); "
+                       "--estimate: hours and cost, no model")
+    s.add_argument("--quick", action="store_true", help="0.5B stand-ins, tiny sizes")
+    s.add_argument("--estimate", action="store_true",
+                   help="Milestone 1's, the main run's and stage 2's hours and cost")
+    s.add_argument("--deadline-epoch", type=float, default=None, help=deadline_help)
+    s.add_argument("--batch-size", type=int, default=None, help=BATCH_HELP)
+    s.set_defaults(fn=cmd_milestone1)
     return p
 
 

@@ -101,7 +101,7 @@ SFT_TRACES = (".losses.jsonl.tmp", "losses.jsonl", "adapter.safetensors")
 def memory_label(device_type: str) -> str:
     """What :func:`device.peak_memory_bytes` measures on this backend (r4a's label)."""
     return {"cuda": "peak memory (allocated)",
-            "mps": "memory (MPS: current, not peak)"}.get(device_type, "memory")
+            "mps": "memory (MPS: current, at the end)"}.get(device_type, "memory")
 
 
 # -- the train tasks --------------------------------------------------------------------------
@@ -279,6 +279,15 @@ def _f4(x: float) -> str:
     return "0.0000" if t == "-0.0000" else t
 
 
+KEY_SHORT = {"attendees": "att", "duration_minutes": "dur", "start_time": "start",
+             "new_title": "new", "expression": "expr", "polynomial": "poly"}
+
+
+def _span(x: tuple[float, float]) -> str:
+    """A (min, max) range as one number when they agree, else "min-max"."""
+    return f"{x[0]:.3g}" if x[0] == x[1] else f"{x[0]:.3g}-{x[1]:.3g}"
+
+
 def _pct(k: int, n: int) -> str:
     return "-" if n == 0 else f"{100 * k / n:.0f}%"
 
@@ -373,14 +382,141 @@ def print_r4a(rep, records: list[dict], every: int) -> None:
 # -- grpo-train ---------------------------------------------------------------------------------
 
 
+CHECKPOINT = "checkpoint"
+CHECKPOINT_EVERY = 10  # steps between checkpoints (quick mode: every step)
+STOPPED = 75  # exit code: stopped cleanly before the deadline, checkpoint saved
+SAVE_S = 120.0  # seconds kept for writing a checkpoint and the run's end before the deadline
+DEADLINE_FACTOR = 1.5  # a step is assumed to take up to this x the slowest measured so far
+
+
+def checkpoint_dir(out: Path) -> Path | None:
+    """The checkpoint to resume from: ``checkpoint/``, or ``.checkpoint.old/`` if a crash
+    came between the two renames that replace it (None: none)."""
+    for name in (CHECKPOINT, ".checkpoint.old"):
+        if (out / name / "state.json").exists():
+            return out / name
+    return None
+
+
+def write_checkpoint(out: Path, state: dict, adapter: dict, meta: dict, opt_state: dict,
+                     rng: dict) -> None:
+    """Atomically: everything into ``.checkpoint.tmp/``, then renamed into place (the old
+    one renamed aside first, removed last). Each file written whole before any rename,
+    and ``state.json`` records the adapter's tensor digest and the optimizer's step, so a
+    copy taken mid-replace is caught at resume (:func:`checkpoint_problems`)."""
+    import shutil
+
+    import torch
+
+    from .lora import save_adapter
+
+    tmp, old, cur = out / ".checkpoint.tmp", out / ".checkpoint.old", out / CHECKPOINT
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir(parents=True)
+    save_adapter(tmp / "adapter.safetensors", adapter, meta)
+    torch.save(opt_state, tmp / "optimizer.pt")
+    torch.save(rng, tmp / "rng.pt")
+    T.write_json(tmp / "state.json", state)
+    if old.exists():
+        shutil.rmtree(old)
+    if cur.exists():
+        cur.replace(old)
+    tmp.replace(cur)
+    if old.exists():
+        shutil.rmtree(old)
+
+
+def checkpoint_problems(state: dict, expect: dict, adapter_digest: str,
+                        opt_steps: set[int]) -> list[str]:
+    """Why a checkpoint can't resume this run (empty: it can). ``expect``: what this run
+    is (settings, plan digest, start digest, label, init digest); ``opt_steps``: the
+    optimizer state's step counts. Pure."""
+    out = []
+    for k, v in expect.items():
+        if state.get(k) != v:
+            out.append(f"its {k} is {str(state.get(k))[:40]}, this run's {str(v)[:40]}")
+    if state.get("adapter_digest") != adapter_digest:
+        out.append("its adapter's tensors are not the ones it recorded")
+    inner = state.get("step", 0) * state.get("inner_steps", 1)
+    if opt_steps and opt_steps != {inner}:
+        out.append(f"its optimizer has taken {sorted(opt_steps)} steps, not {inner}")
+    return out
+
+
+def truncate(path: Path, size: int) -> None:
+    """Cut a trace file back to ``size`` bytes (what the checkpoint recorded)."""
+    with open(path, "r+b") as f:
+        f.truncate(size)
+
+
+def deadline_left(deadline: float | None, step_seconds: list[float]) -> bool:
+    """Whether one more step fits before ``deadline`` (Unix time): the slowest step so
+    far x :data:`DEADLINE_FACTOR` plus :data:`SAVE_S`. No deadline or no step measured
+    yet: True. Pure apart from the clock."""
+    if deadline is None or not step_seconds:
+        return True
+    return time.time() + DEADLINE_FACTOR * max(step_seconds) + SAVE_S < deadline
+
+
+def _rng_state(device) -> dict:
+    import random
+
+    import torch
+
+    out = {"torch": torch.get_rng_state(), "python": random.getstate()}
+    if device.type == "cuda":
+        out["cuda"] = torch.cuda.get_rng_state_all()
+    elif device.type == "mps":
+        out["mps"] = torch.mps.get_rng_state()
+    return out
+
+
+def _set_rng_state(rng: dict, device) -> None:
+    import random
+
+    import torch
+
+    torch.set_rng_state(rng["torch"])
+    random.setstate(rng["python"])
+    if "cuda" in rng and device.type == "cuda":
+        torch.cuda.set_rng_state_all(rng["cuda"])
+    if "mps" in rng and device.type == "mps":
+        torch.mps.set_rng_state(rng["mps"])
+
+
+def fetch_now() -> None:
+    """Ask the Lambda runner to fetch what is written so far (playbook, "Checkpoint
+    fetches"): a line of the job's output that is exactly the mark. stderr: stdout
+    stays the capture's."""
+    sys.stderr.write("\nTINYTOOLS_FETCH_NOW\n")
+    sys.stderr.flush()
+
+
+def tree_dir(root: Path, tree: str, quick: bool) -> Path:
+    """``outputs/<tree>/`` (``<tree>-quick`` in quick mode): grpo (the main and stage-2
+    runs) or milestone1 (its rehearsal runs)."""
+    return root / "outputs" / (f"{tree}-quick" if quick else tree)
+
+
 def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
-             overrides: dict, batch_size: int | None) -> int:
+             overrides: dict, batch_size: int | None, *, tree: str = "grpo", tag: str = "",
+             deadline: float | None = None, checkpoint_every: int | None = None,
+             stop_after: int | None = None, out_capture: Path | None = None,
+             skip_done: bool = False) -> int:
+    """One GRPO run (module doc). Resumes from ``<run>/checkpoint`` when one is there and
+    no run.json (the same command resumes; the result is the uninterrupted run's, a test
+    checks it in quick mode). ``deadline`` (Unix time): stop cleanly, checkpoint saved,
+    exit :data:`STOPPED`, when the next step might not fit. ``tag``: appended to the label
+    (Milestone 1's runs, e.g. ``lr3e-05``). ``stop_after``: stop after this many steps as
+    if the deadline came (the resume test)."""
     import torch
 
     from . import engine, ours, progress
     from .cli import _quiet_hf
     from .device import get_device, peak_memory_bytes, reset_peak_memory, set_determinism, sync
-    from .lora import ATTENTION_MLP, adapter_state, inject_lora, save_adapter, trainable_parameters
+    from .lora import (ATTENTION_MLP, adapter_state, inject_lora, load_adapter,
+                       trainable_parameters)
     from .report import Report
     from .rlstart import load_start, start_for
 
@@ -390,11 +526,19 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
     ablation = G.ablation_name(s, G.QUICK if quick else G.MAIN)
     start = start_name
     start_name = f"quick-{start}" if quick else start
-    label = run_label(start_name, arm, seed, ablation)
-    out = out_dir(root, quick) / label
-    why = refuse_rerun(out, "run.json", GRPO_TRACES)
-    if why:
-        sys.exit(why)
+    label = run_label(start_name, arm, seed, ablation) + (f"-{tag}" if tag else "")
+    out = tree_dir(root, tree, quick) / label
+    every = checkpoint_every or (1 if quick else CHECKPOINT_EVERY)
+    if skip_done and (out / "run.json").exists():
+        sys.stderr.write(f"{label}: finished already (run.json); skipped\n")
+        return 0
+    ck = checkpoint_dir(out)
+    if ck is None:
+        why = refuse_rerun(out, "run.json", GRPO_TRACES)
+        if why:
+            sys.exit(why)
+    elif (out / "run.json").exists():
+        sys.exit(f"{out} already holds a finished run; move it aside to run again")
     _quiet_hf()
     device = get_device()
     determinism = set_determinism(device)
@@ -414,108 +558,119 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
                                  if k.endswith(".A")})
     opt = torch.optim.AdamW(trainable_parameters(lm), lr=s.lr, betas=s.betas, eps=s.eps,
                             weight_decay=s.weight_decay)
-
-    rep = Report(f"tinytools grpo-train ({label})" + (" --quick" if quick else ""),
-                 out=capture(root, "grpo-train", label))
-    _setup(rep, s, label, arm, device, determinism, batch, loaded, shas, digest, quick,
-           ablation)
-    rep.kv("new LoRA A init sha256", init_sha[:16])
-
-    out.mkdir(parents=True, exist_ok=True)
-    records: list[dict] = []
-    on_step = progress.training(label, s.steps)
-    t_run = time.perf_counter()
-    reset_peak_memory(device)
-    shuffle_ok = True
-    with open(out / "steps.jsonl", "w", encoding="utf-8") as steps_f, \
-            open(out / "rollouts.jsonl", "w", encoding="utf-8") as roll_f:
-        for step in range(s.steps):
-            batch_tasks = [pools[k][i] for k, i in plan[step]]
-            keys = [f"{step + 1}:{j}:{t['id']}" for j, t in enumerate(batch_tasks)]
-            prompts_txt = [ours.prompt(tok, t) for t in batch_tasks]
-            sync(device)
-            t0 = time.perf_counter()
-            gen = engine.generate(tok, lm, keys, prompts_txt, samples=s.group,
-                                  temperature=s.temperature, seed=seed, batch_size=batch,
-                                  max_new_tokens=s.max_new_tokens, keep_ids=True)
-            sync(device)
-            t_gen = time.perf_counter() - t0
-            rewards, endings = [], []
-            for t, g in zip(batch_tasks, gen.items, strict=True):
-                e = [G.ending(ids, c, end_id) for ids, c in zip(g.ids, g.capped, strict=True)]
-                endings.append(e)
-                rewards.append([G.reward(t, x, en, s.reward)
-                                for x, en in zip(g.texts, e, strict=True)])
-            used = G.shuffle_within_groups(rewards, seed, step + 1) if arm == "control" \
-                else rewards
-            same, moved, _ = G.shuffle_check(rewards, used)
-            shuffle_ok = shuffle_ok and same
-            adv = G.group_advantages(torch.tensor(used, dtype=torch.float32))
-            prompt_ids = [tok(p, add_special_tokens=False)["input_ids"] for p in prompts_txt]
-            p_rows = [prompt_ids[i] for i in range(len(batch_tasks)) for _ in range(s.group)]
-            r_rows = [ids for g in gen.items for ids in g.ids]
-            t0 = time.perf_counter()
-            hist, upd = grpo_update(lm, wrapped, opt, p_rows, r_rows,
-                                    adv.flatten().tolist(), s, pad, device)
-            sync(device)
-            t_upd = time.perf_counter() - t0
-            sampled = [lp for g in gen.items for lp in g.logprobs]
-            gap_max, gap_mean = G.sampler_gap(upd, sampled)
-            kinds = [t["kind"] for t in batch_tasks for _ in range(s.group)]
-            texts = [x for g in gen.items for x in g.texts]
-            flat_r = [r for g in rewards for r in g]
-            ntok = [n for g in gen.items for n in g.new_tokens]
-            capped = [c for g in gen.items for c in g.capped]
-            cp, cm = G.call_rates(kinds, texts)
-            first = hist[0]
-            rec = {"step": step + 1, "reward": sum(flat_r) / len(flat_r),
-                   "reward_by_kind": {k: _mean_or_none([r for kk, r in zip(
-                       kinds, flat_r, strict=True) if kk == k]) for k in G.ALL_KINDS},
-                   "groups": len(rewards), "mixed": G.mixed(rewards),
-                   "kl": first.kl, "surrogate": first.surrogate,
-                   "loss": float(first.loss), "ratio_min": first.ratio_min,
-                   "ratio_max": first.ratio_max, "clipped": first.clipped,
-                   "c_plus": list(cp), "c_minus": list(cm),
-                   "short_declines": list(G.short_declines(kinds, flat_r, ntok)),
-                   "json_costumes": list(G.json_costumes(kinds, flat_r, texts)),
-                   "capped_calls": list(G.capped_calls(kinds, flat_r, capped)),
-                   "reply_tokens_mean": sum(ntok) / len(ntok), "reply_tokens_max": max(ntok),
-                   "capped": sum(capped),
-                   "ended_other": sum(e == G.ENDED_OTHER for g in endings for e in g),
-                   "shuffle_moved": moved,
-                   "sampler_gap_max": gap_max, "sampler_gap_mean": gap_mean,
-                   "gen_seconds": t_gen, "update_seconds": t_upd,
-                   "tasks": [t["id"] for t in batch_tasks]}
-            records.append(rec)
-            _write_jsonl_line(steps_f, rec)
-            k = 0
-            for t, g, e, rr, uu in zip(batch_tasks, gen.items, endings, rewards, used,
-                                       strict=True):
-                for j in range(s.group):
-                    _write_jsonl_line(roll_f, {
-                        "step": step + 1, "task": t["id"], "kind": t["kind"], "sample": j,
-                        "text": g.texts[j], "tokens": g.new_tokens[j], "ended": e[j],
-                        "reward": rr[j], "reward_used": uu[j],
-                        "advantage": float(adv.flatten()[k])})
-                    k += 1
-            on_step(step, rec["loss"])
-            if (step + 1) % LOG_EVERY == 0:
-                progress.status(f"  step {step + 1}: reward {rec['reward']:.3f}, "
-                                f"mixed {rec['mixed']}/{rec['groups']}, KL {rec['kl']:.4f}")
-    seconds = time.perf_counter() - t_run
-    state = adapter_state(wrapped)
+    expect = {"label": label, "settings": _jsonable(asdict(s)), "plan_sha256": digest,
+              "start_tensor_digest": loaded.verified.tensor_digest, "init_sha256": init_sha,
+              "seed": seed, "arm": arm}
     meta = {"base_model": loaded.verified.start.base_model, "kind": "grpo", "arm": arm,
             "seed": str(seed), "rank": str(s.rank), "alpha": str(s.alpha),
             "targets": ",".join(ATTENTION_MLP), "start": start_name,
             "start_tensor_digest": loaded.verified.tensor_digest}
+
+    first_step, resumed, elapsed0 = 0, None, 0.0
+    if ck is not None:
+        st = json.loads((ck / "state.json").read_text())
+        ad, _ = load_adapter(ck / "adapter.safetensors")
+        opt_state = torch.load(ck / "optimizer.pt", map_location="cpu", weights_only=False)
+        steps_seen = {int(v["step"]) for v in opt_state["state"].values() if "step" in v}
+        problems = checkpoint_problems(st, expect, T.tensors_sha256(ad), steps_seen)
+        if problems:
+            sys.exit(f"{ck} can't resume this run: " + "; ".join(problems))
+        with torch.no_grad():
+            for name, m in wrapped.items():
+                m.A.copy_(ad[f"{name}.A"].to(m.A.device, m.A.dtype))
+                m.B.copy_(ad[f"{name}.B"].to(m.B.device, m.B.dtype))
+        opt.load_state_dict(opt_state)
+        _set_rng_state(torch.load(ck / "rng.pt", map_location="cpu", weights_only=False),
+                       device)
+        truncate(out / "steps.jsonl", st["steps_bytes"])
+        truncate(out / "rollouts.jsonl", st["rollouts_bytes"])
+        first_step, elapsed0, resumed = st["step"], st["seconds"], st["step"]
+        progress.status(f"resuming {label} after step {first_step} ({ck.name})")
+
+    rep = Report(f"tinytools grpo-train ({label})" + (" --quick" if quick else ""),
+                 out=out_capture or capture(root, "grpo-train", label))
+    _setup(rep, s, label, arm, device, determinism, batch, loaded, shas, digest, quick,
+           ablation)
+    rep.kv("new LoRA A init sha256", init_sha[:16])
+    rep.kv("checkpoints", f"every {every} steps, optimizer and RNG too")
+    if resumed is not None:
+        rep.kv("resumed", f"after step {resumed}, from its checkpoint")
+
+    out.mkdir(parents=True, exist_ok=True)
+    records: list[dict] = [json.loads(x) for x in (out / "steps.jsonl").read_text(
+        encoding="utf-8").split("\n") if x] if resumed is not None else []
+    on_step = progress.training(label, s.steps)
+    t_run = time.perf_counter()
+    reset_peak_memory(device)
+    shuffle_ok = all(r.get("shuffle_kept", True) for r in records)
+    relax_note = next((r["relaxed"] for r in records if r.get("relaxed")), "")
+    restore = (torch.are_deterministic_algorithms_enabled(),
+               torch.is_deterministic_algorithms_warn_only_enabled())
+    stopped = None
+    mode = "a" if resumed is not None else "w"
+
+    def save(step_done: int) -> None:
+        steps_f.flush()
+        roll_f.flush()
+        write_checkpoint(out, {**expect, "step": step_done, "inner_steps": s.inner_steps,
+                               "steps_bytes": (out / "steps.jsonl").stat().st_size,
+                               "rollouts_bytes": (out / "rollouts.jsonl").stat().st_size,
+                               "seconds": elapsed0 + time.perf_counter() - t_run,
+                               "adapter_digest": T.tensors_sha256(adapter_state(wrapped))},
+                         adapter_state(wrapped), meta, opt.state_dict(), _rng_state(device))
+        with open(out / "checkpoints.jsonl", "a", encoding="utf-8") as f:
+            _write_jsonl_line(f, {"step": step_done, "adapter_digest":
+                                  T.tensors_sha256(adapter_state(wrapped))})
+        fetch_now()
+
+    try:
+        with open(out / "steps.jsonl", mode, encoding="utf-8") as steps_f, \
+                open(out / "rollouts.jsonl", mode, encoding="utf-8") as roll_f:
+            for step in range(first_step, s.steps):
+                if (stop_after is not None and step - first_step >= stop_after) or \
+                        not deadline_left(deadline, [r["gen_seconds"] + r["update_seconds"]
+                                                     for r in records]):
+                    save(step)
+                    stopped = step
+                    break
+                rec, rolls, note = _one_step(step, plan, pools, tok, lm, wrapped, opt, s, seed,
+                                             arm, batch, end_id, pad, device, sync, engine,
+                                             ours)
+                relax_note = relax_note or note
+                shuffle_ok = shuffle_ok and rec["shuffle_kept"]
+                records.append(rec)
+                _write_jsonl_line(steps_f, rec)
+                for r in rolls:
+                    _write_jsonl_line(roll_f, r)
+                on_step(step, rec["loss"])
+                if (step + 1) % LOG_EVERY == 0:
+                    progress.status(f"  step {step + 1}: reward {rec['reward']:.3f}, "
+                                    f"mixed {rec['mixed']}/{rec['groups']}, KL "
+                                    f"{rec['kl']:.4f}")
+                if (step + 1) % every == 0 and step + 1 < s.steps:
+                    save(step + 1)
+    finally:
+        torch.use_deterministic_algorithms(restore[0], warn_only=restore[1])
+    seconds = elapsed0 + time.perf_counter() - t_run
+    if stopped is not None:
+        rep.section("Stopped before the deadline")
+        rep.kv("steps done", f"{stopped} of {s.steps}")
+        rep.kv("checkpoint", f"{_short(out / CHECKPOINT)} (the same command resumes)",
+               wrap=True)
+        rep.close()
+        lm = opt = loaded = wrapped = None  # noqa: F841
+        _free(device)
+        return STOPPED
+    state = adapter_state(wrapped)
     tmp = out / ".adapter.safetensors.tmp"
+    from .lora import save_adapter
+
     save_adapter(tmp, state, meta)
     tmp.replace(out / "adapter.safetensors")
     peak = peak_memory_bytes(device)
 
     rep.section("Training, step by step (r4a)")
-    every = 1 if quick else LOG_EVERY
-    print_r4a(rep, records, every)
+    print_r4a(rep, records, 1 if quick else LOG_EVERY)
     tail = [r["reward"] for r in records[-50:]]
     rep.blank()
     rep.kv("reward slope, last 50 steps", f"{G.slope(tail):+.5f} per step "
@@ -539,6 +694,8 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
     rep.kv("generation vs update, total s", f"{sum(r['gen_seconds'] for r in records):.0f}, "
            f"{sum(r['update_seconds'] for r in records):.0f}")
     rep.kv(memory_label(device.type), "n/a" if peak is None else f"{peak / 2**30:.1f} GiB")
+    if relax_note:
+        rep.kv("determinism note", relax_note, wrap=True)
     rep.kv("wall time", f"{seconds / 60:.1f} min")
     run = {"label": label, "arm": arm, "seed": seed, "start": start_name,
            "ablation": ablation, "settings": _jsonable(asdict(s)),
@@ -548,12 +705,162 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
            "adapter_sha256": T.tensors_sha256(state), "engine_batch": batch,
            "device": device.type, "seconds": seconds, "memory_bytes": peak,
            "memory_measure": memory_label(device.type), "shuffle_ok": shuffle_ok,
-           "tokenizer": loaded.tokenizer, "tokenizer_revision": loaded.tokenizer_commit}
+           "tokenizer": loaded.tokenizer, "tokenizer_revision": loaded.tokenizer_commit,
+           "resumed_after": resumed, "determinism_note": relax_note, "tag": tag}
     T.write_json(out / "run.json", run)
+    import shutil
+
+    for name in (CHECKPOINT, ".checkpoint.old"):  # finished: the adapter is the result
+        if (out / name).exists():
+            shutil.rmtree(out / name)
     rep.close()
-    del lm, opt
+    lm = opt = loaded = wrapped = None  # noqa: F841 - free the model for the next run
     _free(device)
     return 0
+
+
+def memory_at_cap(root: Path, quick: bool, start: str, seed: int, s: G.Settings,
+                  batch_size: int | None) -> dict:
+    """Plan 3f step 4: one update with every reply forced to the token cap (G x P rows of
+    ``max_new_tokens`` tokens drawn uniformly from the vocabulary, seeded), on a fresh
+    LoRA over the start; the peak memory (CUDA's peak counter; elsewhere what the backend
+    reports at the end) and the update's seconds. The adapter is thrown away."""
+    import torch
+
+    from .device import get_device, peak_memory_bytes, reset_peak_memory, set_determinism, sync
+    from .lora import ATTENTION_MLP, inject_lora, trainable_parameters
+    from .rlstart import load_start, start_for
+
+    device = get_device()
+    set_determinism(device)
+    loaded = load_start(start_for(root, start, seed, quick), device)
+    tok, lm = loaded.tok, loaded.model
+    wrapped = inject_lora(lm, ATTENTION_MLP, rank=s.rank, alpha=s.alpha,
+                          generator=torch.Generator().manual_seed(seed))
+    opt = torch.optim.AdamW(trainable_parameters(lm), lr=s.lr)
+    g = torch.Generator().manual_seed(seed)
+    prompt = tok("x " * 300, add_special_tokens=False)["input_ids"]
+    rows = [torch.randint(0, len(tok), (s.max_new_tokens,), generator=g).tolist()
+            for _ in range(s.rollouts)]
+    adv = torch.randn(s.rollouts, generator=g).tolist()
+    pad = tok.pad_token_id if tok.pad_token_id is not None else 0
+    reset_peak_memory(device)
+    sync(device)
+    t0 = time.perf_counter()
+    restore = (torch.are_deterministic_algorithms_enabled(),
+               torch.is_deterministic_algorithms_warn_only_enabled())
+    try:
+        update_or_relax(lm, wrapped, opt, [prompt] * s.rollouts, rows, adv, s, pad, device,
+                        "the memory probe")
+    finally:
+        torch.use_deterministic_algorithms(restore[0], warn_only=restore[1])
+    sync(device)
+    out = {"rows": s.rollouts, "reply_tokens": s.max_new_tokens, "prompt_tokens": len(prompt),
+           "seconds": time.perf_counter() - t0, "bytes": peak_memory_bytes(device),
+           "measure": memory_label(device.type)}
+    lm = opt = loaded = wrapped = None  # noqa: F841 - free the model
+    _free(device)
+    return out
+
+
+def _short(p: Path) -> str:
+    parts = p.parts
+    return "/".join(parts[parts.index("outputs"):]) if "outputs" in parts else str(p)
+
+
+def _one_step(step, plan, pools, tok, lm, wrapped, opt, s, seed, arm, batch, end_id, pad,
+              device, sync, engine, ours) -> tuple[dict, list[dict], str]:
+    """One GRPO step (module doc): its r4a record, its rollouts and a determinism note
+    ("" unless deterministic CUDA refused an op and the update was redone warn-only)."""
+    import torch
+
+    batch_tasks = [pools[k][i] for k, i in plan[step]]
+    keys = [f"{step + 1}:{j}:{t['id']}" for j, t in enumerate(batch_tasks)]
+    prompts_txt = [ours.prompt(tok, t) for t in batch_tasks]
+    sync(device)
+    t0 = time.perf_counter()
+    gen = engine.generate(tok, lm, keys, prompts_txt, samples=s.group,
+                          temperature=s.temperature, seed=seed, batch_size=batch,
+                          max_new_tokens=s.max_new_tokens, keep_ids=True)
+    sync(device)
+    t_gen = time.perf_counter() - t0
+    rewards, endings = [], []
+    for t, g in zip(batch_tasks, gen.items, strict=True):
+        e = [G.ending(ids, c, end_id) for ids, c in zip(g.ids, g.capped, strict=True)]
+        endings.append(e)
+        rewards.append([G.reward(t, x, en, s.reward) for x, en in zip(g.texts, e, strict=True)])
+    used = G.shuffle_within_groups(rewards, seed, step + 1) if arm == "control" else rewards
+    same, moved, _ = G.shuffle_check(rewards, used)
+    adv = G.group_advantages(torch.tensor(used, dtype=torch.float32))
+    prompt_ids = [tok(p, add_special_tokens=False)["input_ids"] for p in prompts_txt]
+    p_rows = [prompt_ids[i] for i in range(len(batch_tasks)) for _ in range(s.group)]
+    r_rows = [ids for g in gen.items for ids in g.ids]
+    t0 = time.perf_counter()
+    hist, upd, note = update_or_relax(lm, wrapped, opt, p_rows, r_rows,
+                                      adv.flatten().tolist(), s, pad, device, f"step {step + 1}")
+    sync(device)
+    t_upd = time.perf_counter() - t0
+    sampled = [lp for g in gen.items for lp in g.logprobs]
+    gap_max, gap_mean = G.sampler_gap(upd, sampled)
+    kinds = [t["kind"] for t in batch_tasks for _ in range(s.group)]
+    texts = [x for g in gen.items for x in g.texts]
+    flat_r = [r for g in rewards for r in g]
+    ntok = [n for g in gen.items for n in g.new_tokens]
+    capped = [c for g in gen.items for c in g.capped]
+    cp, cm = G.call_rates(kinds, texts)
+    first = hist[0]
+    rec = {"step": step + 1, "reward": sum(flat_r) / len(flat_r),
+           "reward_by_kind": {k: _mean_or_none([r for kk, r in zip(
+               kinds, flat_r, strict=True) if kk == k]) for k in G.ALL_KINDS},
+           "groups": len(rewards), "mixed": G.mixed(rewards),
+           "kl": first.kl, "surrogate": first.surrogate,
+           "loss": float(first.loss), "ratio_min": first.ratio_min,
+           "ratio_max": first.ratio_max, "clipped": first.clipped,
+           "c_plus": list(cp), "c_minus": list(cm),
+           "short_declines": list(G.short_declines(kinds, flat_r, ntok)),
+           "json_costumes": list(G.json_costumes(kinds, flat_r, texts)),
+           "capped_calls": list(G.capped_calls(kinds, flat_r, capped)),
+           "reply_tokens_mean": sum(ntok) / len(ntok), "reply_tokens_max": max(ntok),
+           "capped": sum(capped),
+           "ended_other": sum(e == G.ENDED_OTHER for g in endings for e in g),
+           "shuffle_moved": moved, "shuffle_kept": same,
+           "sampler_gap_max": gap_max, "sampler_gap_mean": gap_mean,
+           "gen_seconds": t_gen, "update_seconds": t_upd,
+           "tasks": [t["id"] for t in batch_tasks]}
+    if note:
+        rec["relaxed"] = note
+    rolls = []
+    k = 0
+    for t, g, e, rr, uu in zip(batch_tasks, gen.items, endings, rewards, used, strict=True):
+        for j in range(s.group):
+            rolls.append({"step": step + 1, "task": t["id"], "kind": t["kind"], "sample": j,
+                          "text": g.texts[j], "tokens": g.new_tokens[j], "ended": e[j],
+                          "reward": rr[j], "reward_used": uu[j],
+                          "advantage": float(adv.flatten()[k])})
+            k += 1
+    return rec, rolls, note
+
+
+def update_or_relax(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device,
+                    where: str) -> tuple[list, list, str]:
+    """:func:`grpo_update`; if deterministic CUDA has no kernel for an op (in the
+    reference pass or the update), switch to ``warn_only``, zero the gradients and redo
+    the whole update (post 9's ``train.accumulate_or_relax``, T2 review F5). The caller
+    restores the setting at the end of the run."""
+    import torch
+
+    try:
+        h, u = grpo_update(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device)
+        return h, u, ""
+    except RuntimeError as e:
+        if not T.is_nondeterminism_error(e) or \
+                torch.is_deterministic_algorithms_warn_only_enabled():
+            raise
+        note = f"warn_only from {where}: " + str(e).split("\n")[0][:120]
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    opt.zero_grad(set_to_none=True)
+    h, u = grpo_update(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device)
+    return h, u, note
 
 
 def _mean(xs: list[float]) -> float:
@@ -623,8 +930,12 @@ def rl_run_problems(rl: dict, *, seed: int, start: str, train_files: dict,
     out = []
     if rl.get("arm") != "rl":
         out.append(f"its arm is {rl.get('arm')!r}, not 'rl'")
-    if rl.get("ablation"):
-        out.append(f"it is stage-2 design {rl['ablation']!r}, not the main run")
+    try:
+        design = run_ablation(rl, quick=str(rl.get("start", "")).startswith("quick-"))
+    except ValueError as e:
+        design = str(e)
+    if design:
+        out.append(f"its settings are stage-2 design {design!r}, not the main run's")
     if rl.get("seed") != seed:
         out.append(f"its seed is {rl.get('seed')}, not {seed}")
     if rl.get("start") != start:
@@ -635,6 +946,27 @@ def rl_run_problems(rl: dict, *, seed: int, start: str, train_files: dict,
         if v is not None and rl["settings"].get(k) != v:
             out.append(f"it ran with {k} {rl['settings'].get(k)}, the command says {v}")
     return out
+
+
+def settings_of(run: dict) -> G.Settings:
+    """A run's settings rebuilt from its run.json (lists back to tuples). Pure."""
+    from dataclasses import fields
+
+    names = {f.name for f in fields(G.Settings)}
+    got = {k: (tuple(v) if isinstance(v, list) else v)
+           for k, v in run["settings"].items() if k in names}
+    return G.Settings(**got)
+
+
+def run_ablation(run: dict, quick: bool = False) -> str:
+    """Which stage-2 design a run is, **re-derived from its settings** (never from the
+    ``ablation`` field it wrote: T2b review L5); "" for the main run's settings. Raises
+    ``ValueError`` if the settings are neither, or if the recorded field disagrees."""
+    got = G.ablation_name(settings_of(run), G.QUICK if quick else G.MAIN)
+    if "ablation" in run and run["ablation"] != got:
+        raise ValueError(f"run.json says ablation {run['ablation']!r}, its settings are "
+                         f"{got or 'the main run'!r}")
+    return got
 
 
 def plan_problems(rl: dict, digest: str, planned: list[list[str]],
@@ -673,7 +1005,9 @@ def _refuse(path: Path, problems: list[str]) -> None:
 
 
 def run_sft_same(root: Path, quick: bool, start_name: str, seed: int, checks: dict,
-                 sentence: str, token_budget: int | None) -> int:
+                 sentence: str, token_budget: int | None, *, tree: str = "grpo",
+                 rl_tag: str = "", rows: int | None = None,
+                 out_capture: Path | None = None, skip_done: bool = False) -> int:
     """SFT-same (plan 3d): one epoch over RL seed N's prompts, in its order, one optimizer
     step per RL step (its P rows), post 9's optimizer (AdamW 2e-4, cosine over RL's
     steps, 3% warmup), a new LoRA r16 (A seeded N) on the same merged start. The steps,
@@ -690,7 +1024,8 @@ def run_sft_same(root: Path, quick: bool, start_name: str, seed: int, checks: di
 
     start = start_name
     start_name = f"quick-{start}" if quick else start
-    rl_dir = out_dir(root, quick) / run_label(start_name, "rl", seed)
+    rl_dir = tree_dir(root, tree, quick) / (run_label(start_name, "rl", seed)
+                                             + (f"-{rl_tag}" if rl_tag else ""))
     if not (rl_dir / "run.json").exists():
         sys.exit(f"{rl_dir / 'run.json'} is missing: SFT-same follows a finished RL run "
                  f"(grpo-train --arm rl --seed {seed}{' --quick' if quick else ''} first)")
@@ -698,8 +1033,11 @@ def run_sft_same(root: Path, quick: bool, start_name: str, seed: int, checks: di
     g = replace(G.QUICK if quick else G.MAIN, **{k: rl["settings"][k] for k in FROM_RL})
     sft_s = replace(T.QUICK if quick else T.MAIN, epochs=1, batch_rows=g.prompts,
                     token_budget=token_budget or (T.QUICK if quick else T.MAIN).token_budget)
-    label = run_label(start_name, "sftsame", seed)
-    out = out_dir(root, quick) / label
+    label = run_label(start_name, "sftsame", seed) + (f"-{rows}rows" if rows else "")
+    out = tree_dir(root, tree, quick) / label
+    if skip_done and (out / "train.json").exists():
+        sys.stderr.write(f"{label}: finished already (train.json); skipped\n")
+        return 0
     why = refuse_rerun(out, "train.json", SFT_TRACES)
     if why:
         sys.exit(why)
@@ -721,10 +1059,13 @@ def run_sft_same(root: Path, quick: bool, start_name: str, seed: int, checks: di
     _refuse(rl_dir / "run.json", start_problems(rl, loaded))
     tok, lm = loaded.tok, loaded.model
     records = sft_same_records(plan, pools, tok, sentence)
+    if rows is not None:  # Milestone 1's mini SFT-same: the plan's first rows, in order
+        records = records[:rows]
     enc = T.encode(tok, records)
     if max(enc.lengths) > sft_s.token_budget:
         sys.exit(f"token budget {sft_s.token_budget} < the longest row ({max(enc.lengths)})")
-    step_rows = [list(range(n * g.prompts, (n + 1) * g.prompts)) for n in range(g.steps)]
+    step_rows = [list(range(n, min(n + g.prompts, len(records))))
+                 for n in range(0, len(records), g.prompts)]
     warm = T.warmup_steps(len(step_rows), sft_s.warmup_ratio)
     wrapped = inject_lora(lm, ATTENTION_MLP, rank=sft_s.rank, alpha=sft_s.alpha,
                           generator=torch.Generator().manual_seed(seed))
@@ -737,12 +1078,14 @@ def run_sft_same(root: Path, quick: bool, start_name: str, seed: int, checks: di
     pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
 
     rep = Report(f"tinytools grpo-sft-same ({label})" + (" --quick" if quick else ""),
-                 out=capture(root, "grpo-sft-same", label))
+                 out=out_capture or capture(root, "grpo-sft-same", label))
     rep.header()
     rep.section("SFT on the same prompts (fixed before the run)")
     rep.kv("run", label)
     rep.kv("prompts", f"RL seed {seed}'s, {g.steps} steps x {g.prompts}, in order",
            wrap=True)
+    if rows is not None:
+        rep.kv("rows (Milestone 1's mini run)", f"the plan's first {len(records)}")
     rep.kv("taken from", _short_path(rl_dir / "run.json"), wrap=True)
     mix = g.mix()
     rep.kv("step mix (weights)", " / ".join(str(mix[k]) for k in G.ALL_KINDS))
@@ -837,7 +1180,7 @@ def run_check(root: Path, quick: bool, sentence: str) -> int:
 
     from .cli import _quiet_hf
     from .report import Report
-    from .rlstart import STARTS, StartMismatch, start_for, verify
+    from .rlstart import STARTS, StartMismatch, start_for, start_tokenizer, verify
 
     _quiet_hf()
     s = G.QUICK if quick else G.MAIN
@@ -877,21 +1220,28 @@ def run_check(root: Path, quick: bool, sentence: str) -> int:
              "strict is the reward; partial is stage 2's; tag-free is the strict rule on "
              "the tag-free reading of the reply, for contrast (never rewarded).", wrap=True)
     pools, shas = load_pools(root)
-    rep.section("Partial credit's floor, per tool")
-    refs: dict[str, dict] = {}
-    for k in G.CALL_KINDS:
-        for t in pools[k]:
-            refs.setdefault(t["reference"]["name"], t["reference"])
-    rows = [[f.tool, f.args, f"{f.ungated:.3g}", f"{f.floor:.3g}",
-             "-" if f.one_right is None else f"{f.one_right:.3g}"]
-            for f in G.tool_floors([refs[n] for n in sorted(refs)])]
-    rep.table(["tool", "args", "ungated", "floor", "one right"], rows)
-    rep.note("Each tool's reference call from the first train task that calls it (kinds "
-             "in the step mix's order, ids sorted), as a reply with the right name: floor = partial reward with every value wrong (each changed so "
-             "it differs after normalization), the key half paid only once a value is "
-             "right; ungated = the same reply under the rule before (key half always "
-             "paid), for contrast; one right = the first argument right, the rest wrong "
-             "(- for one-argument tools).", wrap=True)
+    rep.section("Partial credit's floor, per reference shape")
+    refs = [t["reference"] for k in G.CALL_KINDS for t in pools[k]]
+    floors = G.tool_floors(refs)
+    rows = [[f.tool, " ".join(KEY_SHORT.get(k, k) for k in f.keys), f"{f.refs:,}",
+             _span(f.floor), "-" if f.one_right is None else _span(f.one_right)]
+            for f in floors]
+    rep.table(["tool", "argument keys", "refs", "floor", "one right"], rows)
+    lo = min(f.ungated[0] for f in floors)
+    hi = max(f.ungated[1] for f in floors)
+    rep.kv("all wrong, the rule before (ungated)", _span((lo, hi)) + " on every shape")
+    rep.kv("references with no arguments", sum(1 for r in refs if not r["arguments"]))
+    rep.note("Every train reference call, grouped by shape (the tool and its argument "
+             "keys), each as a reply with the right name. floor = partial reward with every "
+             "value wrong (each changed so the tool does something else); one right = the "
+             "first key's value right, the rest wrong (- for one argument); ungated = the "
+             "all-wrong reply with the key half always paid, for contrast. A value is right "
+             "when the reference call with only that argument replaced does what the "
+             "reference does, as execution match runs it (a phone by its digits, a title by "
+             "its words). A range is shown as one number when every reference agrees. A "
+             "reference with no arguments is refused (there are none). Keys: att = "
+             "attendees, dur = duration_minutes, start = start_time, new = new_title, "
+             "expr = expression, poly = polynomial.", wrap=True)
     rep.section("The shuffle control on fixed groups")
     before = [[1, 0, 0, 0, 0, 0, 0, 1], [0] * 8, [1] * 8, [1, 1, 0, 1, 0, 1, 1, 0]]
     after = G.shuffle_within_groups(before, seed=1, step=1)
@@ -913,8 +1263,8 @@ def run_check(root: Path, quick: bool, sentence: str) -> int:
              f"no fit; weights {' / '.join(str(s.mix()[k]) for k in G.ALL_KINDS)}; "
              f"{s.steps} steps x {s.prompts} prompts.", wrap=True)
     rep.section("SFT on the same prompts: the set (seed 1)")
-    tok = T.load_tokenizer(*(("Qwen/Qwen2.5-0.5B", T.QUICK.model) if quick
-                             else (T.BASE_MODEL, T.MAIN.model)))
+    tok, commit, tok_name = start_tokenizer(start_for(root, "A", 1, quick))
+    rep.kv("tokenizer (start A's, pinned)", f"{tok_name} @ {commit[:12]}", wrap=True)
     plan = G.plan_prompts(1, s.steps, s.prompts, s.mix(), sizes)
     recs = sft_same_records(plan, pools, tok, sentence)
     rep.kv("rows", f"{len(recs):,}")

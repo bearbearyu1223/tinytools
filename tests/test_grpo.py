@@ -204,8 +204,8 @@ def test_how_a_reply_ended():
     assert G.ending([], False, 9) == G.CAPPED
 
 
-def _call(name, **args):
-    return "<tool_call>\n" + json.dumps({"name": name, "arguments": args}) + "\n</tool_call>"
+def _call(fn, **args):
+    return "<tool_call>\n" + json.dumps({"name": fn, "arguments": args}) + "\n</tool_call>"
 
 
 def test_partial_credit_is_name_gated_and_scores_keys_and_values():
@@ -213,7 +213,7 @@ def test_partial_credit_is_name_gated_and_scores_keys_and_values():
            "arguments": {"title": "Budget sync", "date": "2026-03-16", "start_time": "15:00"}}
     task = {"id": "t", "kind": tasks.CHOOSE, "reference": ref}
     # the right call
-    assert G.reward(task, _call(**{"name": "create_calendar_event"}, **ref["arguments"]),
+    assert G.reward(task, _call("create_calendar_event", **ref["arguments"]),
                     G.ENDED_TURN, G.PARTIAL) == 1.0
     # another function with the same keys earns nothing (name-gated)
     assert G.reward(task, _call("update_calendar_event", **ref["arguments"]), G.ENDED_TURN,
@@ -352,10 +352,37 @@ def test_slope_and_sampler_gap():
 
 
 def test_gated_credit_withholds_the_key_half_until_a_value_is_right():
-    assert G.gated_credit(1.0, 0.0, 0, 1) == 0.0
-    assert G.gated_credit(1.0, 0.5, 1, 2) == 0.75
-    assert G.gated_credit(0.5, 1 / 3, 1, 3) == pytest.approx(0.25 + 1 / 6)
-    assert G.gated_credit(1.0, 1.0, 0, 0) == 1.0  # no arguments: nothing to gate on
+    assert G.gated_credit(1.0, 0.0, 0) == 0.0
+    assert G.gated_credit(1.0, 0.5, 1) == 0.75
+    assert G.gated_credit(0.5, 1 / 3, 1) == pytest.approx(0.25 + 1 / 6)
+
+
+def test_a_reference_with_no_arguments_is_refused():
+    """T2b review L2: none exists; partial credit refuses rather than pay the key half."""
+    ref = {"name": "calculator", "arguments": {}}
+    with pytest.raises(ValueError):
+        G.partial_credit(_call("calculator", expression="1 + 1"), ref)
+    with pytest.raises(ValueError):
+        G.args_right("calculator", {}, ref)
+
+
+def test_no_train_reference_has_zero_arguments():
+    pools = _train_refs()
+    assert pools and all(r["arguments"] for r in pools)
+
+
+def test_the_reviewers_update_contact_example():
+    """T2b review M1: the phone the tool accepts is right; the misspelt name is not."""
+    ref = {"name": "update_contact", "arguments": {"name": "David Chen",
+                                                   "phone": "+1-555-820-1742"}}
+    task = {"id": "t", "kind": tasks.CHOOSE, "reference": ref}
+    reply = _call("update_contact", name="Dave Chen", phone="+1 555 820 1742")
+    assert G.args_right("update_contact", {"name": "Dave Chen", "phone": "+1 555 820 1742"},
+                        ref) == {"name": False, "phone": True}
+    assert G.reward(task, reply, G.ENDED_TURN, G.PARTIAL) == pytest.approx(0.75)
+    # a phone that is another number is wrong, and with nothing right the gate stays shut
+    reply = _call("update_contact", name="Dave Chen", phone="+1 555 820 1743")
+    assert G.reward(task, reply, G.ENDED_TURN, G.PARTIAL) == 0.0
 
 
 def test_wrong_values_differ_after_normalization():
@@ -370,17 +397,117 @@ def test_wrong_values_differ_after_normalization():
     assert wrong["phone"] == "9+1-555-820-1742"  # its digits change too
 
 
-def test_every_tools_floor_is_zero_and_one_right_value_pays():
+def test_every_reference_shapes_floor_is_zero_and_one_right_value_pays():
     refs = [{"name": "calculator", "arguments": {"expression": "27 * 348"}},
-            {"name": "rename_document", "arguments": {"title": "Q3 plan",
+            {"name": "rename_document", "arguments": {"title": "Q1 sales report",
                                                       "new_title": "Q4 plan"}},
             {"name": "update_contact", "arguments": {"name": "David Chen",
                                                      "phone": "+1-555-820-1742"}}]
     floors = {f.tool: f for f in G.tool_floors(refs)}
-    assert all(f.floor == 0.0 and f.ungated == 0.5 for f in floors.values())
+    assert all(f.floor == (0.0, 0.0) and f.ungated == (0.5, 0.5) for f in floors.values())
     assert floors["calculator"].one_right is None
-    assert floors["rename_document"].one_right == 0.75  # keys 1, values 1/2
-    assert floors["update_contact"].one_right == 0.75  # not an execution match
+    assert floors["rename_document"].one_right == (0.75, 0.75)  # keys 1, values 1/2
+    assert floors["update_contact"].one_right == (0.75, 0.75)  # not an execution match
+
+
+def test_floors_are_per_reference_shape():
+    """T2b review L1: cancel has 1- and 2-argument references; each shape is its own row."""
+    refs = [r for r in _train_refs() if r["name"] in ("cancel_calendar_event",
+                                                       "create_calendar_event")]
+    floors = G.tool_floors(refs)
+    shapes = {(f.tool, f.args) for f in floors}
+    assert {("cancel_calendar_event", 1), ("cancel_calendar_event", 2),
+            ("create_calendar_event", 4), ("create_calendar_event", 5)} <= shapes
+    assert sum(f.refs for f in floors) == len(refs)
+
+
+# -- the guard: "right" is the tool's rule, per argument (T2c, the T2b review's M1) --------
+
+
+def _train_refs() -> list[dict]:
+    from pathlib import Path
+
+    d = Path(__file__).resolve().parents[1] / "data" / "tasks"
+    if not (d / "onetool-train.jsonl").exists():
+        pytest.skip("data/tasks not generated")
+    out = []
+    for f in ("train.jsonl", "onetool-train.jsonl"):
+        for line in (d / f).read_text(encoding="utf-8").split("\n"):
+            if line:
+                t = json.loads(line)
+                if t.get("reference"):
+                    out.append(t["reference"])
+    return out
+
+
+TITLE_BY_WORDS = {"cancel_calendar_event", "update_calendar_event", "create_document",
+                  "delete_document", "rename_document", "share_document"}
+
+
+def accepted_variant(tool: str, key: str, value):
+    """(category, a value the tool treats as ``value``) or None: what a model might write
+    instead. Each is checked below to be an execution match on its own."""
+    if key == "phone":
+        return "phone format", value.replace("-", " ")
+    if key in ("title", "new_title") and tool in TITLE_BY_WORDS:
+        return "title case and punctuation", f'"The {value.upper()}."'
+    if key == "title":  # create/get calendar event: case and spacing only
+        return "title case", "  " + value.swapcase()
+    if key == "start_time":
+        return "time with seconds", value + ":00"
+    if key == "attendees" and value:
+        return "attendee order and case", [a.upper() for a in reversed(value)]
+    if key in ("name", "contact", "email", "team"):
+        return f"{key} case", value.upper()
+    if key == "query":
+        return "query case", value.upper()
+    if key == "expression":
+        return "expression spacing", " " + value.replace(" ", "") + " "
+    if key == "duration_minutes":
+        return "duration as a float", float(value)
+    return None
+
+
+def test_tool_accepted_variants_count_right_and_changed_values_wrong():
+    from collections import Counter
+
+    from tinytools.checkers import call_text, execution_match, decode
+
+    seen = Counter()
+    for ref in _train_refs():
+        for key, value in ref["arguments"].items():
+            wrong = dict(ref["arguments"], **{key: G.wrong_value(value)})
+            assert G.args_right(ref["name"], wrong, ref)[key] is False, (ref, key)
+            v = accepted_variant(ref["name"], key, value)
+            if v is None:
+                continue
+            what, alt = v
+            args = dict(ref["arguments"], **{key: alt})
+            raw = f"<tool_call>\n{call_text(ref['name'], args)}\n</tool_call>"
+            assert execution_match(raw, decode(raw), ref), (what, ref, alt)
+            assert G.args_right(ref["name"], args, ref)[key] is True, (what, ref, alt)
+            seen[what] += 1
+    for what in ("phone format", "title case and punctuation", "title case",
+                 "time with seconds", "attendee order and case", "name case"):
+        assert seen[what] > 0, what
+
+
+def test_a_missing_argument_is_wrong_and_extra_keys_only_cost_the_key_half():
+    ref = {"name": "update_contact", "arguments": {"name": "David Chen",
+                                                   "phone": "+1-555-820-1742"}}
+    task = {"id": "t", "kind": tasks.CHOOSE, "reference": ref}
+    assert G.args_right("update_contact", {"name": "david chen"}, ref) == {
+        "name": True, "phone": False}
+    # name right, phone missing, team extra: Jaccard 1/3, values 1/2
+    got = G.reward(task, _call("update_contact", name="david chen", team="Sales"),
+                   G.ENDED_TURN, G.PARTIAL)
+    assert got == pytest.approx(0.5 / 3 + 0.25)
+    # a blank optional value is missing
+    assert G.args_right("update_contact", {"name": "David Chen", "phone": " "}, ref)[
+        "phone"] is False
+    # another function: nothing right
+    assert G.args_right("delete_contact", {"name": "David Chen"}, ref) == {
+        "name": False, "phone": False}
 
 
 def test_json_costumes_and_capped_calls():

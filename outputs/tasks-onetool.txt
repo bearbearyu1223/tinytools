@@ -195,7 +195,8 @@ Entity overlap with post 9's train split and one-tool train
   one-tool's (RL trains on both). Distractor jobs are held out from
   all of post 9's splits; cancel counts post 9's delete-event items.
   right answer in one-tool train     same 92, both 57, opposite 83
-  per test item above: its one-tool train items all have its right
+  (any tool offered) per test item above: its one-tool train items with
+  the same job and values, whatever tool they offer, all have its right
   answer (call or decline), some each way, or all the opposite one.
   test items whose task is in        dev 6, train 73
   dev items whose task is in         train 7

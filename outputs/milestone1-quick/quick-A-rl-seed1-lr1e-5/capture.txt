@@ -1,0 +1,86 @@
+==========================================================================
+tinytools grpo-train (quick-A-rl-seed1-lr1e-5) --quick
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Settings (fixed before the run)
+--------------------------------------------------------------------------
+  run                                quick-A-rl-seed1-lr1e-5
+  arm                                GRPO, real reward
+  G replies per prompt, P prompts    8, 4 (32 replies)
+  steps                              2
+  lr (AdamW, constant)               1e-05, betas 0.9/0.999, wd 0
+  clip, beta (k3 KL), inner steps    0.2, 0.04, 1
+  temperature, max new tokens        1, 96
+  new LoRA                           r16, alpha 32, q k v o gate up down
+    embedding rows trained           none
+  reward                             strict 0/1
+  step mix (weights)                 40 / 15 / 15 / 15 / 15
+    choose+fill / tricky args / no tool fits / one tool, fits /
+    one tool, no fit
+  train tasks                        train.jsonl d44888a0368a, onetool-
+                                     train.jsonl bc4289c6b3b2
+  prompt plan sha256                 a3519651abda66ef
+  engine batch, update token budget  8 sequences, 4096
+  dtype                              float32
+  determinism                        not set on mps (the CUDA flags only)
+
+--------------------------------------------------------------------------
+The start, checked against its manifest
+--------------------------------------------------------------------------
+  start                              quick-A: 0.5B base + quick SFT, SFT
+                                     seed 1
+  manifest                           outputs/base-quick/real-
+                                     seed1/train.json
+  base model                         Qwen/Qwen2.5-0.5B
+  adapter file sha256                c2d6400e0e9b8a1d... (no file sha256
+                                     recorded)
+  adapter tensor digest              e12a297521706875... matches
+  embedding rows in the adapter      yes
+  modules merged, embedding rows     168, 4
+  chat template (tokenizer)          Qwen/Qwen2.5-0.5B-Instruct @
+                                     7ae557604adf
+  replies end at                     <|im_end|> or <|endoftext|>
+  Quick mode: a pipeline check on 0.5B, not a result.
+  new LoRA A init sha256             a0843c56ea827627
+  checkpoints                        every 1 steps, optimizer and RNG too
+
+--------------------------------------------------------------------------
+Training, step by step (r4a)
+--------------------------------------------------------------------------
+  step  reward  mixed      KL   r min   r max  clip  c+  c-
+  -----------------------------------------------------------
+  1      0.000     0%  0.0000  1.0000  1.0000  0.0%   -  0%
+  2      0.000     0%  0.0000  1.0000  1.0000  0.0%  0%  0%
+  Each row: one step
+  (reward and KL their mean; mixed = groups not all equal; r min / r max =
+  the ratio's range over every reply token; clip = tokens where the clip
+  was active; c+ / c- = calls on one-tool prompts that need / don't need
+  one).
+
+  step  declines  <5 tok  bare JSON  calls  at the cap
+  ------------------------------------------------------
+  1            0       -          -      0           -
+  2            0       -          -      0           -
+  Rewarded replies. declines = rewarded declines (no-call tasks); of them,
+  <5 tok = under 5 tokens, bare JSON = a call written without the tag (a
+  decline by the rule, a call on the tag-free reading). calls = rewarded
+  replies to call tasks; at the cap = of them, cut off at the token cap
+  (they keep the reward, as the scorer gives it).
+
+  reward slope, last 50 steps        +0.00000 per step (over 2 steps)
+  KL, mean of the last 50 steps      0.0000
+  sampler gap, largest |d log p|     9.92e-05
+  sampler gap, mean |d log p|        5.73e-06
+  (the update's forward vs the probabilities the engine sampled with; the
+  ratio uses the update's own, so it is 1 at the first inner step)
+  replies cut off at the cap         55 of 64
+  replies ended at <|endoftext|>     9 of 64
+  s/step median, p95                 140.6, 201.3
+  generation vs update, total s      47, 234
+  memory (MPS: current, at the end)  2.2 GiB
+  wall time                          4.7 min
