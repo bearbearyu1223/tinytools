@@ -40,6 +40,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -463,7 +464,16 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
         rep.table(["run", "hours", "$/h", "cost", "status"],
                   [[r["run"], f"{float(r['hours']):.2f}", r["price_usd_per_hour"],
                     f"${float(r['cost_usd']):.2f}", r["status"][:14]] for r in got])
-        rep.kv("total", f"${sum(float(r['cost_usd']) for r in got):.2f} over "
+        # Sums of the costs as printed (to the cent), so a reader adding the rows gets the
+        # same figure. Each budget against its runs' cost (a failed launch is $0 and counts).
+        def cents(rows):
+            return sum(round(float(r["cost_usd"]) * 100) for r in rows) / 100
+        for label, pattern, cap in (("seed experiments", r"post10-seed\d", S.MAIN_CAP),
+                                    ("stage 2", r"post10-stage2-seed\d", S.STAGE2_CAP)):
+            mine = [r for r in got if re.fullmatch(pattern, r["experiment"])]
+            if mine:
+                rep.kv(label, f"${cents(mine):.2f} of ${cap:.0f}")
+        rep.kv("total", f"${cents(got):.2f} over "
                f"{sum(float(r['hours']) for r in got):.2f} h")
     return sum(kl_rl) / len(kl_rl) if kl_rl else None
 
