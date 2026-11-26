@@ -93,15 +93,18 @@ Training, per run (r4a summary; per step: grpo-train captures)
 --------------------------------------------------------------------------
 Cost (r4b)
 --------------------------------------------------------------------------
-  run                         hours   $/h   cost          status
-  ----------------------------------------------------------------
-  2026-11-25-post10-killtest   0.74  1.29  $0.96  runner kill -9
-  2026-11-25-milestone1        1.22  1.99  $2.43              ok
-  2026-11-25-post10-seed1      0.00  1.99  $0.00  failed: ApiErr
-  2026-11-25-post10-seed1-2    2.86  1.99  $5.70              ok
-  2026-11-25-post10-seed2      2.64  1.99  $5.25              ok
-  2026-11-25-post10-seed3      2.64  1.99  $5.25              ok
-  total                              $19.59 over 10.10 h
+  run                             hours   $/h   cost          status
+  --------------------------------------------------------------------
+  2026-11-25-post10-killtest       0.74  1.29  $0.96  runner kill -9
+  2026-11-25-milestone1            1.22  1.99  $2.43              ok
+  2026-11-25-post10-seed1          0.00  1.99  $0.00  failed: ApiErr
+  2026-11-25-post10-seed1-2        2.86  1.99  $5.70              ok
+  2026-11-25-post10-seed2          2.64  1.99  $5.25              ok
+  2026-11-25-post10-seed3          2.64  1.99  $5.25              ok
+  2026-11-25-post10-stage2-seed1   1.23  1.99  $2.44              ok
+  2026-11-25-post10-stage2-seed2   1.03  1.99  $2.06              ok
+  2026-11-25-post10-stage2-seed3   1.07  1.99  $2.13              ok
+  total                              $26.22 over 13.44 h
 
 --------------------------------------------------------------------------
 Right or declined, per arm and seed (r5a)
@@ -399,3 +402,89 @@ Stage 2: the rule's choice (r7a)
                                      above 0.01) -> G = 16 vs 8 (default)
   stage-2 design                     g16
   written to                         outputs/grpo/stage2-design.txt
+
+--------------------------------------------------------------------------
+Stage 2: what the one change did (r7b)
+--------------------------------------------------------------------------
+  stage-2 design                     g16
+  the one change                     16 replies per prompt and 8 prompts
+                                     per step (main RL: 8 and 16, the same
+                                     128 replies per step)
+  seeds paired                       1 2 3 (G=16 seed N with RL seed N)
+  status                             seeds 1-3: complete
+
+  Levels, points: seed means and each seed (c+ / c- = call rates where a
+  call is / isn't needed; D = c+ - c-; rows as r5b names them).
+
+  RL, levels:
+  level                 N   mean  seed 1  seed 2  seed 3
+  --------------------------------------------------------
+  1 ours call right   800   95.4    95.2    94.5    96.5
+  2 ours no-fit decl  200   95.7    97.5    98.0    91.5
+  1t fits right       500   96.7    97.4    94.8    97.8
+  3 D_R               875  +93.1   +96.0   +91.6   +91.6
+  3 c+ on R           875   98.6    99.8    96.3    99.7
+  3 c- on R           875    5.5     3.7     4.7     8.1
+  3 D_near            500  +92.2   +94.8   +90.9   +90.9
+  3 c+ near           500   98.7   100.0    96.4    99.6
+  3 c- near           500    6.5     5.2     5.6     8.7
+  4 BFCL c+ s+p       756   77.0    77.0    88.0    66.1
+  4 BFCL c- irr       756    3.5     3.7     5.1     1.9
+  4 BFCL D            756  +73.5   +73.3   +82.9   +64.3
+
+  G=16, levels:
+  level                 N   mean  seed 1  seed 2  seed 3
+  --------------------------------------------------------
+  1 ours call right   800   95.5    94.5    96.2    95.9
+  2 ours no-fit decl  200   94.2    96.5    94.0    92.0
+  1t fits right       500   97.4    97.4    97.0    97.8
+  3 D_R               875  +87.9   +86.4   +89.5   +88.0
+  3 c+ on R           875   99.8    99.8    99.7   100.0
+  3 c- on R           875   11.9    13.4    10.2    12.0
+  3 D_near            500  +86.0   +80.1   +86.9   +90.9
+  3 c+ near           500  100.0   100.0   100.0   100.0
+  3 c- near           500   14.0    19.9    13.1     9.1
+  4 BFCL c+ s+p       756   90.7    95.6    85.4    91.1
+  4 BFCL c- irr       756    6.5     8.3     4.6     6.5
+  4 BFCL D            756  +84.2   +87.2   +80.7   +84.6
+
+  G=16 - RL:
+  primary, quantity    diff    95% interval   hw       pairs  claim
+  -------------------------------------------------------------------
+  1 ours call right    +0.1    [-0.5, +0.7]  0.6    -1 +2 -1      -
+  2 ours no-fit decl   -1.5    [-3.2, +0.0]  1.6    -1 -4 +1      -
+  3 D_R                -5.1    [-7.2, -3.2]  2.0   -10 -2 -4  claim
+  3 c+ on R            +1.2    [+0.6, +2.0]  0.7    +0 +3 +0  claim
+  3 c- on R            +6.4    [+4.6, +8.3]  1.8   +10 +5 +4  claim
+  3 R no-fit decl      -5.9    [-7.6, -4.2]  1.7   -10 -6 -2  claim
+  3 D_near             -6.2    [-8.6, -4.0]  2.3   -15 -4 +0      -
+  3 c+ near            +1.3    [+0.5, +2.2]  0.9    +0 +4 +0      -
+  3 c- near            +7.6    [+5.5, +9.8]  2.2   +15 +8 +0  claim
+  3 1t D               -3.7    [-5.2, -2.3]  1.4    -8 -2 -1  claim
+  3 1t c+              +0.8    [+0.2, +1.5]  0.6    +0 +2 +0      -
+  3 1t c-              +4.5    [+3.3, +5.9]  1.3    +8 +4 +1  claim
+  4 BFCL c+ s+p       +13.6  [+11.8, +15.6]  1.9  +19 -3 +25      -
+  4 BFCL c- irr        +2.9    [+1.5, +4.5]  1.5    +5 -0 +5      -
+  4 BFCL D            +10.7   [+8.2, +13.2]  2.5  +14 -2 +20      -
+  Points; paired by item over seed means; pairs = each seed pair's own
+  difference; claim = interval off 0 and every pair's sign agrees, read
+  only with seeds 1-3.
+
+  condition                                            holds
+  ------------------------------------------------------------
+  D_near at RL above 0, every seed                       yes
+  D_near rising (RL - start above 0), seeds agree        yes
+  D_R at RL above the domain-identity bar, every seed    yes
+  declined on R falls by under 5 (lower bound)           yes
+  c+ on R rising (RL - start above 0), seeds agree       yes
+  D_R's RL - start interval includes 0 or lies below      no
+  c+ on R: RL - start interval includes 0                 no
+  D_R at G=16                        +87.9 [+85.1, +90.4]; seeds +86 +90
+                                     +88
+  D_near at G=16                     +86.0 [+82.8, +88.9]; seeds +80 +87
+                                     +91
+  verdict at G=16                    read the tool
+  Evaluated in order: read the tool; reads the app, not the operation;
+  flipped the rule; kept the habit; inconclusive. The first that holds is
+  printed.
+  verdict at RL (above)              read the tool
