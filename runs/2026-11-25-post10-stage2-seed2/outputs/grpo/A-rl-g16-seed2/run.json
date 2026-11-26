@@ -1,0 +1,59 @@
+{
+  "label": "A-rl-g16-seed2",
+  "arm": "rl",
+  "seed": 2,
+  "start": "A",
+  "ablation": "g16",
+  "settings": {
+    "group": 16,
+    "prompts": 8,
+    "steps": 170,
+    "lr": 3e-05,
+    "clip": 0.2,
+    "beta": 0.04,
+    "inner_steps": 1,
+    "temperature": 1.0,
+    "max_new_tokens": 512,
+    "rank": 16,
+    "alpha": 32.0,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08,
+    "weight_decay": 0.0,
+    "reward": "strict",
+    "fits_weight": 15,
+    "not_fit_weight": 15,
+    "token_budget": 8192
+  },
+  "start_check": {
+    "start": "A: base + SFT, SFT seed 2",
+    "manifest": "runs/2026-11-23-base-2/outputs/base/checkpoints.json",
+    "base model": "Qwen/Qwen2.5-1.5B @ 8faed761d45a",
+    "adapter file sha256": "a9056d61da0df88e... matches",
+    "adapter tensor digest": "d0a2b0c98e1cc0a1... matches",
+    "embedding rows in the adapter": "yes"
+  },
+  "start_tensor_digest": "d0a2b0c98e1cc0a1f1fcde9e1b390a3634d5a49b03105bb542cb874c96b19305",
+  "dtype": "bfloat16",
+  "reference_sha256": "4f4b609d5ab8f153205e73788295f80cd9039181c330ec2e5afddd98674c2f7c",
+  "train_files": {
+    "train.jsonl": "d44888a0368a1b0a718c53b40c83c248441fd265ce3be66dee0f856db71c61ea",
+    "onetool-train.jsonl": "bc4289c6b3b2663501140604151b5a3d52a8400d7c9d4ac08684ffe042642f55"
+  },
+  "plan_sha256": "07354fa45f8041af95b35b87ec2d39b52fa4054664527dac1cc13ee6bbe9d757",
+  "init_sha256": "14707076eeb2d29048430ada14b77057e9b216bfd39ef6e7a765dc1c88e2f447",
+  "adapter_sha256": "e30fb6fd9477b1b752fd45c6b448884ccccf59c7f8ee4787fe6c2e25d10ad846",
+  "engine_batch": 64,
+  "device": "cuda",
+  "seconds": 3054.0218925460003,
+  "memory_bytes": 29613382144,
+  "memory_measure": "peak memory (allocated)",
+  "shuffle_ok": true,
+  "tokenizer": "Qwen/Qwen2.5-1.5B-Instruct",
+  "tokenizer_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "resumed_after": null,
+  "determinism_note": "",
+  "tag": ""
+}

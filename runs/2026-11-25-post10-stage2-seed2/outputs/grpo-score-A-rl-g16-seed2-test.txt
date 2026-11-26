@@ -1,0 +1,38 @@
+==========================================================================
+tinytools grpo-score (A-rl-g16-seed2, test)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  start                              A: base + SFT, SFT seed 2
+  manifest                           runs/2026-11-23-base-
+                                     2/outputs/base/checkpoints.json
+  base model                         Qwen/Qwen2.5-1.5B @ 8faed761d45a
+  adapter file sha256                a9056d61da0df88e... matches
+  adapter tensor digest              d0a2b0c98e1cc0a1... matches
+  embedding rows in the adapter      yes
+  rl adapter (tensor digest)         e30fb6fd9477b1b7... matches its
+                                     record; 196 modules merged
+  decoding                           greedy, 512 new tokens (BFCL 512)
+  engine batch                       64
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+
+--------------------------------------------------------------------------
+Scored
+--------------------------------------------------------------------------
+  ours, right or declined            958 of 1000
+  ours, strict reward                958 of 1000
+  onetool, right or declined         947 of 1000
+  onetool, strict reward             947 of 1000
+  one-tool calls where needed (c+)   497 of 500
+  one-tool calls where not (c-)      38 of 500
+  BFCL, right                        893 of 1116
+  wall: ours                         1.0 min
+  wall: onetool                      0.5 min
+  wall: bfcl                         1.7 min
