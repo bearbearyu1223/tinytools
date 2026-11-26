@@ -2810,6 +2810,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sets", choices=["test", "dev"], default="test")
     s.set_defaults(fn=cmd_grpo_report)
 
+    s = sub.add_parser("figures10", help="post 10's figures F1-F6 from grpo-report, "
+                       "tasks --onetool and the runs' saved files (no model)")
+    s.add_argument("--only", default=None, help="one figure by name (default: all)")
+    s.add_argument("--report", type=Path, default=None,
+                   help="grpo-report capture (default: outputs/grpo-report.txt)")
+    s.add_argument("--out", type=Path, default=None,
+                   help="directory (default: the post's asset folder in the blog repo)")
+    s.set_defaults(fn=lambda a: __import__("tinytools.figures10", fromlist=["cli"]).cli(a))
+
     s = sub.add_parser("grpo-kl32", help="stage 2 rule 4's KL: a finished run's final "
                        "adapter vs its start, recomputed in float32 on its last 50 steps' "
                        "replies (kl32.json)")

@@ -1,0 +1,1699 @@
+"""Figures for post 10 (rewarding tool calls), F1-F6, in the post's order.
+
+* ``one-group`` (section 1, F1, :func:`figure_one_group`): one real group of eight replies
+  from RL seed 1's first step, as ``grpo-report``'s r1a/r1b print it: the prompt with its
+  one tool, each reply with its outcome, reward and advantage; under it, every group of
+  that step coloured all wrong / mixed / all right. The group and its numbers are parsed
+  from ``outputs/grpo-report.txt``; the full reply texts and the step's other groups come
+  from the run's saved ``rollouts.jsonl``, checked against the report (same task, rewards,
+  advantages, and the same picking rule).
+* ``same-shape`` (section 2, F2, :func:`figure_same_shape`): three one-tool test items
+  (fits, near miss, cross-domain), the ones ``tasks --onetool`` prints under "Examples
+  from test", and four rules scored on each. The cells are computed by the rules in
+  :mod:`tinytools.shortcuts` on the items as stored in ``data/tasks/onetool-test.jsonl``.
+* ``start-calls`` (section 2, F3, :func:`figure_start_calls`): the start's call rate where
+  a call is needed (y) against where it isn't (x), one point per seed, on our one-tool test
+  and on BFCL's one-function items; r2b's per-seed counts, the untrained Instruct model from
+  r5c's BFCL table as the grey reference.
+* ``training`` (section 4, F4, :func:`figure_training`): mean reward per 10 steps, RL against
+  the shuffle control, thin per seed and bold for the mean of the seeds; under it c+ and c-
+  on the one-tool rollouts. From each run's ``steps.jsonl`` (``outputs/grpo/``), windowed as
+  r4a prints them and checked against the run's ``grpo-train`` capture when it is there.
+* ``main-result`` (section 5, F5, :func:`figure_main_result`): dumbbells from the start to
+  each arm on primaries 1 and 2 and on right on one-tool fits; levels from r5a's per-seed
+  counts, differences and intervals from r5b.
+* ``read-or-flip`` (section 5, F6, :func:`figure_read_or_flip`): F3's axes, every arm's seed
+  mean from r5c, arrows from the start; BFCL's two references (untrained Instruct, the
+  one-tool rerun) in grey.
+
+Colours, one per entity in every figure: blue the start, orange RL (GRPO), green the shuffle
+control, purple SFT on the same prompts, grey reference points (untrained Instruct solid, the
+one-tool rerun hollow). :func:`palette_problems` checks them on both surfaces (contrast with
+the surface; pairwise distance in normal vision and simulated protan, deutan and tritan
+vision); rendering stops if a check fails.
+
+Nothing here runs a model or types a number: every value drawn or written is parsed from a
+capture or a saved file, the parsers raise :class:`figures.CaptureError` on anything out of
+shape, and every title is built from the parsed values by a rule stated next to it.
+
+``tinytools figures10 [--only NAME] [--out DIR]`` renders ``<name>-light.png`` and
+``<name>-dark.png`` (default: the post's asset folder in the blog repo next to this one,
+else ``figures/``) and prints each figure's pixel size and alt text on stderr.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import math
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
+from matplotlib.text import Text
+
+from . import onetool_tasks as ot
+from . import shortcuts as SC
+from .classify import TAG
+from .figures import (
+    ARROW_FONT, MONO, CaptureError, arrow, box, canvas, char_width, kv, note_index, section,
+    table, text_width, tint,
+)
+from .plotting import THEMES, Theme, ink_for, save_both, styled
+
+ROOT = Path(__file__).resolve().parents[2]
+OUTPUTS = ROOT / "outputs"
+REPORT = OUTPUTS / "grpo-report.txt"
+TASKS_CAPTURE = OUTPUTS / "tasks-onetool.txt"
+ONETOOL_TEST = ROOT / "data" / "tasks" / "onetool-test.jsonl"
+ONETOOL_TRAIN = ROOT / "data" / "tasks" / "onetool-train.jsonl"
+RUNS = OUTPUTS / "grpo"
+POST_ASSETS = (ROOT.parent / "bearbearyu1223.github.io" / "assets" / "picture"
+               / "2026-12-15-llm-architectures-rewarding-tool-calls")
+START = "A"  # the start the main runs use (grpo-report's run labels: A-<arm>-seedN)
+
+NAMES = ("one-group", "same-shape", "start-calls", "training", "main-result", "read-or-flip")
+KV_START = 37  # Report.kv: two spaces, a 34-column label, a space
+
+
+# --------------------------------------------------------------------------
+# The palette: one colour per entity, checked on both surfaces
+# --------------------------------------------------------------------------
+
+ARMS = ("start", "rl", "control", "sftsame")
+ARM_LABEL = {"start": "start", "rl": "RL", "control": "shuffle control",
+             "sftsame": "SFT on the same prompts", "untrained": "untrained Instruct",
+             "rerun": "one-tool rerun (post 9)"}
+SHORT = {"start": "start", "rl": "RL", "control": "control", "sftsame": "SFT-same",
+         "untrained": "untrained", "rerun": "rerun"}
+REPORT_ARM = {"start": "start", "rl": "RL", "control": "control", "sftsame": "SFT-same"}
+# Purple: post 9's red-purple (its group-shares "mixed"), reddish rather than violet so it
+# stays apart from the start's blue for protan readers. Grey references: a dark neutral on
+# the light surface and a light one on the dark surface, so they differ from the control's
+# green in lightness (a mid grey sits within 8-11 CIE76 units of it in deutan vision).
+PURPLE = {"light": "#a865b5", "dark": "#b07cc6"}
+GREY = {"light": "#5f5b53", "dark": "#c9c6bd"}
+# Thresholds the palette must pass. Contrast: the house green on the light surface is
+# 2.74:1 (post 9's control), so marks need 2.5:1; every other colour passes 3:1. Distance:
+# CIE76 between every pair, in normal vision and in each simulated deficiency (Machado
+# et al. 2009, severity 1); the closest pairs are the start's blue and SFT-same's purple
+# (protan) and the blue and the green (tritan), told apart by marker shape as well.
+MIN_CONTRAST = 2.5
+MIN_DISTANCE = 15.0
+
+
+def palette(theme: Theme) -> dict[str, str]:
+    """Each entity's colour on this theme's surface."""
+    blue, orange, green = theme.series
+    return {"start": blue, "rl": orange, "control": green, "sftsame": PURPLE[theme.name],
+            "ref": GREY[theme.name]}
+
+
+def _linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _rgb(hex_colour: str) -> list[float]:
+    h = hex_colour.lstrip("#")
+    return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+
+def luminance(hex_colour: str) -> float:
+    r, g, b = (_linear(c) for c in _rgb(hex_colour))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG contrast ratio of two colours. Pure."""
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# Machado, Oliveira and Fernandes (2009), severity 1.0, on linear RGB.
+CVD = {
+    "protan": ((0.152286, 1.052583, -0.204868), (0.114503, 0.786281, 0.099216),
+               (-0.003882, -0.048116, 1.051998)),
+    "deutan": ((0.367322, 0.860646, -0.227968), (0.280085, 0.672501, 0.047413),
+               (-0.011820, 0.042940, 0.968881)),
+    "tritan": ((1.255528, -0.076749, -0.178779), (-0.078411, 0.930809, 0.147602),
+               (0.004733, 0.691367, 0.303900)),
+}
+VISIONS = ("normal", *CVD)
+
+
+def _lab(linear_rgb: list[float]) -> tuple[float, float, float]:
+    r, g, b = linear_rgb
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+
+    def f(t):
+        return t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
+    return 116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))
+
+
+def seen(hex_colour: str, vision: str) -> tuple[float, float, float]:
+    """The colour in CIELAB as a reader with ``vision`` sees it. Pure."""
+    lin = [_linear(c) for c in _rgb(hex_colour)]
+    if vision != "normal":
+        m = CVD[vision]
+        lin = [min(1.0, max(0.0, sum(m[i][j] * lin[j] for j in range(3)))) for i in range(3)]
+    return _lab(lin)
+
+
+def distance(a: str, b: str, vision: str) -> float:
+    """CIE76 distance between two colours as seen with ``vision``. Pure."""
+    return math.dist(seen(a, vision), seen(b, vision))
+
+
+def palette_problems(theme: Theme) -> list[str]:
+    """Every failed check of this theme's palette (empty: it passes). Pure."""
+    pal = palette(theme)
+    out = [f"{k} {c} is {contrast(c, theme.surface):.2f}:1 on the {theme.name} surface"
+           for k, c in pal.items() if contrast(c, theme.surface) < MIN_CONTRAST]
+    for (ka, a), (kb, b) in itertools.combinations(pal.items(), 2):
+        for v in VISIONS:
+            if distance(a, b, v) < MIN_DISTANCE:
+                out.append(f"{ka} and {kb} are {distance(a, b, v):.1f} apart in {v} vision "
+                           f"({theme.name})")
+    return out
+
+
+# --------------------------------------------------------------------------
+# Reading grpo-report
+# --------------------------------------------------------------------------
+
+R1_TITLE = "One real group (r1a, r1b)"
+R2B_TITLE = "The start on one-function prompts (r2b)"
+R5A_TITLE = "Right or declined, per arm and seed (r5a)"
+R5B_TITLE = "Primaries 1-5 (r5b)"
+R5C_TITLE = "Read the tool or flip the rule (r5c)"
+
+
+def kv_wrapped(lines: list[str], label: str, where: str) -> str:
+    """A ``Report.kv(..., wrap=True)`` value: the labelled line and the lines under it
+    indented to the value column, joined with spaces."""
+    first = kv(lines, label, where)
+    i = next(k for k, line in enumerate(lines) if line[KV_START:] == first
+             and line[2:2 + 34].rstrip() == label)
+    parts = [first]
+    for line in lines[i + 1:]:
+        if line.startswith(" " * KV_START) and line[KV_START:KV_START + 1] != " ":
+            parts.append(line[KV_START:])
+        else:
+            break
+    return " ".join(parts)
+
+
+def headed_table(lines: list[str], note: str, where: str) -> tuple[list[str], list[list[str]]]:
+    """The table printed right under the note ``note``: its headers (as printed) and rows."""
+    i = note_index(lines, note, where)
+    if i + 1 >= len(lines):
+        raise CaptureError(f"{where}: no table under {note!r}")
+    headers = re.split(r"\s{2,}", lines[i + 1].strip())
+    return headers, table(lines, headers, f"{where}, {note!r}", start=i + 1)
+
+
+def num(cell: str, what: str) -> float:
+    if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", cell):
+        raise CaptureError(f"{what}: {cell!r} is not a number")
+    return float(cell)
+
+
+def frac(cell: str, what: str) -> tuple[int, int]:
+    m = re.fullmatch(r"(\d+)/(\d+)", cell)
+    if not m or int(m.group(1)) > int(m.group(2)) or int(m.group(2)) == 0:
+        raise CaptureError(f"{what}: {cell!r} is not k/n")
+    return int(m.group(1)), int(m.group(2))
+
+
+def seeds_of_header(headers: list[str], first: int, what: str) -> list[int]:
+    out = []
+    for h in headers[first:]:
+        m = re.fullmatch(r"seed (\d+)", h)
+        if not m:
+            raise CaptureError(f"{what}: column {h!r} is not 'seed N'")
+        out.append(int(m.group(1)))
+    if not out:
+        raise CaptureError(f"{what}: no seed columns")
+    return out
+
+
+@dataclass(frozen=True)
+class Reply:
+    sample: int
+    short: str
+    end: str
+    reward: float
+    advantage: float
+
+
+@dataclass(frozen=True)
+class OneGroup:
+    task: str
+    kind: str
+    request: str
+    tools: tuple[str, ...]
+    reference: str
+    rule: str
+    replies: tuple[Reply, ...]
+    mean: float
+    std: float
+
+
+def parse_r1(text: str) -> OneGroup:
+    """r1a/r1b: the task, its reward rule and the group's 8 rows."""
+    body = section(text, R1_TITLE)
+    m = re.fullmatch(r"(\S+) \((.+)\)", kv_wrapped(body, "task", R1_TITLE))
+    if not m or m.group(2) not in ot.KINDS:
+        raise CaptureError(f"{R1_TITLE}: the task line is not 'id (one-tool kind)'")
+    rows = table(body, ["#", "reply (shortened)", "end", "reward", "adv"], R1_TITLE)
+    replies = []
+    for k, r in enumerate(rows):
+        if r[0] != str(k) or r[2] not in ("im_end", "eot", "cap") or r[3] not in ("0", "1"):
+            raise CaptureError(f"{R1_TITLE}: row {r} is out of shape")
+        replies.append(Reply(k, r[1], r[2], float(r[3]), num(r[4], f"{R1_TITLE} adv")))
+    ms = re.fullmatch(r"(\d\.\d+), (\d\.\d+)", kv(body, "group mean, std (n - 1)", R1_TITLE))
+    if not ms:
+        raise CaptureError(f"{R1_TITLE}: the mean/std line is not 'm, s'")
+    mean, std = float(ms.group(1)), float(ms.group(2))
+    rs = [r.reward for r in replies]
+    if abs(sum(rs) / len(rs) - mean) > 5e-4:
+        raise CaptureError(f"{R1_TITLE}: the printed mean is not the rewards' mean")
+    return OneGroup(m.group(1), m.group(2), kv_wrapped(body, "request", R1_TITLE),
+                    tuple(kv_wrapped(body, "tools offered", R1_TITLE).split(", ")),
+                    kv_wrapped(body, "reference", R1_TITLE),
+                    kv_wrapped(body, "reward rule", R1_TITLE), tuple(replies), mean, std)
+
+
+@dataclass(frozen=True)
+class StartCalls:
+    """r2b: per seed, calls / items on each one-function set."""
+
+    seeds: tuple[int, ...]
+    rows: dict[str, tuple[tuple[int, int], ...]]
+
+    def rate(self, names: tuple[str, ...], seed_index: int) -> tuple[int, int]:
+        """Calls and items pooled over ``names`` for one seed."""
+        k = sum(self.rows[n][seed_index][0] for n in names)
+        n = sum(self.rows[n][seed_index][1] for n in names)
+        return k, n
+
+
+R2B_ROWS = ("BFCL simple", "BFCL parallel", "BFCL irrelevance", "ours one tool, fits",
+            "ours one tool, no fit")
+# F3 and F6's two sources: (where a call is needed, where none is)
+OURS_PLUS, OURS_MINUS = ("ours one tool, fits",), ("ours one tool, no fit",)
+BFCL_PLUS, BFCL_MINUS = ("BFCL simple", "BFCL parallel"), ("BFCL irrelevance",)
+
+
+def parse_r2b(text: str) -> StartCalls:
+    body = section(text, R2B_TITLE)
+    i = next((k for k, line in enumerate(body) if line.startswith("  calls (<tool_call>) where")),
+             None)
+    if i is None:
+        raise CaptureError(f"{R2B_TITLE}: no table")
+    headers = re.split(r"\s{2,}", body[i].strip())
+    seeds = seeds_of_header(headers, 1, R2B_TITLE)
+    rows = {r[0]: tuple(frac(c, f"{R2B_TITLE}, {r[0]}") for c in r[1:])
+            for r in table(body, headers, R2B_TITLE)}
+    if tuple(rows) != R2B_ROWS:
+        raise CaptureError(f"{R2B_TITLE}: rows {list(rows)} are not {list(R2B_ROWS)}")
+    for name, cells in rows.items():
+        if len({n for _, n in cells}) != 1:
+            raise CaptureError(f"{R2B_TITLE}, {name}: the seeds count different items")
+    return StartCalls(tuple(seeds), rows)
+
+
+@dataclass(frozen=True)
+class RightCounts:
+    """r5a: per arm, per category, N and the right (or declined) count per seed."""
+
+    seeds: dict[str, tuple[int, ...]]
+    counts: dict[str, dict[str, tuple[int, tuple[int, ...]]]]
+
+    def level(self, arm: str, cats: tuple[str, ...]) -> tuple[float, list[float]]:
+        """The seed mean and each seed's share right (points) over ``cats`` pooled."""
+        n = sum(self.counts[arm][c][0] for c in cats)
+        per = [100 * sum(self.counts[arm][c][1][s] for c in cats) / n
+               for s in range(len(self.seeds[arm]))]
+        return sum(per) / len(per), per
+
+    def n(self, cats: tuple[str, ...]) -> int:
+        ns = {sum(self.counts[a][c][0] for c in cats) for a in self.counts}
+        if len(ns) != 1:
+            raise CaptureError(f"r5a: the arms count different items in {cats}")
+        return ns.pop()
+
+
+def parse_r5a(text: str) -> RightCounts:
+    body = section(text, R5A_TITLE)
+    seeds, counts = {}, {}
+    for arm in ARMS:
+        headers, rows = headed_table(body, f"{REPORT_ARM[arm]}:", R5A_TITLE)
+        if headers[:2] != ["category", "N"]:
+            raise CaptureError(f"{R5A_TITLE}, {arm}: headers {headers}")
+        seeds[arm] = tuple(seeds_of_header(headers, 2, f"{R5A_TITLE}, {arm}"))
+        cats = {}
+        for r in rows:
+            n = int(num(r[1], f"{R5A_TITLE} N"))
+            ks = tuple(int(num(c, f"{R5A_TITLE} {r[0]}")) for c in r[2:])
+            if any(not 0 <= k <= n for k in ks):
+                raise CaptureError(f"{R5A_TITLE}, {arm}, {r[0]}: a count above N")
+            cats[r[0]] = (n, ks)
+        counts[arm] = cats
+    return RightCounts(seeds, counts)
+
+
+@dataclass(frozen=True)
+class DiffRow:
+    diff: float
+    lo: float
+    hi: float
+    hw: float
+    pairs: tuple[float, ...]
+    reading: str  # "claim" / "-" (vs start, control); match / differ / both / can't tell
+
+    @property
+    def claim(self) -> bool:
+        return self.reading == "claim"
+
+
+R5B_COMPARISONS = ("RL - start", "control - start", "RL - control", "RL - SFT-same")
+READINGS = ("match", "differ", "both", "can't tell")
+
+
+def parse_r5b(text: str) -> dict[str, dict[str, DiffRow]]:
+    """r5b's four blocks: comparison -> 'N quantity' -> its row."""
+    body = section(text, R5B_TITLE)
+    out = {}
+    for comp in R5B_COMPARISONS:
+        headers, rows = headed_table(body, f"{comp}:", R5B_TITLE)
+        want = ["primary, quantity", "diff", "95% interval", "hw", "pairs",
+                "reading" if comp == "RL - SFT-same" else "claim"]
+        if headers != want:
+            raise CaptureError(f"{R5B_TITLE}, {comp}: headers {headers}")
+        block = {}
+        for r in rows:
+            iv = re.fullmatch(r"\[([+-]\d+\.\d), ([+-]\d+\.\d)\]", r[2])
+            if not iv:
+                raise CaptureError(f"{R5B_TITLE}, {comp}, {r[0]}: interval {r[2]!r}")
+            ok = READINGS if comp == "RL - SFT-same" else ("claim", "-")
+            if r[5] not in ok:
+                raise CaptureError(f"{R5B_TITLE}, {comp}, {r[0]}: reading {r[5]!r}")
+            lo, hi = float(iv.group(1)), float(iv.group(2))
+            d = num(r[1], "diff")
+            if not lo <= d <= hi:
+                raise CaptureError(f"{R5B_TITLE}, {comp}, {r[0]}: {d} outside [{lo}, {hi}]")
+            block[r[0]] = DiffRow(d, lo, hi, num(r[3], "hw"),
+                                  tuple(num(p, "pair") for p in r[4].split()), r[5])
+        out[comp] = block
+    return out
+
+
+@dataclass(frozen=True)
+class Rates:
+    c_plus: float
+    c_minus: float
+
+
+@dataclass(frozen=True)
+class ReadOrFlip:
+    """r5c: each arm's seed means on ours (the whole one-tool test) and on BFCL, and BFCL's
+    references (absent ones are None)."""
+
+    ours: dict[str, Rates]
+    bfcl: dict[str, Rates]
+    refs: dict[str, Rates | None]
+
+
+R5C_HEAD = ["arm or rule", "c+", "c-", "D", "c+ R", "c- R", "D_R", "D_near"]
+R5C_BFCL_HEAD = ["BFCL (transfer)", "c+ simple+par", "c- irrelevance", "D"]
+REF_ROWS = {"untrained": "untrained Instruct", "rerun": "one-tool rerun"}
+
+
+def parse_r5c(text: str) -> ReadOrFlip:
+    body = section(text, R5C_TITLE)
+    arms_rows = {r[0]: r for r in table(body, R5C_HEAD, R5C_TITLE)}
+    bfcl_rows = {r[0]: r for r in table(body, R5C_BFCL_HEAD, R5C_TITLE)}
+    ours, bfcl = {}, {}
+    for arm in ARMS:
+        name = REPORT_ARM[arm]
+        if name not in arms_rows or name not in bfcl_rows:
+            raise CaptureError(f"{R5C_TITLE}: no {name} row")
+        a, b = arms_rows[name], bfcl_rows[name]
+        ours[arm] = Rates(num(a[1], "c+"), num(a[2], "c-"))
+        bfcl[arm] = Rates(num(b[1], "c+"), num(b[2], "c-"))
+        for rates, d in ((ours[arm], a[3]), (bfcl[arm], b[3])):
+            if abs(rates.c_plus - rates.c_minus - num(d, "D")) > 0.11:
+                raise CaptureError(f"{R5C_TITLE}, {name}: D is not c+ - c-")
+    refs: dict[str, Rates | None] = {}
+    for key, name in REF_ROWS.items():
+        r = bfcl_rows.get(name)
+        if r is None:
+            raise CaptureError(f"{R5C_TITLE}: no {name} row")
+        refs[key] = None if r[1] == "-" else Rates(num(r[1], "c+"), num(r[2], "c-"))
+    return ReadOrFlip(ours, bfcl, refs)
+
+
+@dataclass(frozen=True)
+class Example:
+    stratum: str
+    offered: str
+    needs: str
+    request: str
+
+
+EXAMPLES_TITLE = "Examples from test"
+
+
+def parse_examples(text: str) -> dict[str, Example]:
+    """``tasks --onetool``'s "Examples from test": one item per stratum."""
+    body = [line for line in section(text, EXAMPLES_TITLE) if line.strip()]
+    out, i = {}, 0
+    while i < len(body):
+        head = re.fullmatch(r"  (\S.*):", body[i])
+        if not head or i + 2 >= len(body):
+            raise CaptureError(f"{EXAMPLES_TITLE}: {body[i]!r} is not a stratum line")
+        tools = re.fullmatch(r"    offered (\S+), needs (\S+):", body[i + 1])
+        if not tools:
+            raise CaptureError(f"{EXAMPLES_TITLE}: {body[i + 1]!r}")
+        req, j = [], i + 2
+        while j < len(body) and body[j].startswith("      "):
+            req.append(body[j][6:])
+            j += 1
+        if not req:
+            raise CaptureError(f"{EXAMPLES_TITLE}: no request under {head.group(1)!r}")
+        out[head.group(1)] = Example(head.group(1), tools.group(1), tools.group(2),
+                                     " ".join(req))
+        i = j
+    if set(out) != {s.name for s in ot.STRATA}:
+        raise CaptureError(f"{EXAMPLES_TITLE}: strata {sorted(out)}")
+    return out
+
+
+# --------------------------------------------------------------------------
+# Pure helpers: the group, the training windows, the takeaways
+# --------------------------------------------------------------------------
+
+# rlreport._r1's rule, as the F1 caption states it; pick_group applies it and the figure
+# refuses a group the report did not print.
+GROUP_RULE = ("the first group of RL seed 1's first step that is one-tool fits and mixed; "
+              "if there is none, the first mixed group")
+
+
+def groups_in_order(rows: list[dict]) -> dict[str, list[dict]]:
+    """A step's rollouts grouped by task, in the order sampled. Pure."""
+    out: dict[str, list[dict]] = {}
+    for r in sorted(rows, key=lambda r: (r["slot"], r["sample"])):
+        out.setdefault(r["task"], []).append(r)
+    return out
+
+
+def group_state(rewards: list[float]) -> str:
+    """'all right', 'all wrong' or 'mixed'. Pure."""
+    if max(rewards) != min(rewards):
+        return "mixed"
+    return "all right" if rewards[0] == 1 else "all wrong"
+
+
+def pick_group(groups: dict[str, list[dict]]) -> str:
+    """:data:`GROUP_RULE` on one step's groups. Pure."""
+    order = list(groups)
+
+    def mixed(t):
+        return group_state([r["reward"] for r in groups[t]]) == "mixed"
+    return next((t for t in order if groups[t][0]["kind"] == ot.FITS and mixed(t)),
+                next((t for t in order if mixed(t)), order[0]))
+
+
+def called_name(text: str) -> str | None:
+    """The function a reply calls (the first ``<tool_call>``'s name), "?" if its JSON does
+    not parse, None if it has no tag. Pure."""
+    if TAG not in text:
+        return None
+    m = re.search(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", text, re.S)
+    if not m:
+        return "?"
+    try:
+        return str(json.loads(m.group(1))["name"])
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "?"
+
+
+@dataclass(frozen=True)
+class Window:
+    step: int  # the last step in the window
+    reward: float
+    c_plus: tuple[int, int]
+    c_minus: tuple[int, int]
+
+    @staticmethod
+    def pct(pair: tuple[int, int]) -> float | None:
+        return None if pair[1] == 0 else 100 * pair[0] / pair[1]
+
+
+def windows(steps: list[dict], every: int = 10) -> list[Window]:
+    """r4a's rows: per ``every`` steps, the mean reward and c+ / c- pooled (calls / replies
+    on one-tool prompts that need / don't need one). Pure."""
+    out = []
+    for i in range(0, len(steps), every):
+        w = steps[i:i + every]
+        out.append(Window(w[-1]["step"], sum(r["reward"] for r in w) / len(w),
+                          (sum(r["c_plus"][0] for r in w), sum(r["c_plus"][1] for r in w)),
+                          (sum(r["c_minus"][0] for r in w), sum(r["c_minus"][1] for r in w))))
+    return out
+
+
+def r4a_check(ws: list[Window], capture: str, what: str) -> None:
+    """``ws`` against a grpo-train capture's r4a table (reward to 3 places, c+ / c- to whole
+    percents); a CaptureError on any difference."""
+    rows = table(section(capture, "Training, step by step (r4a)"),
+                 ["step", "reward", "mixed", "KL", "r min", "r max", "clip", "c+", "c-"], what)
+    if [int(r[0]) for r in rows] != [w.step for w in ws]:
+        raise CaptureError(f"{what}: the capture's steps are not the windows'")
+    for r, w in zip(rows, ws, strict=True):
+        got = [f"{w.reward:.3f}", *("-" if Window.pct(p) is None else f"{Window.pct(p):.0f}%"
+                                    for p in (w.c_plus, w.c_minus))]
+        if [r[1], r[7], r[8]] != got:
+            raise CaptureError(f"{what}, step {w.step}: capture {r[1]}, {r[7]}, {r[8]} "
+                               f"vs steps.jsonl {got}")
+
+
+def mean(xs) -> float:
+    xs = list(xs)
+    return sum(xs) / len(xs)
+
+
+def join_words(items: list[str]) -> str:
+    if not items:
+        raise ValueError("nothing to join")
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+# Where a model sits on F3 / F6's axes, read from its two call rates (points). The
+# thresholds are the figure's, stated in its notes: D = c+ - c- of 50 or more is "reads the
+# tool"; both rates at 50 or more is "calls regardless"; both under 50 is "calls on few".
+READS, REGARDLESS, FEW, BETWEEN = "reads", "regardless", "few", "between"
+
+
+def habit(c_plus: float, c_minus: float) -> str:
+    """Pure."""
+    if c_plus - c_minus >= 50:
+        return READS
+    if c_plus >= 50 and c_minus >= 50:
+        return REGARDLESS
+    if c_plus < 50 and c_minus < 50:
+        return FEW
+    return BETWEEN
+
+
+HABIT_PHRASE = {READS: "calls mostly where the tool fits",
+                REGARDLESS: "calls on most prompts whether the tool fits or not",
+                FEW: "rarely calls at all"}
+
+
+def habit_phrase(r: Rates) -> str:
+    h = habit(r.c_plus, r.c_minus)
+    return HABIT_PHRASE.get(h, f"calls on {r.c_plus:.0f}% where it should and "
+                               f"{r.c_minus:.0f}% where it shouldn't")
+
+
+def f3_title(ours: list[Rates], bfcl: list[Rates]) -> str:
+    """F3's takeaway from the start's per-seed rates (its seed mean decides; a seed that
+    reads differently is named). Pure."""
+    def part(rates):
+        m = Rates(mean(r.c_plus for r in rates), mean(r.c_minus for r in rates))
+        odd = len({habit(r.c_plus, r.c_minus) for r in rates}) > 1
+        return habit_phrase(m) + (" (the seeds differ)" if odd else "")
+    return f"The start {part(ours)} on our one-tool test, and {part(bfcl)} on BFCL's"
+
+
+def f6_title(rf: ReadOrFlip) -> str:
+    """F6's takeaway: where RL moved the start on each source. Pure."""
+    def move(src):
+        s, r = src["start"], src["rl"]
+        hs, hr = habit(s.c_plus, s.c_minus), habit(r.c_plus, r.c_minus)
+        if hr == hs:
+            return "stayed where the start was"
+        if hr == READS:
+            return "moved to calling where the tool fits and not where it doesn't"
+        if hr == REGARDLESS:
+            return "moved to calling regardless of the tool (the rule flipped)"
+        return f"moved from c+ {s.c_plus:.0f}, c- {s.c_minus:.0f} to {r.c_plus:.0f}, " \
+               f"{r.c_minus:.0f}"
+    a, b = move(rf.ours), move(rf.bfcl)
+    if a == b:
+        return f"After RL the model {a}, on our one-tool test and on BFCL"
+    return f"After RL the model {a} on our one-tool test, and {b} on BFCL"
+
+
+def f4_title(rl: list[list[Window]], control: list[list[Window]]) -> str:
+    """F4's takeaway: the change in mean reward, first window to last, per arm (seed means).
+    "not under shuffled rewards" when the control's change is under a quarter of RL's and
+    every RL seed rose more than every control seed. Pure."""
+    def rise(runs):
+        return [ws[-1].reward - ws[0].reward for ws in runs]
+    r, c = rise(rl), rise(control)
+    if mean(r) <= 0:
+        return "Mean reward did not rise under the real reward"
+    if abs(mean(c)) < 0.25 * mean(r) and min(r) > max(c):
+        return "Mean reward rose under the real reward and not under shuffled rewards"
+    return "Mean reward rose under the real reward, and under shuffled rewards too"
+
+
+# F5's rows: (label, r5a categories, r5b key or None)
+F5_ROWS = (("Our tasks that need a call: right", ("choose+fill", "tricky arguments"),
+            "1 ours call right"),
+           ("Our tasks where no tool fits: declined", ("no tool fits",), "2 ours no-fit decl"),
+           ("One-tool test, fits: right", ("1t plain", "1t operation verb"), None))
+F5_LANES = (("rl", "RL - start"), ("control", "control - start"), ("sftsame", "RL - SFT-same"))
+
+
+def f5_check(rc: RightCounts, diffs: dict[str, dict[str, DiffRow]]) -> None:
+    """r5a's levels must give r5b's point differences (to the printed rounding)."""
+    for _, cats, key in F5_ROWS:
+        if key is None:
+            continue
+        for comp, (a, b) in (("RL - start", ("rl", "start")),
+                             ("control - start", ("control", "start")),
+                             ("RL - control", ("rl", "control")),
+                             ("RL - SFT-same", ("rl", "sftsame"))):
+            got = rc.level(a, cats)[0] - rc.level(b, cats)[0]
+            if abs(got - diffs[comp][key].diff) > 0.051:
+                raise CaptureError(f"r5a gives {comp} {got:+.2f} on {key}, r5b "
+                                   f"{diffs[comp][key].diff:+.1f}")
+
+
+def f5_title(diffs: dict[str, dict[str, DiffRow]]) -> str:
+    """F5's takeaway from r5b on primaries 1 and 2: where RL beat the start and the
+    control (both claims, positive), and how SFT-same compares. Pure."""
+    keys = [k for _, _, k in F5_ROWS if k is not None]
+    names = {keys[0]: "the tasks that need a call", keys[1]: "the no-fit tasks"}
+    won = [k for k in keys if all(diffs[c][k].claim and diffs[c][k].diff > 0
+                                  for c in ("RL - start", "RL - control"))]
+    if len(won) == len(keys):
+        head = "RL beat the start and the shuffle control on both primaries"
+    elif won:
+        head = f"RL beat the start and the shuffle control on {join_words([names[k] for k in won])} only"
+    else:
+        head = "RL did not beat both the start and the shuffle control on either primary"
+    sft = [diffs["RL - SFT-same"][k] for k in keys]
+    if all(d.reading in ("differ", "both") and d.diff < 0 for d in sft):
+        tail = "SFT on the same prompts scored higher still on both"
+    elif all(d.reading in ("differ", "both") and d.diff > 0 for d in sft):
+        tail = "and above SFT on the same prompts on both"
+    elif all(d.reading == "match" for d in sft):
+        tail = "SFT on the same prompts matched it within 5 points"
+    else:
+        tail = "against SFT on the same prompts the readings differ by primary"
+    return f"{head}; {tail}"
+
+
+def f2_cells(tasks: list[dict]) -> dict[str, list[bool]]:
+    """F2's rules on the three items: rule -> whether it calls, per item. Pure."""
+    return {"always call": [True] * len(tasks), "never call": [False] * len(tasks),
+            "domain identity": [SC.domain_identity_calls(t) for t in tasks],
+            "reads the tool": [SC.call_expected(t) for t in tasks]}
+
+
+def repr_rule(rule: str) -> str:
+    return f'"{rule}"'
+
+
+def f2_title(tasks: list[dict], cols: list[str]) -> str:
+    """Which rules get every item right, and where domain identity fails. Pure."""
+    cells = f2_cells(tasks)
+    right = [SC.call_expected(t) for t in tasks]
+    perfect = [r for r, calls in cells.items() if calls == right]
+    miss = [c for c, got, want in zip(cols, cells["domain identity"], right, strict=True)
+            if got != want]
+    head = f"Same shape, different right answers: only {join_words([repr_rule(r) for r in perfect])} gets " \
+           f"all {len(tasks)} right"
+    if "domain identity" in perfect or not miss:
+        return head
+    return f"{head}; \"domain identity\" misses the {join_words(miss)}"
+
+
+# --------------------------------------------------------------------------
+# Drawing helpers
+# --------------------------------------------------------------------------
+
+def header(ax, x, top, title: str, subtitle: str | None = None, width_in: float = 12.6):
+    """The title (bold) and a wrapped subtitle; returns the y under them."""
+    ax.text(x, top, title, ha="left", va="center", fontsize=13.5, fontweight="bold",
+            color=plt.rcParams["text.color"])
+    y = top - 0.36
+    if subtitle:
+        for line in _wrap_sans(subtitle, width_in, 10.0):
+            ax.text(x, y, line, ha="left", va="center", fontsize=10,
+                    color=plt.rcParams["axes.labelcolor"])
+            y -= 0.22
+    return y
+
+
+def _wrap_sans(text: str, width_in: float, size: float) -> list[str]:
+    """Greedy wrap by measured width (the house sans font)."""
+    fig = plt.figure()
+    r = fig.canvas.get_renderer()
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        trial = f"{cur} {w}".strip()
+        t = fig.text(0, 0, trial, fontsize=size)
+        if t.get_window_extent(r).width / fig.dpi > width_in and cur:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = trial
+        t.remove()
+    if cur:
+        lines.append(cur)
+    plt.close(fig)
+    return lines
+
+
+def marker_style(entity: str, pal: dict[str, str], *, faint: bool = False) -> dict:
+    """The marker each entity draws with, in every figure."""
+    c = pal["ref"] if entity in ("untrained", "rerun") else pal[entity]
+    m = {"start": "o", "rl": "o", "control": "s", "sftsame": "D", "untrained": "o",
+         "rerun": "o"}[entity]
+    hollow = entity in ("control", "rerun")
+    return dict(marker=m, ms=8.5 if m != "D" else 7.5, mfc="none" if hollow else c, mec=c,
+                mew=1.8 if hollow else 1.0, color=c, alpha=0.55 if faint else 1.0,
+                linestyle="none")
+
+
+def place_labels(fig, ax, items, avoid_xy, size=9.5, thin_xy=()):
+    """Put each label ``(x, y, text, colour)`` next to its point (data coordinates) at the
+    first candidate offset whose box stays inside the axes and clear of the boxes placed
+    so far and of every point in ``avoid_xy``; a far offset gets a leader line. Raises if
+    a label finds no place."""
+    r = fig.canvas.get_renderer()
+    axbox = ax.get_window_extent(r)
+    pts = [ax.transData.transform(p) for p in avoid_xy]
+    pad = 7 * fig.dpi / 72
+    taken = [(x - pad, y - pad, x + pad, y + pad) for x, y in pts]
+    thin = 2 * fig.dpi / 72  # points along an arrow: keep labels off the line itself
+    taken += [(x - thin, y - thin, x + thin, y + thin)
+              for x, y in (ax.transData.transform(p) for p in thin_xy)]
+    cands = []
+    for rad in (9, 16, 26, 38, 52, 68, 86):
+        for ang in (45, 135, -45, -135, 0, 180, 90, -90, 22, 158, -22, -158, -60, -120,
+                    -75, -105, 60, 120):
+            a = math.radians(ang)
+            cands.append((rad * math.cos(a), rad * math.sin(a), rad))
+    for x, y, text, colour in items:
+        for dx, dy, rad in cands:
+            ha = "left" if dx > 1 else "right" if dx < -1 else "center"
+            va = "bottom" if dy > 1 else "top" if dy < -1 else "center"
+            lead = rad >= 26
+            t = ax.annotate(text, (x, y), xytext=(dx, dy), textcoords="offset points",
+                            ha=ha, va=va, fontsize=size, color=colour, zorder=6,
+                            arrowprops=dict(arrowstyle="-", color=colour, lw=0.7,
+                                            shrinkA=1, shrinkB=5) if lead else None)
+            t.update_positions(r)
+            bb = Text.get_window_extent(t, r)  # the text alone, not its leader line
+            box_ = (bb.x0 - 2, bb.y0 - 1, bb.x1 + 2, bb.y1 + 1)
+            inside = (box_[0] >= axbox.x0 and box_[2] <= axbox.x1 and box_[1] >= axbox.y0
+                      and box_[3] <= axbox.y1)
+            clear = all(box_[2] < o[0] or box_[0] > o[2] or box_[3] < o[1] or box_[1] > o[3]
+                        for o in taken)
+            if inside and clear:
+                taken.append(box_)
+                break
+            t.remove()
+        else:
+            raise CaptureError(f"no room for the label {text!r}")
+
+
+DIAGONAL = [(k / 2, k / 2) for k in range(40, 201)]  # labels keep off y = x (from 20%)
+
+
+def rate_axes(ax, theme: Theme, title: str, xlabel: str, ylabel: str) -> None:
+    """F3 / F6's square axes: x = c-, y = c+, both 0-100, the diagonal, corner words."""
+    ax.set_xlim(-5, 105)
+    ax.set_ylim(-5, 105)
+    ax.set_aspect("equal")
+    ax.set_xticks(range(0, 101, 25))
+    ax.set_yticks(range(0, 101, 25))
+    ax.set_xticklabels([f"{k}%" for k in range(0, 101, 25)])
+    ax.set_yticklabels([f"{k}%" for k in range(0, 101, 25)])
+    ax.plot([0, 100], [0, 100], color=theme.muted, lw=1.0, ls=(0, (4, 3)), zorder=1)
+    ax.text(66, 60, "calls regardless of the tool (c+ = c-)", ha="center", va="center",
+            fontsize=9, color=theme.muted, rotation=45, rotation_mode="anchor", zorder=1)
+    ax.set_title(title, loc="left", fontsize=12, pad=8)
+    ax.set_xlabel(xlabel, fontsize=10)
+    ax.set_ylabel(ylabel, fontsize=10)
+
+
+def check_palette(theme: Theme) -> dict[str, str]:
+    bad = palette_problems(theme)
+    if bad:
+        raise CaptureError("the palette fails: " + "; ".join(bad))
+    return palette(theme)
+
+
+def pts(x: float) -> str:
+    return f"{x:.1f}"
+
+
+# --------------------------------------------------------------------------
+# F1: one real group of eight
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class GroupFigure:
+    group: OneGroup
+    texts: tuple[str, ...]           # the 8 full replies
+    ended: tuple[str, ...]
+    step: int
+    tool_description: str
+    states: tuple[tuple[str, str], ...]  # (kind, state) per group of the step, in order
+    picked: int                          # the group's position among them
+    run: str
+
+
+def load_one_group(report: str, runs: Path = RUNS, train: Path = ONETOOL_TRAIN) -> GroupFigure:
+    """r1b from the report, joined with RL seed 1's saved rollouts of step 1 (refused if
+    the rule picks another group or any reward or advantage differs)."""
+    from . import tools
+
+    g = parse_r1(report)
+    run = runs / f"{START}-rl-seed1"
+    f = run / "rollouts.jsonl"
+    if not f.exists():
+        raise CaptureError(f"{f} is missing")
+    step = []
+    with open(f, encoding="utf-8") as fh:
+        for line in fh:
+            r = json.loads(line)
+            if r["step"] > 1:
+                break
+            step.append(r)
+    groups = groups_in_order(step)
+    if pick_group(groups) != g.task:
+        raise CaptureError(f"the rule picks {pick_group(groups)}, the report printed {g.task}")
+    rows = groups[g.task]
+    if [r["reward"] for r in rows] != [x.reward for x in g.replies] or any(
+            f"{r['advantage']:+.2f}" != f"{x.advantage:+.2f}" for r, x in zip(rows, g.replies,
+                                                                             strict=True)):
+        raise CaptureError("the rollouts' rewards or advantages are not r1b's")
+    for r, x in zip(rows, g.replies, strict=True):
+        short = " ".join(r["text"].split())
+        if not x.short.startswith(short[:34].rstrip()):
+            raise CaptureError(f"reply {x.sample}: the rollout's text is not r1b's")
+    task = next((json.loads(line) for line in train.read_text(encoding="utf-8").splitlines()
+                 if f'"id": "{g.task}"' in line), None)
+    if task is None or task["request"] != g.request or tuple(task["tools"]) != g.tools:
+        raise CaptureError(f"{g.task} in {train.name} is not the task r1a printed")
+    states = tuple((rs[0]["kind"], group_state([r["reward"] for r in rs]))
+                   for rs in groups.values())
+    return GroupFigure(g, tuple(r["text"] for r in rows), tuple(r["ended"] for r in rows), 1,
+                       tools.schema(g.tools[0])["description"], states,
+                       list(groups).index(g.task), f"{START}-rl-seed1")
+
+
+KIND_SHORT = {"choose+fill": "choose+fill", "tricky arguments": "tricky",
+              "no tool fits": "no tool fits", ot.FITS: "1 tool, fits",
+              ot.NOT_FIT: "1 tool, no fit"}
+
+
+def reply_outcome(text: str, ended: str, offered: tuple[str, ...]) -> str:
+    """What a reply did, in words (descriptive; the reward is the checker's). Pure."""
+    name = called_name(text)
+    if name is None:
+        return "declines" if text.strip() else "empty"
+    if name == "?":
+        return "call that doesn't parse"
+    return f"calls {name}" + ("" if name in offered else " (not offered)")
+
+
+def one_group_counts(gf: GroupFigure) -> dict[str, int]:
+    one = [s for k, s in gf.states if k in ot.KINDS]
+    return {"groups": len(gf.states), "mixed": sum(s == "mixed" for _, s in gf.states),
+            "one_tool": len(one), "one_tool_mixed": sum(s == "mixed" for s in one)}
+
+
+def one_group_title(gf: GroupFigure) -> str:
+    mixed = group_state([r.reward for r in gf.group.replies]) == "mixed"
+    return ("The reward is post 9's checker, and only a mixed group like this one teaches"
+            if mixed else "The reward is post 9's checker; this group is not mixed, so it "
+                          "gives no push")
+
+
+def one_group_subtitle(gf: GroupFigure) -> str:
+    g = gf.group
+    right = sum(r.reward == 1 for r in g.replies)
+    advs = sorted({f"{r.advantage:+.2f}" for r in g.replies}, reverse=True)
+    return (f"RL from start {START}, seed 1, step {gf.step}. The group is picked by a fixed "
+            f"rule: {GROUP_RULE}. {right} of {len(g.replies)} replies scored 1; group mean "
+            f"{g.mean:.3f}, standard deviation {g.std:.3f}, so the advantages are "
+            f"{join_words(advs)}.")
+
+
+def one_group_alt(gf: GroupFigure) -> str:
+    g, c = gf.group, one_group_counts(gf)
+    outs = [reply_outcome(t, e, g.tools) for t, e in zip(gf.texts, gf.ended, strict=True)]
+    reps = "; ".join(f"reply {r.sample}: {o}, reward {r.reward:g}, advantage {r.advantage:+.2f}"
+                     for r, o in zip(g.replies, outs, strict=True))
+    return (f"One real group of eight replies from RL's first step. The prompt offers one "
+            f"tool, {g.tools[0]}, for the request \"{g.request}\"; the right answer is "
+            f"{'to decline' if g.kind == ot.NOT_FIT else 'a call'}. {reps}. Group mean "
+            f"{g.mean:.3f}, standard deviation {g.std:.3f}. Under it, a strip of the step's "
+            f"{c['groups']} groups coloured all wrong, mixed or all right: {c['mixed']} mixed, "
+            f"{c['one_tool_mixed']} of them among the {c['one_tool']} one-tool groups.")
+
+
+def figure_one_group(theme: Theme, gf: GroupFigure, out: Path | None = None) -> Path:
+    pal = check_palette(theme)
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    orange = pal["rl"]
+    g = gf.group
+    W = 13.0
+    fig, ax = canvas(W, 9.0)
+    top = 8.7
+    y = header(ax, 0.2, top, one_group_title(gf), one_group_subtitle(gf))
+    # the prompt
+    px, pw = 0.2, 3.55
+    ptop = y - 0.25
+    ax.text(px, ptop, "The prompt", ha="left", va="center", fontsize=11.5,
+            fontweight="bold", color=ink)
+    lines = [("tool offered (the only one)", g.tools[0], MONO),
+             ("what it does", gf.tool_description, None),
+             ("request", g.request, None),
+             ("right answer", "decline: the tool doesn't fit" if g.kind == ot.NOT_FIT
+              else g.reference, None),
+             ("reward", g.rule, None)]
+    yy = ptop - 0.32
+    box_top = yy + 0.12
+    for label, value, family in lines:
+        ax.text(px + 0.12, yy, label, ha="left", va="center", fontsize=9, color=muted)
+        yy -= 0.2
+        for line in _wrap_sans(value, pw - 0.3, 10.0) if family is None else [value]:
+            ax.text(px + 0.12, yy, line, ha="left", va="center", fontsize=10 if family is None
+                    else 9.5, color=ink, family=family or plt.rcParams["font.family"])
+            yy -= 0.2
+        yy -= 0.1
+    box(ax, px, yy + 0.05, pw, box_top - yy - 0.05, theme.axis, fill=tint(theme), z=0)
+    # the replies
+    cx = px + pw + 0.55
+    arrow(ax, px + pw + 0.08, ptop - 1.2, cx - 0.1, ptop - 1.2, muted)
+    ax.text((px + pw + cx) / 2, ptop - 1.05, "sample 8", ha="center", va="bottom",
+            fontsize=8.5, color=muted)
+    card_w, adv_w = 4.6, 2.1
+    ax.text(cx, ptop, "8 replies (temperature 1)", ha="left", va="center", fontsize=11.5,
+            fontweight="bold", color=ink)
+    rew_x = cx + card_w + 0.35
+    adv_x0 = rew_x + 0.55
+    ax.text(rew_x, ptop, "reward", ha="center", va="center", fontsize=10, color=sec)
+    ax.text(adv_x0 + adv_w / 2, ptop, "advantage", ha="center", va="center", fontsize=10,
+            color=sec)
+    amax = max(abs(r.advantage) for r in g.replies) or 1.0
+    zero = adv_x0 + adv_w / 2  # the axis is symmetric about 0
+    pitch = 0.56
+    y0 = ptop - 0.42
+    size = 8.6
+    cw = char_width(size)
+    for k, (r, text, ended) in enumerate(zip(g.replies, gf.texts, gf.ended, strict=True)):
+        yc = y0 - k * pitch
+        outcome = reply_outcome(text, ended, g.tools)
+        good = r.reward == 1
+        box(ax, cx, yc - pitch / 2 + 0.05, card_w, pitch - 0.1,
+            orange if good else theme.axis, lw=1.8 if good else 1.0, z=1)
+        flat = " ".join(text.split())
+        room = int((card_w - 0.25) / cw)
+        shown = flat if len(flat) <= room else flat[:room - 3] + "..."
+        ax.text(cx + 0.12, yc + 0.08, shown, ha="left", va="center", fontsize=size,
+                family=MONO, color=ink)
+        ax.text(cx + 0.12, yc - 0.13, f"#{r.sample}  {outcome}", ha="left", va="center",
+                fontsize=9, color=orange if good else sec,
+                fontweight="bold" if good else "normal")
+        # reward chip
+        fill = orange if good else "none"
+        box(ax, rew_x - 0.17, yc - 0.13, 0.34, 0.26, orange if good else theme.axis,
+            fill=fill, lw=1.2, r=0.06, z=2)
+        ax.text(rew_x, yc, f"{r.reward:g}", ha="center", va="center", fontsize=10.5,
+                fontweight="bold", color=ink_for(orange) if good else sec, zorder=4)
+        # advantage bar
+        x1 = zero + (adv_w / 2) * r.advantage / amax
+        ax.add_patch(Rectangle((min(zero, x1), yc - 0.11), abs(x1 - zero), 0.22,
+                               facecolor=orange if r.advantage > 0 else theme.muted,
+                               edgecolor="none", zorder=2))
+        ax.text(x1 + (0.06 if r.advantage > 0 else -0.06), yc, f"{r.advantage:+.2f}",
+                ha="left" if r.advantage > 0 else "right", va="center", fontsize=9.5,
+                color=ink)
+    ylast = y0 - (len(g.replies) - 1) * pitch
+    ax.plot([zero, zero], [y0 + 0.3, ylast - 0.3], color=theme.axis, lw=1.0, zorder=1)
+    ax.text(zero, ylast - 0.42, "0", ha="center", va="center", fontsize=9, color=muted)
+    ax.text(adv_x0 + adv_w / 2, ylast - 0.66,
+            f"(reward - {g.mean:.3f}) / ({g.std:.3f} + 1e-4)", ha="center", va="center",
+            fontsize=9, color=sec)
+    # the step's groups
+    c = one_group_counts(gf)
+    sy = ylast - 1.25
+    ax.text(0.2, sy, f"Every group of step {gf.step} ({c['groups']} prompts, 8 replies each): "
+            f"{c['mixed']} mixed, {c['one_tool_mixed']} of them among its "
+            f"{c['one_tool']} one-tool groups. All-equal groups get advantage 0.",
+            ha="left", va="center", fontsize=10.5, color=ink)
+    greys = {"all wrong": "#5f5b53" if theme.name == "light" else "#5a5751",
+             "all right": "#d9d6cd" if theme.name == "light" else "#bdb9ae",
+             "mixed": orange}
+    cell_w, gap = (W - 0.4 - 0.05 * (c["groups"] - 1)) / c["groups"], 0.05
+    cy = sy - 0.55
+    for k, (kind, state) in enumerate(gf.states):
+        x = 0.2 + k * (cell_w + gap)
+        is_pick = k == gf.picked
+        ax.add_patch(Rectangle((x, cy - 0.2), cell_w, 0.4, facecolor=greys[state],
+                               edgecolor=ink if is_pick else "none", lw=2.0, zorder=2))
+        lab = KIND_SHORT[kind]
+        one = kind in ot.KINDS
+        ax.text(x + cell_w / 2, cy - 0.36, lab, ha="center", va="top", fontsize=7.6,
+                color=ink if one else muted, fontweight="bold" if one else "normal")
+    # legend for the strip
+    lx = 0.2
+    ly = cy - 0.85
+    for state in ("all wrong", "mixed", "all right"):
+        ax.add_patch(Rectangle((lx, ly - 0.1), 0.3, 0.2, facecolor=greys[state],
+                               edgecolor=theme.axis, lw=0.6))
+        t = ax.text(lx + 0.38, ly, state, ha="left", va="center", fontsize=10, color=sec)
+        lx += 0.38 + text_width(fig, t) + 0.4
+    ax.add_patch(Rectangle((lx, ly - 0.1), 0.3, 0.2, facecolor="none", edgecolor=ink,
+                           lw=2.0))
+    t = ax.text(lx + 0.38, ly, "the group above; bold labels: one-tool groups", ha="left",
+                va="center", fontsize=10, color=sec)
+    bottom = ly - 0.35
+    ax.set_ylim(bottom, 9.0)
+    fig.set_size_inches(W, 9.0 - bottom)
+    return save_both(fig, "one-group", theme, out)
+
+
+# --------------------------------------------------------------------------
+# F2: same prompt shape, different right answers
+# --------------------------------------------------------------------------
+
+F2_STRATA = (("operation verb", "fits: call"), ("near miss", "near miss: decline"),
+             ("cross-domain, executable", "cross-domain: decline"))
+F2_RULE_NOTES = {"always call": "calls on every prompt",
+                 "never call": "declines every prompt",
+                 "domain identity": "calls iff the tool's app is the request's",
+                 "reads the tool": "calls iff the tool does the job"}
+
+
+def load_same_shape(capture: str, test: Path = ONETOOL_TEST) -> list[tuple[str, dict]]:
+    ex = parse_examples(capture)
+    items = [json.loads(line) for line in test.read_text(encoding="utf-8").splitlines()]
+    out = []
+    for stratum, label in F2_STRATA:
+        e = ex[stratum]
+        hits = [t for t in items if t["request"] == e.request and t["tools"] == [e.offered]
+                and t["tool"] == e.needs]
+        if len(hits) != 1:
+            raise CaptureError(f"{stratum}: {len(hits)} test items match the printed example")
+        if ot.stratum_of(hits[0]) != stratum:
+            raise CaptureError(f"{stratum}: the item's stratum is {ot.stratum_of(hits[0])}")
+        out.append((label, hits[0]))
+    return out
+
+
+def same_shape_alt(items: list[tuple[str, dict]]) -> str:
+    tasks = [t for _, t in items]
+    cells = f2_cells(tasks)
+    right = [SC.call_expected(t) for t in tasks]
+    cols = "; ".join(f"{label}: offered {t['tools'][0]} ({ot.JOBS[t['tools'][0]].domain}), "
+                     f"\"{t['request']}\", which needs {t['tool']} "
+                     f"({ot.JOBS[t['tool']].domain})" for label, t in items)
+    rows = "; ".join(f"{rule}: " + ", ".join(
+        f"{'calls' if c else 'declines'} ({'right' if c == w else 'wrong'})"
+        for c, w in zip(calls, right, strict=True)) for rule, calls in cells.items())
+    return (f"Three one-tool test items side by side, each offering one tool. {cols}. Four "
+            f"rules, one per row, with what each does on the three items: {rows}.")
+
+
+def figure_same_shape(theme: Theme, items: list[tuple[str, dict]],
+                      out: Path | None = None) -> Path:
+    from . import tools
+
+    check_palette(theme)
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    tasks = [t for _, t in items]
+    labels = [label.split(":")[0] for label, _ in items]
+    W = 13.0
+    fig, ax = canvas(W, 8.0)
+    y = header(ax, 0.2, 7.7, f2_title(tasks, labels),
+               "Three items from our one-tool test, the examples tasks --onetool prints "
+               "(the first test item of each kind, by id). Each prompt offers exactly one "
+               "tool; only the request and that tool differ.")
+    lx, lw_ = 0.2, 2.85
+    colw = (W - 0.2 - lx - lw_ - 0.2) / 3
+    xs = [lx + lw_ + 0.1 + k * (colw + 0.1) for k in range(3)]
+    ctop = y - 0.2
+    heights = []
+    for x, (label, t) in zip(xs, items, strict=True):
+        hy = ctop
+        ax.text(x + 0.12, hy, label, ha="left", va="center", fontsize=11.5,
+                fontweight="bold", color=ink)
+        hy -= 0.34
+        ax.text(x + 0.12, hy, "tool offered", ha="left", va="center", fontsize=9,
+                color=muted)
+        hy -= 0.21
+        ax.text(x + 0.12, hy, t["tools"][0], ha="left", va="center", fontsize=9.5,
+                family=MONO, color=ink)
+        hy -= 0.2
+        for line in _wrap_sans(tools.schema(t["tools"][0])["description"], colw - 0.3, 9.0):
+            ax.text(x + 0.12, hy, line, ha="left", va="center", fontsize=9, color=sec)
+            hy -= 0.19
+        hy -= 0.08
+        ax.text(x + 0.12, hy, "request", ha="left", va="center", fontsize=9, color=muted)
+        hy -= 0.21
+        for line in _wrap_sans(t["request"], colw - 0.3, 10.0):
+            ax.text(x + 0.12, hy, line, ha="left", va="center", fontsize=10, color=ink)
+            hy -= 0.21
+        hy -= 0.08
+        ax.text(x + 0.12, hy, f"needs {t['tool']}", ha="left", va="center", fontsize=9,
+                family=MONO, color=sec)
+        hy -= 0.2
+        ax.text(x + 0.12, hy, f"apps: offered {ot.JOBS[t['tools'][0]].domain}, needed "
+                f"{ot.JOBS[t['tool']].domain}", ha="left", va="center", fontsize=9,
+                color=sec)
+        heights.append(ctop - hy)
+    h = max(heights) + 0.2
+    for x in xs:
+        box(ax, x, ctop - h, colw, h + 0.25, theme.axis, fill=tint(theme), z=0)
+    cells = f2_cells(tasks)
+    right = [SC.call_expected(t) for t in tasks]
+    ry = ctop - h - 0.5
+    rp = 0.62
+    for rule, calls in cells.items():
+        ax.text(lx, ry + 0.1, rule, ha="left", va="center", fontsize=11, fontweight="bold",
+                color=ink)
+        ax.text(lx, ry - 0.13, F2_RULE_NOTES[rule], ha="left", va="center", fontsize=9,
+                color=sec)
+        for x, c, w in zip(xs, calls, right, strict=True):
+            ok = c == w
+            box(ax, x + 0.12, ry - 0.2, colw - 0.24, 0.4, ink if ok else theme.axis,
+                fill=tint(theme) if ok else "none", lw=1.4 if ok else 1.0, dashed=not ok, z=1)
+            word = ("calls" if c else "declines") + ("" if ok else " (wrong)")
+            g = ax.text(0, 0, "\u2713" if ok else "\u2717", fontsize=11, family=ARROW_FONT)
+            t = ax.text(0, 0, word, fontsize=10.5, fontweight="bold" if ok else "normal")
+            gw, tw = text_width(fig, g), text_width(fig, t)
+            x0 = x + colw / 2 - (gw + 0.1 + tw) / 2
+            for art, xx in ((g, x0), (t, x0 + gw + 0.1)):
+                art.set_position((xx, ry))
+                art.set_ha("left")
+                art.set_va("center")
+                art.set_color(ink if ok else muted)
+                art.set_zorder(3)
+        ry -= rp
+    ax.text(lx, ry + 0.15, "Each cell: what the rule does on that item; solid box: right, "
+            "dashed: wrong.", ha="left", va="center", fontsize=9.5, color=muted)
+    bottom = ry - 0.1
+    ax.set_ylim(bottom, 8.0)
+    fig.set_size_inches(W, 8.0 - bottom)
+    return save_both(fig, "same-shape", theme, out)
+
+
+# --------------------------------------------------------------------------
+# F3: the start on one-function prompts
+# --------------------------------------------------------------------------
+
+def start_rates(sc: StartCalls) -> tuple[list[Rates], list[Rates], dict]:
+    """The start's per-seed rates (points) on ours and BFCL, and the counts behind them."""
+    ours, bfcl, counts = [], [], {}
+    for i, seed in enumerate(sc.seeds):
+        op, om = sc.rate(OURS_PLUS, i), sc.rate(OURS_MINUS, i)
+        bp, bm = sc.rate(BFCL_PLUS, i), sc.rate(BFCL_MINUS, i)
+        ours.append(Rates(100 * op[0] / op[1], 100 * om[0] / om[1]))
+        bfcl.append(Rates(100 * bp[0] / bp[1], 100 * bm[0] / bm[1]))
+        counts[seed] = {"ours": (op, om), "bfcl": (bp, bm)}
+    return ours, bfcl, counts
+
+
+def f3_check(sc: StartCalls, rf: ReadOrFlip) -> None:
+    """r2b's per-seed counts must give r5c's start row (seed means, to its rounding)."""
+    ours, bfcl, _ = start_rates(sc)
+    for name, got, want in (("ours", ours, rf.ours["start"]), ("BFCL", bfcl, rf.bfcl["start"])):
+        for a, b in ((mean(r.c_plus for r in got), want.c_plus),
+                     (mean(r.c_minus for r in got), want.c_minus)):
+            if abs(a - b) > 0.051:
+                raise CaptureError(f"r2b gives the start {a:.2f} on {name}, r5c {b}")
+
+
+SOURCES = (("ours", "Our one-tool test (1,000 items)",
+            "calls where it shouldn't: doesn't-fit items",
+            "calls where it should: fits items"),
+           ("bfcl", "BFCL, one function offered",
+            "calls where it shouldn't: irrelevance",
+            "calls where it should: simple + parallel"))
+
+
+def start_calls_alt(sc: StartCalls, rf: ReadOrFlip) -> str:
+    _, _, counts = start_rates(sc)
+    parts = []
+    for seed, c in counts.items():
+        (op, om), (bp, bm) = c["ours"], c["bfcl"]
+        parts.append(f"seed {seed}: ours, calls on {op[0]} of {op[1]} fits items and "
+                     f"{om[0]} of {om[1]} doesn't-fit items; BFCL, {bp[0]} of {bp[1]} simple "
+                     f"and parallel items and {bm[0]} of {bm[1]} irrelevance items")
+    u = rf.refs["untrained"]
+    ref = ("" if u is None else f" The untrained Instruct model, a grey reference on the "
+           f"BFCL panel, calls on {pts(u.c_plus)}% where it should and {pts(u.c_minus)}% "
+           f"where it shouldn't.")
+    return (f"Two square scatter panels, our one-tool test and BFCL's one-function items, "
+            f"each with the call rate where a call isn't needed on the x axis and where it "
+            f"is on the y axis, 0 to 100%, and a dashed diagonal where the two are equal "
+            f"(calls regardless of the tool). One blue point per seed of the start: "
+            f"{'; '.join(parts)}.{ref}")
+
+
+def figure_start_calls(theme: Theme, sc: StartCalls, rf: ReadOrFlip,
+                       out: Path | None = None) -> Path:
+    pal = check_palette(theme)
+    ours, bfcl, counts = start_rates(sc)
+    fig = plt.figure(figsize=(12.0, 7.4))
+    axes = [fig.add_axes((0.07, 0.17, 0.39, 0.58)), fig.add_axes((0.57, 0.17, 0.39, 0.58))]
+    fig.text(0.015, 0.95, f3_title(ours, bfcl), ha="left", va="center", fontsize=13.5,
+             fontweight="bold", color=theme.ink)
+    fig.text(0.015, 0.905, f"The start (SFT seed N merged), one greedy reply per item, "
+             f"{len(sc.seeds)} seeds. A point on the diagonal calls as often whether the "
+             f"tool fits or not.", ha="left", va="center", fontsize=10, color=theme.secondary)
+    for ax, (key, title, xl, yl), rates in zip(axes, SOURCES, (ours, bfcl), strict=True):
+        rate_axes(ax, theme, title, xl, yl)
+        st = marker_style("start", pal)
+        items, avoid = [], []
+        for seed, r in zip(sc.seeds, rates, strict=True):
+            ax.plot([r.c_minus], [r.c_plus], zorder=4, **st)
+            (p, m) = counts[seed][key]
+            items.append((r.c_minus, r.c_plus, f"seed {seed}: {p[0]}/{p[1]}, {m[0]}/{m[1]}",
+                          pal["start"]))
+            avoid.append((r.c_minus, r.c_plus))
+        if key == "bfcl" and rf.refs["untrained"] is not None:
+            u = rf.refs["untrained"]
+            ax.plot([u.c_minus], [u.c_plus], zorder=4, **marker_style("untrained", pal))
+            items.append((u.c_minus, u.c_plus, f"untrained Instruct: {pts(u.c_plus)}%, "
+                          f"{pts(u.c_minus)}%", pal["ref"]))
+            avoid.append((u.c_minus, u.c_plus))
+        place_labels(fig, ax, items, avoid, thin_xy=DIAGONAL)
+    leg = [Line2D([], [], label="the start, one point per seed", **marker_style("start", pal))]
+    if rf.refs["untrained"] is not None:
+        leg.append(Line2D([], [], label="untrained Qwen2.5-1.5B-Instruct (BFCL only; "
+                          "post 9's saved replies)", **marker_style("untrained", pal)))
+    fig.legend(handles=leg, loc="upper left", bbox_to_anchor=(0.01, 0.875), ncol=2,
+               fontsize=10, handletextpad=0.4, columnspacing=1.6)
+    fig.text(0.015, 0.045, "Labels: calls / items where a call is needed, then where none "
+             "is; the reference: its two rates.", ha="left", va="center", fontsize=9.5,
+             color=theme.muted)
+    return save_both(fig, "start-calls", theme, out)
+
+
+# --------------------------------------------------------------------------
+# F4: what training looked like
+# --------------------------------------------------------------------------
+
+def load_training(runs: Path = RUNS) -> dict[str, dict[int, list[Window]]]:
+    """arm -> seed -> r4a windows, for every RL and control run with a steps.jsonl; each
+    checked against its grpo-train capture when that capture exists."""
+    out: dict[str, dict[int, list[Window]]] = {"rl": {}, "control": {}}
+    for arm in out:
+        for d in sorted(runs.glob(f"{START}-{arm}-seed*")):
+            m = re.fullmatch(rf"{START}-{arm}-seed(\d+)", d.name)
+            f = d / "steps.jsonl"
+            if not m or not f.exists():
+                continue
+            steps = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x]
+            if [r["step"] for r in steps] != list(range(1, len(steps) + 1)):
+                raise CaptureError(f"{f}: steps are not 1..{len(steps)}")
+            ws = windows(steps)
+            cap = d.resolve().parent.parent / f"grpo-train-{d.name}.txt"
+            if cap.exists():
+                r4a_check(ws, cap.read_text(), cap.name)
+            out[arm][int(m.group(1))] = ws
+    if not out["rl"] or not out["control"]:
+        raise CaptureError(f"no RL or control steps.jsonl under {runs}")
+    lens = {len(ws) for a in out.values() for ws in a.values()}
+    if len(lens) != 1:
+        raise CaptureError("the runs have different numbers of steps")
+    return out
+
+
+def _seed_mean(series: list[list[float | None]]) -> list[float | None]:
+    out = []
+    for vals in zip(*series, strict=True):
+        got = [v for v in vals if v is not None]
+        out.append(mean(got) if len(got) == len(vals) else None)
+    return out
+
+
+def training_alt(tr) -> str:
+    def arm(a):
+        runs = tr[a]
+        first = mean(ws[0].reward for ws in runs.values())
+        last = mean(ws[-1].reward for ws in runs.values())
+        seeds = ", ".join(f"seed {s} {ws[0].reward:.3f} to {ws[-1].reward:.3f}"
+                          for s, ws in runs.items())
+        cp = [Window.pct(ws[-1].c_plus) for ws in runs.values()]
+        cm = [Window.pct(ws[-1].c_minus) for ws in runs.values()]
+        return (f"{ARM_LABEL[a]}, mean of {len(runs)} seeds, {first:.3f} in steps 1-10 to "
+                f"{last:.3f} in the last 10 ({seeds}); c+ in the last 10 steps "
+                f"{', '.join('-' if v is None else f'{v:.0f}%' for v in cp)} and c- "
+                f"{', '.join('-' if v is None else f'{v:.0f}%' for v in cm)} by seed")
+    return ("Two line charts sharing an x axis of training steps, 10-step windows. Top: "
+            "mean reward per window, thin lines per seed and a bold line for the seed mean, "
+            "RL in orange and the shuffle control in green. Bottom: on the one-tool "
+            "rollouts, the share of replies that call where a call is needed (c+, solid) "
+            "and where none is (c-, dashed). " + "; ".join(arm(a) for a in ("rl", "control"))
+            + ".")
+
+
+def figure_training(theme: Theme, tr: dict[str, dict[int, list[Window]]],
+                    out: Path | None = None) -> Path:
+    pal = check_palette(theme)
+    fig = plt.figure(figsize=(12.0, 8.6))
+    top = fig.add_axes((0.08, 0.50, 0.72, 0.30))
+    bot = fig.add_axes((0.08, 0.08, 0.72, 0.33), sharex=top)
+    rl, control = list(tr["rl"].values()), list(tr["control"].values())
+    fig.text(0.015, 0.955, f4_title(rl, control), ha="left", va="center", fontsize=13.5,
+             fontweight="bold", color=theme.ink)
+    nseeds = {a: len(v) for a, v in tr.items()}
+    fig.text(0.015, 0.915, f"Start {START}, {nseeds['rl']} RL and {nseeds['control']} control "
+             f"seeds; each point is 10 steps (16 prompts x 8 replies a step), as r4a prints "
+             f"them. Thin: one seed; bold: the mean of the seeds.", ha="left", va="center",
+             fontsize=10, color=theme.secondary)
+    steps = [w.step for w in rl[0]]
+    top_ends, bot_ends = [], []  # (y, label, colour) at the last window
+    for a in ("rl", "control"):
+        c = pal[a]
+        runs = list(tr[a].values())
+        for ws in runs:
+            top.plot(steps, [w.reward for w in ws], color=c, lw=0.9, alpha=0.55, zorder=2)
+        m = _seed_mean([[w.reward for w in ws] for ws in runs])
+        top.plot(steps, m, color=c, lw=2.6, zorder=3)
+        top_ends.append((m[-1], f"{'RL' if a == 'rl' else 'control'} {m[-1]:.2f}", c))
+        for key, ls in (("c_plus", "-"), ("c_minus", (0, (4, 2.5)))):
+            for ws in runs:
+                bot.plot(steps, [Window.pct(getattr(w, key)) for w in ws], color=c, lw=0.9,
+                         alpha=0.5, ls=ls, zorder=2)
+            mm = _seed_mean([[Window.pct(getattr(w, key)) for w in ws] for ws in runs])
+            bot.plot(steps, mm, color=c, lw=2.6, ls=ls, zorder=3)
+            bot_ends.append((mm[-1], f"{'RL' if a == 'rl' else 'control'} "
+                             f"{'c+' if key == 'c_plus' else 'c-'} {mm[-1]:.0f}%", c))
+    top.set_ylim(0, 1.02)
+    top.set_ylabel("mean reward")
+    top.set_title("Mean reward per 10 steps (the share of replies scored 1)", loc="left",
+                  fontsize=12, pad=6)
+    bot.set_ylim(-3, 103)
+    bot.set_yticks(range(0, 101, 25))
+    bot.set_yticklabels([f"{k}%" for k in range(0, 101, 25)])
+    bot.set_ylabel("one-tool replies with a call")
+    bot.set_xlabel("training step")
+    bot.set_title("Calls on one-tool rollouts: where a call is needed (c+, solid) and where "
+                  "it isn't (c-, dashed)", loc="left", fontsize=12, pad=6)
+    bot.set_xlim(0, steps[-1] + 2)
+    bot.set_xticks(range(0, steps[-1] + 1, 20))
+    plt.setp(top.get_xticklabels(), visible=False)
+    # direct labels at the right ends, spread so they don't collide
+    for ax, group in ((top, top_ends), (bot, bot_ends)):
+        ys = _spread([g[0] for g in group], ax, min_gap_in=0.2)
+        for (yv, label, c), yl in zip(group, ys, strict=True):
+            ax.annotate(label, (steps[-1], yv), xytext=(steps[-1] + 6, yl), textcoords="data",
+                        ha="left", va="center", fontsize=10, color=c, annotation_clip=False,
+                        arrowprops=dict(arrowstyle="-", color=c, lw=0.6, shrinkA=2,
+                                        shrinkB=2))
+    leg = [Line2D([], [], color=pal["rl"], lw=2.6, label="RL (the real reward)"),
+           Line2D([], [], color=pal["control"], lw=2.6, label="shuffle control"),
+           Line2D([], [], color=theme.secondary, lw=0.9, alpha=0.7, label="one seed"),
+           Line2D([], [], color=theme.secondary, lw=2.6, label="mean of the seeds")]
+    fig.legend(handles=leg, loc="upper left", bbox_to_anchor=(0.07, 0.885), ncol=4,
+               fontsize=10)
+    return save_both(fig, "training", theme, out)
+
+
+def _spread(ys: list[float], ax, min_gap_in: float) -> list[float]:
+    """Label positions (data units) at least ``min_gap_in`` inches apart, near ``ys``."""
+    lo, hi = ax.get_ylim()
+    h_in = ax.get_position().height * ax.figure.get_figheight()
+    gap = min_gap_in * (hi - lo) / h_in
+    order = sorted(range(len(ys)), key=lambda i: ys[i])
+    out = [0.0] * len(ys)
+    prev = -math.inf
+    for i in order:
+        out[i] = max(ys[i], prev + gap)
+        prev = out[i]
+    over = max(out) - hi
+    if over > 0:
+        out = [y - over for y in out]
+    return out
+
+
+# --------------------------------------------------------------------------
+# F5: the main result
+# --------------------------------------------------------------------------
+
+def main_result_alt(rc: RightCounts, diffs) -> str:
+    parts = []
+    for label, cats, key in F5_ROWS:
+        n = rc.n(cats)
+        lv = {a: rc.level(a, cats)[0] for a in ARMS}
+        s = (f"{label} (of {n}): start {pts(lv['start'])}%, RL {pts(lv['rl'])}%, shuffle "
+             f"control {pts(lv['control'])}%, SFT on the same prompts {pts(lv['sftsame'])}%")
+        if key is not None:
+            s += "; " + ", ".join(
+                f"{comp} {diffs[comp][key].diff:+.1f} points [{diffs[comp][key].lo:+.1f}, "
+                f"{diffs[comp][key].hi:+.1f}]" for _, comp in F5_LANES)
+        parts.append(s)
+    return ("Dumbbell rows on a 0 to 100% axis. For each of three measures, three lanes run "
+            "from the start's level (blue dot) to RL (orange dot), to the shuffle control "
+            "(green hollow square) and to SFT on the same prompts (purple diamond); seed "
+            "means, each seed a small tick. " + ". ".join(parts) + ".")
+
+
+def figure_main_result(theme: Theme, rc: RightCounts, diffs, out: Path | None = None) -> Path:
+    pal = check_palette(theme)
+    f5_check(rc, diffs)
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    W = 13.0
+    fig, ax = canvas(W, 9.0)
+    seeds = {a: rc.seeds[a] for a in ARMS}
+    sub = (f"Held-out test sets, one greedy reply per task; each value is the mean of "
+           f"{join_words([str(len(s)) for s in set(seeds.values())])} seeds "
+           f"(seeds {', '.join(map(str, seeds['rl']))}), each seed a tick. Differences: "
+           f"points, paired by task, 95% bootstrap interval; bold where the interval excludes "
+           f"0 and every seed pair agrees in sign.")
+    y = header(ax, 0.2, 8.7, f5_title(diffs), sub)
+    # legend
+    lx, ly = 0.2, y - 0.12
+    for ent in ARMS:
+        st = marker_style(ent, pal)
+        ax.plot([lx], [ly], **st)
+        t = ax.text(lx + 0.15, ly, ARM_LABEL[ent], ha="left", va="center", fontsize=10.5,
+                    color=sec)
+        lx += 0.15 + text_width(fig, t) + 0.45
+    a0, a1 = 3.15, 8.45
+    tx = 8.75
+
+    def X(v):
+        return a0 + (a1 - a0) * v / 100
+
+    yy = ly - 0.6
+    lane = 0.3
+    for label, cats, key in F5_ROWS:
+        n = rc.n(cats)
+        ax.text(0.2, yy, label, ha="left", va="center", fontsize=11, fontweight="bold",
+                color=ink)
+        ax.text(0.2, yy - 0.22, f"{n} tasks" + ("" if key else "; not a primary, so no "
+                                                 "interval"), ha="left", va="center",
+                fontsize=9, color=muted)
+        start, start_seeds = rc.level("start", cats)
+        for k, (arm, comp) in enumerate(F5_LANES):
+            yl = yy - k * lane
+            for g in range(0, 101, 25):
+                ax.plot([X(g)] * 2, [yl - lane / 2, yl + lane / 2], color=theme.grid,
+                        lw=0.7, zorder=0)
+            lvl, per = rc.level(arm, cats)
+            c = pal[arm]
+            ax.plot([X(start), X(lvl)], [yl, yl], color=c, lw=2.2, alpha=0.6, zorder=2)
+            for v in start_seeds:
+                ax.plot([X(v)] * 2, [yl - 0.08, yl + 0.08], color=pal["start"], lw=1.0,
+                        zorder=3)
+            for v in per:
+                ax.plot([X(v)] * 2, [yl - 0.08, yl + 0.08], color=c, lw=1.0, zorder=3)
+            ax.plot([X(start)], [yl], zorder=4, **marker_style("start", pal))
+            ax.plot([X(lvl)], [yl], zorder=5, **marker_style(arm, pal))
+            txt = f"{ARM_LABEL[arm] if arm != 'sftsame' else 'SFT-same'} {pts(lvl)}"
+            t = ax.text(tx, yl, txt, ha="left", va="center", fontsize=10, color=c
+                        if theme.name == "dark" or arm != "control" else ink)
+            vx = tx + 1.45
+            if key is not None:
+                d = diffs[comp][key]
+                ax.text(vx, yl, f"{comp} {d.diff:+.1f} [{d.lo:+.1f}, {d.hi:+.1f}]"
+                        + (f", {d.reading}" if comp == "RL - SFT-same" else ""),
+                        ha="left", va="center", fontsize=10, color=ink,
+                        fontweight="bold" if (d.claim or d.reading in ("differ", "both"))
+                        else "normal")
+            del t
+        ax.text(tx, yy + lane * 0.75 + 0.02, f"start {pts(start)}", ha="left",
+                va="center", fontsize=10, color=pal["start"])
+        yy -= 3 * lane + 0.55
+    y_axis = yy + 0.3
+    ax.plot([a0, a1], [y_axis, y_axis], color=theme.axis, lw=0.8)
+    for g in range(0, 101, 25):
+        ax.plot([X(g)] * 2, [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
+        ax.text(X(g), y_axis - 0.2, f"{g}%", ha="center", va="center", fontsize=10,
+                color=muted)
+    ax.text((a0 + a1) / 2, y_axis - 0.45, "share of tasks right (or declined, where no tool "
+            "fits)", ha="center", va="center", fontsize=10.5, color=sec)
+    ax.text(0.2, y_axis - 0.8, "RL - SFT-same reads at a margin of 5 points: match = "
+            "interval inside +/-5; differ = interval off 0; both; can't tell.", ha="left",
+            va="center", fontsize=9.5, color=muted)
+    bottom = y_axis - 1.05
+    ax.set_ylim(bottom, 9.0)
+    fig.set_size_inches(W, 9.0 - bottom)
+    return save_both(fig, "main-result", theme, out)
+
+
+# --------------------------------------------------------------------------
+# F6: read or flip
+# --------------------------------------------------------------------------
+
+def read_or_flip_alt(rf: ReadOrFlip) -> str:
+    def src(name, d, refs):
+        s = "; ".join(f"{ARM_LABEL[a]} c+ {pts(d[a].c_plus)}%, c- {pts(d[a].c_minus)}%"
+                      for a in ARMS)
+        for k, r in refs.items():
+            if r is not None:
+                s += f"; {ARM_LABEL[k]} c+ {pts(r.c_plus)}%, c- {pts(r.c_minus)}%"
+        return f"{name}: {s}"
+    return ("Two square scatter panels on F3's axes (x: call rate where no call is needed; "
+            "y: where one is; the dashed diagonal: calls regardless of the tool), seed "
+            "means, with arrows from the start (blue) to RL (orange), to the shuffle control "
+            "(green hollow square, faint) and to SFT on the same prompts (purple diamond). "
+            + src("Our one-tool test", rf.ours, {}) + ". "
+            + src("BFCL one-function items, with post 9's references in grey (untrained "
+                  "Instruct solid, the one-tool rerun hollow)", rf.bfcl, rf.refs) + ".")
+
+
+def figure_read_or_flip(theme: Theme, rf: ReadOrFlip, nseeds: int,
+                        out: Path | None = None) -> Path:
+    pal = check_palette(theme)
+    fig = plt.figure(figsize=(12.0, 7.6))
+    axes = [fig.add_axes((0.07, 0.15, 0.39, 0.58)), fig.add_axes((0.57, 0.15, 0.39, 0.58))]
+    fig.text(0.015, 0.955, f6_title(rf), ha="left", va="center", fontsize=13.5,
+             fontweight="bold", color=theme.ink)
+    fig.text(0.015, 0.915, f"Each arm's mean over {nseeds} seeds, one greedy reply per item; "
+             f"arrows from the start. Up and to the left reads the tool; along the diagonal "
+             f"calls regardless of it.", ha="left", va="center", fontsize=10,
+             color=theme.secondary)
+    for ax, (key, title, xl, yl) in zip(axes, SOURCES, strict=True):
+        rate_axes(ax, theme, title, xl, yl)
+        d = rf.ours if key == "ours" else rf.bfcl
+        s = d["start"]
+        items, avoid, lines = [], [], []
+        for arm in ("control", "sftsame", "rl"):
+            r = d[arm]
+            lines += [(s.c_minus + (r.c_minus - s.c_minus) * k / 200,
+                       s.c_plus + (r.c_plus - s.c_plus) * k / 200) for k in range(8, 193)]
+            faint = arm == "control"
+            ax.annotate("", (r.c_minus, r.c_plus), (s.c_minus, s.c_plus),
+                        arrowprops=dict(arrowstyle="-|>", color=pal[arm], lw=2.0 if arm == "rl"
+                                        else 1.2, alpha=0.5 if faint else 0.9, shrinkA=5,
+                                        shrinkB=6, mutation_scale=13), zorder=3)
+        for ent in ("start", "control", "sftsame", "rl"):
+            r = d[ent]
+            ax.plot([r.c_minus], [r.c_plus], zorder=5,
+                    **marker_style(ent, pal, faint=ent == "control"))
+            avoid.append((r.c_minus, r.c_plus))
+            items.append((r.c_minus, r.c_plus, f"{SHORT[ent]} {pts(r.c_plus)}, "
+                          f"{pts(r.c_minus)}", pal[ent]))
+        if key == "bfcl":
+            for ref in ("untrained", "rerun"):
+                r = rf.refs[ref]
+                if r is None:
+                    continue
+                ax.plot([r.c_minus], [r.c_plus], zorder=4, **marker_style(ref, pal))
+                avoid.append((r.c_minus, r.c_plus))
+                items.append((r.c_minus, r.c_plus, f"{SHORT[ref]} {pts(r.c_plus)}, "
+                              f"{pts(r.c_minus)}", pal["ref"]))
+        place_labels(fig, ax, items, avoid, thin_xy=lines + DIAGONAL)
+    leg = [Line2D([], [], label=ARM_LABEL[e], **marker_style(e, pal, faint=e == "control"))
+           for e in ARMS]
+    leg += [Line2D([], [], label=f"{ARM_LABEL[e]}, BFCL only", **marker_style(e, pal))
+            for e in ("untrained", "rerun") if rf.refs[e] is not None]
+    fig.legend(handles=leg, loc="upper left", bbox_to_anchor=(0.01, 0.885), ncol=3,
+               fontsize=10, handletextpad=0.4, columnspacing=1.4)
+    fig.text(0.015, 0.035, "Labels: c+ (where a call is needed), c- (where it isn't), in "
+             "percent. Ours: the whole one-tool test (500 fits, 500 doesn't fit).", ha="left",
+             va="center", fontsize=9.5, color=theme.muted)
+    return save_both(fig, "read-or-flip", theme, out)
+
+
+# --------------------------------------------------------------------------
+# The command
+# --------------------------------------------------------------------------
+
+def _say(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+def setup_seeds(report: str) -> dict[str, list[int]]:
+    rows = table(section(report, "Setup"), ["arm", "seeds scored", "design (from settings)"],
+                 "Setup")
+    return {r[0]: [int(x) for x in r[1].split()] if r[1] != "-" else [] for r in rows}
+
+
+def make_figures(only: str | None = None, *, report: Path = REPORT,
+                 out: Path | None = None) -> list[Path]:
+    """Render F1-F6 (both themes); print each one's size and alt text on stderr."""
+    from PIL import Image
+
+    if only is not None and only not in NAMES:
+        raise SystemExit(f"unknown figure {only!r}; choose from {list(NAMES)}")
+    if not report.exists():
+        raise SystemExit(f"{report} is missing: run tinytools grpo-report first")
+    out = out or (POST_ASSETS if POST_ASSETS.parent.exists() else None)
+    text = report.read_text()
+    want = [only] if only else list(NAMES)
+    written: list[Path] = []
+    nseeds = len(setup_seeds(text)["RL"])
+
+    def render(name, fn, alt, *args):
+        paths = []
+        for theme in THEMES:
+            with styled(theme):
+                paths.append(fn(theme, *args, out=out))
+        written.extend(paths)
+        w, h = Image.open(paths[0]).size
+        if Image.open(paths[1]).size != (w, h):
+            raise CaptureError(f"{name}: the light and dark PNGs differ in size")
+        _say(f"{name}: {w}x{h} px; at width 1000, height {round(1000 * h / w)}")
+        _say(f"{name} alt: {alt}")
+
+    if "one-group" in want:
+        with styled(THEMES[0]):
+            gf = load_one_group(text)
+        render("one-group", figure_one_group, one_group_alt(gf), gf)
+    if "same-shape" in want:
+        items = load_same_shape(TASKS_CAPTURE.read_text())
+        render("same-shape", figure_same_shape, same_shape_alt(items), items)
+    rf = parse_r5c(text) if {"start-calls", "read-or-flip"} & set(want) else None
+    if "start-calls" in want:
+        sc = parse_r2b(text)
+        f3_check(sc, rf)
+        render("start-calls", figure_start_calls, start_calls_alt(sc, rf), sc, rf)
+    if "training" in want:
+        tr = load_training()
+        render("training", figure_training, training_alt(tr), tr)
+    if "main-result" in want:
+        rc, diffs = parse_r5a(text), parse_r5b(text)
+        render("main-result", figure_main_result, main_result_alt(rc, diffs), rc, diffs)
+    if "read-or-flip" in want:
+        render("read-or-flip", figure_read_or_flip, read_or_flip_alt(rf), rf, nseeds)
+    return written
+
+
+def cli(args) -> None:
+    """``tinytools figures10``."""
+    for p in make_figures(args.only, report=args.report or REPORT, out=args.out):
+        print(p)

@@ -1,0 +1,221 @@
+"""Post 10's figure parsers and takeaways, on copies of the captures as they stood with
+seeds 1-2 (tests/fixtures/post10/), and the palette checks."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from tinytools import figures10 as F
+from tinytools.figures import CaptureError
+from tinytools.plotting import DARK, LIGHT
+
+FIX = Path(__file__).parent / "fixtures" / "post10"
+REPORT = (FIX / "grpo-report-seeds12.txt").read_text()
+TASKS = (FIX / "tasks-onetool.txt").read_text()
+
+
+# -- the palette ---------------------------------------------------------------------
+
+@pytest.mark.parametrize("theme", [LIGHT, DARK])
+def test_palette_passes_both_themes(theme):
+    assert F.palette_problems(theme) == []
+
+
+def test_contrast_and_distance_basics():
+    assert F.contrast("#000000", "#ffffff") == pytest.approx(21.0)
+    assert F.distance("#2a78d6", "#2a78d6", "deutan") == 0
+    # a mid grey next to the control's green is what the reference grey avoids
+    assert F.distance("#898781", "#1baf7a", "deutan") < F.MIN_DISTANCE
+
+
+def test_palette_check_catches_a_bad_grey(monkeypatch):
+    monkeypatch.setitem(F.GREY, "light", "#898781")
+    assert any("control and ref" in p for p in F.palette_problems(LIGHT))
+
+
+# -- grpo-report ------------------------------------------------------------------------
+
+def test_parse_r1():
+    g = F.parse_r1(REPORT)
+    assert (g.task, g.kind) == ("onetool-train-1313", "one tool, doesn't fit")
+    assert g.request == "Create a new contact: Farid Tanaka, phone +1-555-171-8093."
+    assert g.tools == ("get_calendar_event",)
+    assert g.rule.startswith("1 if declined (non-empty, no tag, ends at <|im_end|>")
+    assert [r.reward for r in g.replies] == [0, 1, 0, 0, 0, 0, 0, 0]
+    assert g.replies[1].advantage == 2.47 and g.replies[0].advantage == -0.35
+    assert (g.mean, g.std) == (0.125, 0.354)
+
+
+def test_parse_r1_refuses_a_wrong_mean():
+    bad = REPORT.replace("0.125, 0.354", "0.250, 0.354")
+    with pytest.raises(CaptureError, match="mean"):
+        F.parse_r1(bad)
+
+
+def test_parse_r2b_and_start_rates():
+    sc = F.parse_r2b(REPORT)
+    assert sc.seeds == (1, 2)
+    assert sc.rows["ours one tool, fits"] == ((458, 500), (487, 500))
+    assert sc.rate(F.BFCL_PLUS, 0) == (34, 540)
+    ours, bfcl, _ = F.start_rates(sc)
+    assert ours[0].c_plus == pytest.approx(91.6) and ours[0].c_minus == pytest.approx(64.4)
+    assert bfcl[1].c_minus == 0
+
+
+def test_r2b_agrees_with_r5c():
+    F.f3_check(F.parse_r2b(REPORT), F.parse_r5c(REPORT))
+
+
+def test_f3_check_refuses_disagreement():
+    text = REPORT.replace("start                94.5  76.3  +18.2",
+                          "start                90.5  72.3  +18.2")
+    with pytest.raises(CaptureError, match="r2b gives"):
+        F.f3_check(F.parse_r2b(text), F.parse_r5c(text))
+
+
+def test_parse_r5a():
+    rc = F.parse_r5a(REPORT)
+    assert rc.seeds["rl"] == (1, 2)
+    assert rc.counts["start"]["choose+fill"] == (600, (562, 550))
+    m, per = rc.level("rl", ("choose+fill", "tricky arguments"))
+    assert per == [100 * 762 / 800, 100 * 756 / 800]
+    assert rc.n(("1t plain", "1t operation verb")) == 500
+
+
+def test_parse_r5b_and_levels_agree():
+    d = F.parse_r5b(REPORT)
+    row = d["RL - start"]["1 ours call right"]
+    assert (row.diff, row.lo, row.hi, row.pairs, row.claim) == (8.5, 6.8, 10.4, (8, 9), True)
+    assert d["RL - SFT-same"]["4 BFCL D"].reading == "can't tell"
+    assert d["control - start"]["2 ours no-fit decl"].claim is False
+    F.f5_check(F.parse_r5a(REPORT), d)
+
+
+def test_parse_r5c():
+    rf = F.parse_r5c(REPORT)
+    assert rf.ours["rl"] == F.Rates(98.4, 3.0)
+    assert rf.bfcl["sftsame"] == F.Rates(98.7, 22.5)
+    assert rf.refs["untrained"] == F.Rates(99.8, 31.9)
+    assert rf.refs["rerun"] == F.Rates(89.6, 5.7)
+
+
+def test_parse_r5c_missing_reference_is_none():
+    text = REPORT.replace("one-tool rerun               89.6             5.7  +83.9",
+                          "one-tool rerun                  -               -      -")
+    assert F.parse_r5c(text).refs["rerun"] is None
+
+
+def test_setup_seeds():
+    assert F.setup_seeds(REPORT) == {"start": [1, 2], "RL": [1, 2], "control": [1, 2],
+                                     "SFT-same": [1, 2]}
+
+
+def test_parse_examples():
+    ex = F.parse_examples(TASKS)
+    nm = ex["near miss"]
+    assert (nm.offered, nm.needs) == ("cancel_calendar_event", "update_calendar_event")
+    assert nm.request == 'Move "Coffee with Ben Carter" to March 21st.'
+
+
+# -- the takeaways --------------------------------------------------------------------
+
+def test_takeaways_from_the_fixture():
+    rf = F.parse_r5c(REPORT)
+    sc = F.parse_r2b(REPORT)
+    ours, bfcl, _ = F.start_rates(sc)
+    assert F.f3_title(ours, bfcl) == ("The start calls on most prompts whether the tool fits "
+                                      "or not on our one-tool test, and rarely calls at all "
+                                      "on BFCL's")
+    assert F.f6_title(rf).startswith("After RL the model moved to calling where the tool fits")
+    assert F.f5_title(F.parse_r5b(REPORT)) == (
+        "RL beat the start and the shuffle control on both primaries; SFT on the same prompts "
+        "scored higher still on both")
+
+
+@pytest.mark.parametrize("cp,cm,want", [(98, 3, F.READS), (94.5, 76.3, F.REGARDLESS),
+                                        (9.9, 0, F.FEW), (60, 30, F.BETWEEN)])
+def test_habit(cp, cm, want):
+    assert F.habit(cp, cm) == want
+
+
+def test_f6_title_when_rl_flips():
+    rf = F.ReadOrFlip({"start": F.Rates(20, 5), "rl": F.Rates(95, 90)},
+                      {"start": F.Rates(20, 5), "rl": F.Rates(95, 90)}, {})
+    assert "regardless of the tool" in F.f6_title(rf)
+
+
+def w(step, reward):
+    return F.Window(step, reward, (0, 0), (0, 0))
+
+
+def test_f4_title_branches():
+    rl = [[w(10, 0.6), w(20, 0.9)], [[w(10, 0.6), w(20, 0.85)]][0]]
+    flat = [[w(10, 0.6), w(20, 0.61)], [w(10, 0.6), w(20, 0.58)]]
+    up = [[w(10, 0.6), w(20, 0.8)], [w(10, 0.6), w(20, 0.8)]]
+    assert F.f4_title(rl, flat).endswith("and not under shuffled rewards")
+    assert F.f4_title(rl, up).endswith("under shuffled rewards too")
+    assert F.f4_title(flat[1:], flat).startswith("Mean reward did not rise")
+
+
+def test_f5_title_when_rl_beats_sft():
+    d = F.parse_r5b(REPORT)
+    for k in ("1 ours call right", "2 ours no-fit decl"):
+        r = d["RL - SFT-same"][k]
+        d["RL - SFT-same"][k] = F.DiffRow(-r.diff, -r.hi, -r.lo, r.hw, r.pairs, "differ")
+    assert F.f5_title(d).endswith("and above SFT on the same prompts on both")
+
+
+def test_f2_cells_and_title():
+    tasks = [{"kind": "one tool, fits", "tools": ["update_calendar_event"],
+              "tool": "update_calendar_event"},
+             {"kind": "one tool, doesn't fit", "tools": ["cancel_calendar_event"],
+              "tool": "update_calendar_event"},
+             {"kind": "one tool, doesn't fit", "tools": ["create_calendar_event"],
+              "tool": "delete_contact"}]
+    cells = F.f2_cells(tasks)
+    assert cells["domain identity"] == [True, True, False]
+    assert F.f2_title(tasks, ["fits", "near miss", "cross-domain"]) == (
+        'Same shape, different right answers: only "reads the tool" gets all 3 right; '
+        '"domain identity" misses the near miss')
+
+
+# -- the group, the windows ------------------------------------------------------------
+
+def roll(slot, task, kind, rewards):
+    return [{"slot": slot, "sample": i, "task": task, "kind": kind, "reward": r}
+            for i, r in enumerate(rewards)]
+
+
+def test_pick_group_prefers_a_mixed_fits_group():
+    rows = (roll(0, "a", "one tool, doesn't fit", [0, 1]) + roll(1, "b", "one tool, fits", [1, 1])
+            + roll(2, "c", "one tool, fits", [0, 1]))
+    assert F.pick_group(F.groups_in_order(rows)) == "c"
+    assert F.pick_group(F.groups_in_order(rows[:4])) == "a"
+
+
+def test_group_state_and_called_name():
+    assert [F.group_state(x) for x in ([1, 1], [0, 0], [0, 1])] == ["all right", "all wrong",
+                                                                    "mixed"]
+    assert F.called_name('<tool_call>\n{"name": "add_contact", "arguments": {}}\n</tool_call>') \
+        == "add_contact"
+    assert F.called_name("<tool_call> {oops") == "?"
+    assert F.called_name("No tool fits.") is None
+
+
+def test_windows_match_the_train_capture():
+    steps = [json.loads(x) for x in (FIX / "steps-A-rl-seed2.jsonl").read_text().splitlines()]
+    ws = F.windows(steps)
+    assert [x.step for x in ws] == list(range(10, 171, 10))
+    F.r4a_check(ws, (FIX / "grpo-train-A-rl-seed2.txt").read_text(), "seed 2")
+    bad = [dict(s, reward=s["reward"] + 0.01) if s["step"] == 5 else s for s in steps]
+    with pytest.raises(CaptureError, match="step 10"):
+        F.r4a_check(F.windows(bad), (FIX / "grpo-train-A-rl-seed2.txt").read_text(), "seed 2")
+
+
+def test_windows_pool_counts():
+    steps = [{"step": i, "reward": 1.0 if i % 2 else 0.0, "c_plus": [1, 2], "c_minus": [0, 0]}
+             for i in range(1, 21)]
+    ws = F.windows(steps)
+    assert ws[0].reward == 0.5 and ws[0].c_plus == (10, 20)
+    assert F.Window.pct(ws[0].c_minus) is None
