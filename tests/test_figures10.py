@@ -12,6 +12,9 @@ from tinytools.plotting import DARK, LIGHT
 
 FIX = Path(__file__).parent / "fixtures" / "post10"
 REPORT = (FIX / "grpo-report-seeds12.txt").read_text()
+# seeds 1-3, with the rows added for the figures (r1b's rule and strip, r4a's and r5a's
+# seed means, r5c's domain identity read for F6)
+REPORT3 = (FIX / "grpo-report-seeds123.txt").read_text()
 TASKS = (FIX / "tasks-onetool.txt").read_text()
 
 
@@ -129,8 +132,8 @@ def test_takeaways_from_the_fixture():
                                       "on BFCL's")
     assert F.f6_title(rf).startswith("After RL the model moved to calling where the tool fits")
     assert F.f5_title(F.parse_r5b(REPORT)) == (
-        "RL beat the start and the shuffle control on both primaries; SFT on the same prompts "
-        "scored higher still on both")
+        "RL beat the start and the shuffle control on both measures fixed in advance; SFT on "
+        "the same prompts scored higher still on both")
 
 
 @pytest.mark.parametrize("cp,cm,want", [(98, 3, F.READS), (94.5, 76.3, F.REGARDLESS),
@@ -219,3 +222,66 @@ def test_windows_pool_counts():
     ws = F.windows(steps)
     assert ws[0].reward == 0.5 and ws[0].c_plus == (10, 20)
     assert F.Window.pct(ws[0].c_minus) is None
+
+
+# -- the rows added for the figures (seeds 1-3 report) --------------------------------
+
+def test_parse_r1_strip():
+    rule, c = F.parse_r1_strip(REPORT3)
+    assert rule == F.GROUP_RULE
+    assert c == {"groups": 16, "mixed": 7, "one_tool": 4, "one_tool_mixed": 2, "fits": 1,
+                 "fits_mixed": 0}
+
+
+def test_parse_r1_strip_refuses_inconsistent_totals():
+    bad = REPORT3.replace("    mixed                            7 of 16",
+                          "    mixed                            7 of 15")
+    with pytest.raises(CaptureError, match="counts 15"):
+        F.parse_r1_strip(bad)
+
+
+def test_one_group_title_from_the_report():
+    assert F.one_group_title(F.parse_r1(REPORT3)) == (
+        "Only a mixed group like this one teaches: one decline in eight gets +2.47")
+
+
+def test_one_group_title_not_mixed():
+    g = F.parse_r1(REPORT3)
+    flat = F.OneGroup(g.task, g.kind, g.request, g.tools, g.reference, g.rule,
+                      tuple(F.Reply(r.sample, r.short, r.end, 0.0, 0.0) for r in g.replies),
+                      0.0, 0.0)
+    assert F.one_group_title(flat).startswith("This group is not mixed")
+
+
+def test_parse_r5a_levels_and_check():
+    lv = F.parse_r5a_levels(REPORT3)
+    assert lv["ours, call right"] == (800, {"start": 86.6, "rl": 95.4, "control": 85.3,
+                                             "sftsame": 97.2})
+    F.f5_levels_check(F.parse_r5a(REPORT3), lv)
+    lv["ours, call right"][1]["rl"] = 96.4
+    with pytest.raises(CaptureError, match="not its counts"):
+        F.f5_levels_check(F.parse_r5a(REPORT3), lv)
+
+
+def test_parse_r4a_means():
+    m = F.parse_r4a_means(REPORT3)
+    assert (m.first, m.last) == ({"rl": "0.607", "control": "0.589"},
+                                 {"rl": "0.934", "control": "0.603"})
+
+
+def test_parse_r5c_domain_identity():
+    assert F.parse_r5c(REPORT3).domain == F.Rates(100.0, 50.0)
+
+
+def test_column_ys_keeps_order_and_gap():
+    assert F.column_ys([10, 20, 30], 5, 0, 100) == [10, 20, 30]  # already apart
+    ys = F.column_ys([6.3, 13.5, 10.6], 5, 0, 100)
+    assert sorted(range(3), key=lambda i: ys[i]) == [0, 2, 1]
+    assert min(abs(a - b) for a, b in [(ys[0], ys[2]), (ys[2], ys[1])]) == pytest.approx(5)
+    assert sum(ys) / 3 == pytest.approx((6.3 + 13.5 + 10.6) / 3)
+    assert min(F.column_ys([0, 1], 5, 2, 100)) == 2  # kept inside
+
+
+def test_first_below():
+    assert F.first_below([10, 20, 30], [50, 9.9, 3], 10) == 20
+    assert F.first_below([10, 20], [None, 12], 10) is None

@@ -160,7 +160,7 @@ def test_stage2_rule3_reads_only_the_c_rows():
     lines = dict(r.lines)
     assert lines["primary 5 rows read (one-tool)"] == "c+ on R, c- on R, c+ near, c- near"
     assert lines["  of them can't tell"] == "none"
-    assert lines["  can't tell, not read (H10)"] == "D_R, D_near"
+    assert lines["  can't tell, rows not read"] == "D_R, D_near"
     assert S.stage2_rule(S.READ_TOOL, 900, _p5(D_R=True), 0.5).fired == 5
     # any c row can't tell: rule 3
     for k in ("cpR", "cmR", "cpn", "cmn"):

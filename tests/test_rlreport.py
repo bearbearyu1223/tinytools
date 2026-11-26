@@ -3,6 +3,8 @@ seed pairs, and Primary 5's readings print as one short token each."""
 
 import itertools
 
+import pytest
+
 from tinytools import rlreport as R
 from tinytools import rlstats as S
 from tinytools.report import Report
@@ -51,3 +53,18 @@ def test_r5b_tables_fit_74_columns_with_three_seed_pairs(tmp_path, monkeypatch):
         d = diffs[("rl", "sftsame", key)]
         assert line.endswith(R.reading_token(S.margin_label(d)))
     assert {line.split("  ")[-1].strip() for line in rows} == set(R.READING_TOKENS.values())
+
+
+def test_strip_counts():
+    def g(kind, rewards):
+        return [{"kind": kind, "reward": r} for r in rewards]
+    groups = {"a": g("one tool, doesn't fit", [0, 1]), "b": g("one tool, fits", [1, 1]),
+              "c": g("one tool, fits", [0, 1]), "d": g("choose+fill", [0, 1]),
+              "e": g("tricky arguments", [0, 0])}
+    assert R.strip_counts(groups) == {"groups": 5, "mixed": 3, "one_tool": 3,
+                                      "one_tool_mixed": 2, "fits": 2, "fits_mixed": 1}
+
+
+def test_seed_mean_pct():
+    assert R.seed_mean_pct([762, 756], 800) == (100 * 762 / 800 + 100 * 756 / 800) / 2
+    assert R.seed_mean_pct([1, 0, 1], 200) == pytest.approx(1 / 3)

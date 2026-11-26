@@ -2433,7 +2433,8 @@ def cmd_grpo_score(args) -> None:
 def cmd_grpo_report(args) -> None:
     from . import rlreport
 
-    sys.exit(rlreport.run_report(ROOT, args.quick, args.start, sets=args.sets))
+    sys.exit(rlreport.run_report(ROOT, args.quick, args.start, sets=args.sets,
+                                 ledger=args.ledger))
 
 
 def cmd_grpo_kl32(args) -> None:
@@ -2808,6 +2809,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--quick", action="store_true", help="the quick tree")
     s.add_argument("--start", choices=["A", "B"], default="A")
     s.add_argument("--sets", choices=["test", "dev"], default="test")
+    s.add_argument("--ledger", type=Path, default=None, help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_grpo_report)
 
     s = sub.add_parser("figures10", help="post 10's figures F1-F6 from grpo-report, "

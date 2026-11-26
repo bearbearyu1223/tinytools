@@ -29,6 +29,10 @@ Setup
 --------------------------------------------------------------------------
 One real group (r1a, r1b)
 --------------------------------------------------------------------------
+  group picked by                    the first group of RL seed 1's first
+                                     step that is one-tool fits and mixed;
+                                     if there is none, the first mixed
+                                     group
   task                               onetool-train-1313 (one tool, doesn't
                                      fit)
   request                            Create a new contact: Farid Tanaka,
@@ -50,6 +54,12 @@ One real group (r1a, r1b)
   7  <tool_call> {"name": "create_conta...  im_end       0  -0.35
   group mean, std (n - 1)            0.125, 0.354
   advantage = (reward - mean) / (std + 1e-4)
+  groups at step 1                   16 (8 replies each)
+    mixed                            7 of 16
+    mixed, one-tool groups           2 of 4
+    mixed, one-tool fits groups      0 of 1
+  Only a mixed group moves the model: in an all-equal group every
+  advantage is 0.
 
 --------------------------------------------------------------------------
 The start on one-function prompts (r2b)
@@ -66,14 +76,16 @@ The start on one-function prompts (r2b)
 --------------------------------------------------------------------------
 Training, per run (r4a summary; per step: grpo-train captures)
 --------------------------------------------------------------------------
-  run        steps  R 1-10  R last10  slope50    KL50  c+50  c-50
-  -----------------------------------------------------------------
-  RL 1         170   0.651     0.963  -0.0000  0.0457   98%    3%
-  RL 2         170   0.590     0.885  -0.0007  0.0457   94%    9%
-  RL 3         170   0.580     0.954  +0.0003  0.0345   95%    5%
-  control 1    170   0.598     0.631  +0.0010  0.0520   61%   36%
-  control 2    170   0.573     0.558  -0.0002  0.0051   94%   74%
-  control 3    170   0.596     0.620  -0.0014  0.0060   91%   63%
+  run           steps  R 1-10  R last10  slope50    KL50  c+50  c-50
+  --------------------------------------------------------------------
+  RL 1            170   0.651     0.963  -0.0000  0.0457   98%    3%
+  RL 2            170   0.590     0.885  -0.0007  0.0457   94%    9%
+  RL 3            170   0.580     0.954  +0.0003  0.0345   95%    5%
+  RL mean         170   0.607     0.934
+  control 1       170   0.598     0.631  +0.0010  0.0520   61%   36%
+  control 2       170   0.573     0.558  -0.0002  0.0051   94%   74%
+  control 3       170   0.596     0.620  -0.0014  0.0060   91%   63%
+  control mean    170   0.589     0.603
   R = mean reward (first 10 steps, last 10); slope50 = per step over the
   last 50; KL50 = mean per-token KL over the last 50; c+50 / c-50 = calls
   on one-tool rollouts that need / don't need one, last 50 steps.
@@ -159,6 +171,13 @@ Right or declined, per arm and seed (r5a)
   BFCL parallel_multiple  180     103      98     101
   BFCL irrelevance        216     165     170     159
 
+  Seed means, % of N (the rows above pooled):
+  level                     N  start    RL  control  SFT-same
+  -------------------------------------------------------------
+  ours, call right        800   86.6  95.4     85.3      97.2
+  ours, no fit, declined  200    0.3  95.7      0.3     100.0
+  one tool, fits, right   500   89.3  96.7     86.6      98.2
+
 --------------------------------------------------------------------------
 Primaries 1-5 (r5b)
 --------------------------------------------------------------------------
@@ -243,7 +262,7 @@ Primaries 1-5 (r5b)
   Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval
   inside +/- 5; differ = interval off 0; both = both hold; can't tell =
   neither. hw = the interval's half-width. Read on D_R, D_near and on c+
-  and c- (R, near-miss pairs) separately (H10).
+  and c- (R, near-miss pairs) separately, as fixed in advance.
 
 --------------------------------------------------------------------------
 Read the tool or flip the rule (r5c)
@@ -308,9 +327,9 @@ Sensitivity: without whole-task repeats of one-tool train
   D_R        +9.1  +92.8       +83.7  [+80.1, +87.3]
   D_near     +6.6  +92.1       +85.4  [+81.8, +88.8]
   A test item whose job, values (a date counted once however written) and
-  offered tool all occur in one-tool train has the same right answer there
-  (T1d review), so memorizing it could only inflate D_R and D_near; these
-  rows leave such items out.
+  offered tool all occur in one-tool train has the same right answer
+  there, so memorizing it could only inflate D_R and D_near; these rows
+  leave such items out.
 
 --------------------------------------------------------------------------
 Six outcomes, strict and tag-free (r5d)
@@ -339,7 +358,7 @@ Six outcomes, strict and tag-free (r5d)
   called anyway              0/0      8/8      0/0     51/51
 
 --------------------------------------------------------------------------
-The verdict (plan 3e, two levels)
+The verdict (two levels, fixed in advance)
 --------------------------------------------------------------------------
   condition                                            holds
   ------------------------------------------------------------
@@ -366,15 +385,15 @@ Stage 2: the rule's choice (r7a)
   expected informative fits groups   228 (thin if under 200)
   primary 5 rows read (one-tool)     c+ on R, c- on R, c+ near, c- near
     of them can't tell               none
-    can't tell, not read (H10)       none
+    can't tell, rows not read        none
   KL fp32, last 50 steps (RL mean)   0.0411 (low if under 0.01)
   KL as logged by training, not used 0.0419
   KL fp32 per RL seed                1: 0.0413, 2: 0.0441, 3: 0.0379
   KL fp32: grpo-kl32, exact KL(RL || start) per reply token over each RL
   seed's last 50 steps, recomputed in float32 (kl32.json). The logged KL
   is training's own k3 in its dtype: with |B| ~ 1e-5 the bf16 logged KL
-  reads about the same whatever the movement (MPS bf16); not usable for
-  rule 4 (T3 review F3).
+  reads about the same whatever the movement (measured separately, on the
+  Mac in bf16); not usable for rule 4.
   fired                              5: nothing above (read the tool, or
                                      kept the habit with fp32 KL at or
                                      above 0.01) -> G = 16 vs 8 (default)

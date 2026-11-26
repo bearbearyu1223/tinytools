@@ -350,7 +350,7 @@ def stage2_rule(verdict_name: str, gate_groups: float, primary5: dict[str, str],
                                                   f"{thin:.0f})"),
              ("primary 5 rows read (one-tool)", ", ".join(read) or "none"),
              ("  of them can't tell", ", ".join(cant) or "none"),
-             ("  can't tell, not read (H10)", ", ".join(other) or "none"),
+             ("  can't tell, rows not read", ", ".join(other) or "none"),
              ("KL fp32, last 50 steps (RL mean)", f"{_kl_text(kl32_last50)} (low if under "
                                                   f"{movement:g})"),
              ("KL as logged by training, not used", _kl_text(kl_logged)))

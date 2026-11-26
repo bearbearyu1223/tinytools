@@ -209,7 +209,9 @@ def reading_token(label: str) -> str:
 
 def run_report(root: Path, quick: bool, start: str = "A", tree: str = "grpo",
                sets: str = "test", tags: dict[str, str] | None = None,
-               out_capture: Path | None = None) -> int:
+               out_capture: Path | None = None, ledger: Path | None = None) -> int:
+    """``ledger``: r4b's cost ledger (default ``runs/ledger.csv``; another path lets the
+    report be rebuilt against a committed copy while a live run appends to it)."""
     from . import progress
     from .report import Report
     from .rlrun import tree_dir
@@ -248,7 +250,7 @@ def run_report(root: Path, quick: bool, start: str = "A", tree: str = "grpo",
     _setup(rep, root, base, arms, seeds_of, lab, quick, sets, complete)
     _r1(rep, base, lab, one_t + ours_t, quick)
     _r2b(rep, arms["start"], seeds_of["start"], one_t)
-    kl50 = _r4(rep, base, lab, seeds_of, root)
+    kl50 = _r4(rep, base, lab, seeds_of, root, ledger)
     _r5a(rep, arms, seeds_of, ours_t, one_t)
     qs = quantities(ours_t, one_t, first.bfcl)
     progress.status("bootstrap intervals (10,000 resamples each)")
@@ -295,6 +297,24 @@ def _setup(rep, root, base, arms, seeds_of, lab, quick, sets, complete) -> None:
         rep.note("Quick mode: 0.5B stand-ins, two items per kind; not results.")
 
 
+# r1b's rule for the group it shows; figures10 reads it from the report.
+GROUP_RULE = ("the first group of RL seed 1's first step that is one-tool fits and mixed; "
+              "if there is none, the first mixed group")
+
+
+def strip_counts(groups: dict[str, list[dict]]) -> dict[str, int]:
+    """One step's groups (task -> its replies, each with ``kind`` and ``reward``): how many,
+    how many mixed (rewards not all equal), and the same among the one-tool groups and the
+    one-tool fits groups. Pure."""
+    def mixed(rs):
+        return max(r["reward"] for r in rs) != min(r["reward"] for r in rs)
+    one = [rs for rs in groups.values() if rs[0]["kind"] in ot.KINDS]
+    fits = [rs for rs in one if rs[0]["kind"] == ot.FITS]
+    return {"groups": len(groups), "mixed": sum(mixed(rs) for rs in groups.values()),
+            "one_tool": len(one), "one_tool_mixed": sum(mixed(rs) for rs in one),
+            "fits": len(fits), "fits_mixed": sum(mixed(rs) for rs in fits)}
+
+
 def _r1(rep, base, lab, all_tasks, quick) -> None:
     """r1a / r1b: one real group of 8 from RL seed 1's first step."""
     rep.section("One real group (r1a, r1b)")
@@ -317,6 +337,7 @@ def _r1(rep, base, lab, all_tasks, quick) -> None:
     pick = next((t for t in order if groups[t][0]["kind"] == ot.FITS and mixed(t)),
                 next((t for t in order if mixed(t)), order[0]))
     task = _train_task(base, pick)
+    rep.kv("group picked by", GROUP_RULE, wrap=True)
     rep.kv("task", f"{pick} ({groups[pick][0]['kind']})", wrap=True)
     if task is not None:
         rep.kv("request", task["request"], wrap=True)
@@ -339,6 +360,15 @@ def _r1(rep, base, lab, all_tasks, quick) -> None:
     std = (sum((x - mean) ** 2 for x in rs) / (len(rs) - 1)) ** 0.5 if len(rs) > 1 else 0.0
     rep.kv("group mean, std (n - 1)", f"{mean:.3f}, {std:.3f}")
     rep.note("advantage = (reward - mean) / (std + 1e-4)")
+    c = strip_counts(groups)
+    size = {len(rs) for rs in groups.values()}
+    rep.kv("groups at step 1", f"{c['groups']} ({'/'.join(map(str, sorted(size)))} "
+           "replies each)")
+    rep.kv("  mixed", f"{c['mixed']} of {c['groups']}")
+    rep.kv("  mixed, one-tool groups", f"{c['one_tool_mixed']} of {c['one_tool']}")
+    rep.kv("  mixed, one-tool fits groups", f"{c['fits_mixed']} of {c['fits']}")
+    rep.note("Only a mixed group moves the model: in an all-equal group every advantage "
+             "is 0.", wrap=True)
     del all_tasks, quick
 
 
@@ -373,7 +403,7 @@ def _r2b(rep, starts: list[Scored], seeds: list[int], one_t) -> None:
     del one_t
 
 
-def _r4(rep, base, lab, seeds_of, root) -> float | None:
+def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
     """r4a's summary per run and r4b's cost; returns the RL seeds' mean KL over their
     last 50 steps (stage 2's rule 4)."""
     from .rlscore import read_jsonl
@@ -382,6 +412,7 @@ def _r4(rep, base, lab, seeds_of, root) -> float | None:
     rows = []
     kl_rl = []
     for arm in ("rl", "control"):
+        firsts, lasts, nsteps = [], [], set()
         for seed in SEEDS:
             f = base / lab[arm](seed) / "steps.jsonl"
             if not f.exists():
@@ -394,19 +425,25 @@ def _r4(rep, base, lab, seeds_of, root) -> float | None:
             cp = [sum(r["c_plus"][i] for r in last) for i in (0, 1)]
             cm = [sum(r["c_minus"][i] for r in last) for i in (0, 1)]
             first10 = recs[:10]
-            rows.append([f"{ARM_NAMES[arm]} {seed}", len(recs),
-                         f"{sum(r['reward'] for r in first10) / len(first10):.3f}",
-                         f"{sum(r['reward'] for r in last[-10:]) / len(last[-10:]):.3f}",
+            firsts.append(sum(r['reward'] for r in first10) / len(first10))
+            lasts.append(sum(r['reward'] for r in last[-10:]) / len(last[-10:]))
+            nsteps.add(len(recs))
+            rows.append([f"{ARM_NAMES[arm]} {seed}", len(recs), f"{firsts[-1]:.3f}",
+                         f"{lasts[-1]:.3f}",
                          f"{G.slope([r['reward'] for r in last]):+.4f}", f"{kl:.4f}",
                          "-" if not cp[1] else f"{100 * cp[0] / cp[1]:.0f}%",
                          "-" if not cm[1] else f"{100 * cm[0] / cm[1]:.0f}%"])
+        if len(firsts) > 1:
+            rows.append([f"{ARM_NAMES[arm]} mean", nsteps.pop() if len(nsteps) == 1 else "-",
+                         f"{sum(firsts) / len(firsts):.3f}", f"{sum(lasts) / len(lasts):.3f}",
+                         "", "", "", ""])
     rep.table(["run", "steps", "R 1-10", "R last10", "slope50", "KL50", "c+50", "c-50"],
               rows)
     rep.note("R = mean reward (first 10 steps, last 10); slope50 = per step over the last "
              "50; KL50 = mean per-token KL over the last 50; c+50 / c-50 = calls on "
              "one-tool rollouts that need / don't need one, last 50 steps.", wrap=True)
     rep.section("Cost (r4b)")
-    ledger = root / "runs" / "ledger.csv"
+    ledger = ledger_path or root / "runs" / "ledger.csv"
     got = []
     if ledger.exists():
         with open(ledger, newline="") as f:
@@ -426,6 +463,18 @@ R5A_ROWS = (("ours", "kind", tasks.CHOOSE), ("ours", "kind", tasks.TRICKY),
             ("ours", "kind", tasks.NO_FIT), ("onetool", "subkind", ot.PLAIN),
             ("onetool", "subkind", ot.VERB), ("onetool", "subkind", ot.CROSS),
             ("onetool", "subkind", ot.NEAR))
+
+
+# The levels r5a prints as seed-mean percentages (F5's rows): label, source, categories
+# (r5a's row names, pooled).
+LEVEL_ROWS = (("ours, call right", "ours", (tasks.CHOOSE, tasks.TRICKY)),
+              ("ours, no fit, declined", "ours", (tasks.NO_FIT,)),
+              ("one tool, fits, right", "onetool", (ot.PLAIN, ot.VERB)))
+
+
+def seed_mean_pct(right_per_seed: list[int], n: int) -> float:
+    """The mean over seeds of each seed's share right, in percent. Pure."""
+    return sum(100 * k / n for k in right_per_seed) / len(right_per_seed)
 
 
 def _r5a(rep, arms, seeds_of, ours_t, one_t) -> None:
@@ -450,6 +499,20 @@ def _r5a(rep, arms, seeds_of, ours_t, one_t) -> None:
         rep.blank()
         rep.note(f"{ARM_NAMES[arm]}:")
         rep.table(["category", "N", *[f"seed {s}" for s in seeds_of[arm]]], rows)
+    present = [a for a in ARMS if arms[a]]
+    rows = []
+    for label, src, cats in LEVEL_ROWS:
+        tset = ours_t if src == "ours" else one_t
+        field = "kind" if src == "ours" else "subkind"
+        idx = [i for i, t in enumerate(tset) if t.get(field) in cats]
+        row = [label, len(idx)]
+        for a in present:
+            ks = [int(sum(right(getattr(sc, src)[i]) for i in idx)) for sc in arms[a]]
+            row.append(f"{seed_mean_pct(ks, len(idx)):.1f}")
+        rows.append(row)
+    rep.blank()
+    rep.note("Seed means, % of N (the rows above pooled):")
+    rep.table(["level", "N", *[ARM_NAMES[a] for a in present]], rows)
 
 
 def _diff(qs, key, arms, a, b) -> S.Diff | None:
@@ -487,8 +550,8 @@ def _r5b(rep, arms, qs) -> dict:
         rep.note("Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval "
                  "inside +/- 5; differ = interval off 0; both = both hold; can't tell = "
                  "neither. hw = the interval's half-width. "
-                 "Read on D_R, D_near and on c+ and c- (R, near-miss pairs) separately "
-                 "(H10).", wrap=True)
+                 "Read on D_R, D_near and on c+ and c- (R, near-miss pairs) separately, "
+                 "as fixed in advance.", wrap=True)
     return out
 
 
@@ -612,8 +675,8 @@ def _sensitivity(rep, root, arms, ours_t, one_t, bfcl_rows, sets) -> dict:
         rows.append(row)
     rep.table(["quantity", "start", "RL", "RL - start", "95% interval"], rows)
     rep.note("A test item whose job, values (a date counted once however written) and "
-             "offered tool all occur in one-tool train has the same right answer there "
-             "(T1d review), so memorizing it could only inflate D_R and D_near; these rows "
+             "offered tool all occur in one-tool train has the same right answer there, "
+             "so memorizing it could only inflate D_R and D_near; these rows "
              "leave such items out.", wrap=True)
     del sets
     return out
@@ -663,7 +726,7 @@ def _r5d(rep, arms, ours_t, sets, quick) -> None:
 
 
 def _verdict(rep, arms, qs, diffs, bar, complete, quick) -> str | None:
-    rep.section("The verdict (plan 3e, two levels)")
+    rep.section("The verdict (two levels, fixed in advance)")
     if not (arms["rl"] and arms["start"]):
         rep.note("No RL arm scored: no verdict.")
         return None
@@ -744,8 +807,8 @@ def _r7a(rep, root, verdict_name, diffs, kl50, complete, quick, sets, base, lab)
     rep.note("KL fp32: grpo-kl32, exact KL(RL || start) per reply token over each RL "
              "seed's last 50 steps, recomputed in float32 (kl32.json). The logged KL is "
              "training's own k3 in its dtype: with |B| ~ 1e-5 the bf16 logged KL reads "
-             "about the same whatever the movement (MPS bf16); not usable for rule 4 "
-             "(T3 review F3).", wrap=True)
+             "about the same whatever the movement (measured separately, on the Mac in "
+             "bf16); not usable for rule 4.", wrap=True)
     rep.kv("fired", S.RULE_TEXT[r.fired], wrap=True)
     if r.design is None:
         bad = [f"seed {sd}: {why}" for sd, v, why in per if v is None] or [
