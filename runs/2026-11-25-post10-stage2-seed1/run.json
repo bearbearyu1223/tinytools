@@ -1,0 +1,137 @@
+{
+  "experiment": "post10-stage2-seed1",
+  "post": 10,
+  "experiment_file": "experiments/post10-stage2-seed1.toml",
+  "experiment_sha256": "5ea24eceb3a9d1c25c2f45482d14c2ebac3ffffb30ec119f44c6797fa45d65a5",
+  "commit": "553599d5a2d06f5d46b4e3d7d4ac8f611508c191",
+  "commands": [
+    "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+    "test -s outputs/grpo/stage2-design.txt",
+    "uv run tinytools tasks",
+    "uv run tinytools tasks --onetool",
+    "uv run tinytools grpo-train --start A --seed 1 --arm rl --ablation \"$(cat outputs/grpo/stage2-design.txt)\" --batch-size 64 --skip-done --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\"",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools grpo-score --start A --seed 1 --arm rl --ablation \"$(cat outputs/grpo/stage2-design.txt)\" --batch-size 64 --skip-done"
+  ],
+  "instance": {
+    "id": "1d25458d22ff45a4ac8a6f8c8dfb1289",
+    "name": "tinytools-post10-stage2-seed1-20261125-202746",
+    "tag": "2026-11-25-post10-stage2-seed1-5ec6dbf2",
+    "type": "gpu_1x_a100_sxm4",
+    "region": "us-east-1",
+    "price_usd_per_hour": 1.99
+  },
+  "max_hours": 3.0,
+  "launched_at": "2026-11-26T04:27:46+00:00",
+  "ended_at": "2026-11-26T05:41:26+00:00",
+  "hours": 1.2278,
+  "cost_usd": 2.4433,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "ok",
+  "terminated": true,
+  "remote_exit_code": 0,
+  "versions": {
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "driver": "570.148.08",
+    "cuda (torch build)": "12.6",
+    "torch": "2.13.0+cu126",
+    "transformers": "5.14.1",
+    "bfcl-eval": "2025.12.17",
+    "python": "3.12.16",
+    "uv": "uv 0.13.10 (x86_64-unknown-linux-gnu)",
+    "os": "Linux-6.8.0-60-generic-x86_64-with-glibc2.35"
+  },
+  "seeds": null,
+  "determinism": null,
+  "dtype": null,
+  "experiment_setup": {},
+  "fetched": [
+    {
+      "path": "outputs/grpo-score-A-rl-g16-seed1-test.txt",
+      "sha256": "b935373260504b3d3a8d1f9dc8b422aabf4034af404b652561734dad53f6b692",
+      "bytes": 1941
+    },
+    {
+      "path": "outputs/grpo-train-A-rl-g16-seed1.txt",
+      "sha256": "e05ace3cc4643c3cbb2454d66cdfff207f64a5bbf5d4494bb7b595800af49487",
+      "bytes": 6303
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/adapter.safetensors",
+      "sha256": "b8b3d07d85ca5735426f53d51ba85526c8617743db916664cd9825f9b18c4ea6",
+      "bytes": 73900000
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/checkpoint/adapter.safetensors",
+      "sha256": "d7d5c05f27f437b4806c62b30fef82620fea6fa55b1b14498ec518a09fdc8756",
+      "bytes": 73900000
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/checkpoint/optimizer.pt",
+      "sha256": "4515e613bca06876ce223f6905a60dc17b56d0d898a2a13fcfe5d26d48cb0fb9",
+      "bytes": 148047995
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/checkpoint/rng.pt",
+      "sha256": "1ba52f991406184f3755d0bfe94d3fe9104e110afb9106fdf6ac2ac1047d59a2",
+      "bytes": 10565
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/checkpoint/state.json",
+      "sha256": "b2e02270b2a74d7a918f7f1b511ae7b23b4b5576a22b6662d70dd62187950bc2",
+      "bytes": 951
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/checkpoints.jsonl",
+      "sha256": "92f17c3976cb90e9b5761ffbb936a69f7f3869c5a4698504ae263baf5496db67",
+      "bytes": 1591
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/rollouts.jsonl",
+      "sha256": "b0acf1f851ebfa6e7a700a23e0b329b724d44bae73c935d97c31207d2ab6991f",
+      "bytes": 12398437
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/run.json",
+      "sha256": "9d4bde6c8331f6d706e493232ad4e0b9cbe859758c135d809d0217e05eb65c24",
+      "bytes": 1885
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/score-test/bfcl.jsonl",
+      "sha256": "ea3eaaa6b22f40afb2e0b66beb0ae8946caa71edbc0f69dc3620ce51ccd667d1",
+      "bytes": 605056
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/score-test/onetool.jsonl",
+      "sha256": "5bf98faf48e51851ee0005af991e9563544068ad67750f90bbbe3b2a06d8aa4e",
+      "bytes": 344388
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/score-test/ours.jsonl",
+      "sha256": "36ba114b02d057f0d5ba824dafdf7314e7fa57d25fd3a4ed69bdf7554adc039f",
+      "bytes": 300956
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/score-test/score.json",
+      "sha256": "028169d6dd2f29d542886d4a6bc57bcf04b6ff8fdb9e8a4f3a3927b8c44cfe1d",
+      "bytes": 901
+    },
+    {
+      "path": "outputs/grpo/A-rl-g16-seed1/steps.jsonl",
+      "sha256": "a96f72e5ce570db44a5cf71eb2670c859e5220db742ab70afd3e06703cc4fd27",
+      "bytes": 3637500
+    }
+  ],
+  "not_found": [],
+  "checkpoints": 16,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 10419,
+    "key_removed": true
+  }
+}
