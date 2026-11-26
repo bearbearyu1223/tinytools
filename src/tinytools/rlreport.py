@@ -195,6 +195,18 @@ def _pairs(d: S.Diff) -> str:
     return " ".join(f"{p:+.0f}" for p in d.pairs)
 
 
+# Primary 5's readings as the r5b table prints them: one short token each, so a row fits
+# 74 columns with three seed pairs (the full "matches, differs" folded every row).
+# The legend under the table spells them out; the stage-2 rule reads S.margin_label.
+READING_TOKENS = {S.MATCHES: "match", S.DIFFERS: "differ",
+                  f"{S.MATCHES}, {S.DIFFERS}": "both", S.CANT_TELL: "can't tell"}
+
+
+def reading_token(label: str) -> str:
+    """The r5b table's token for a :func:`rlstats.margin_label` reading. Pure."""
+    return READING_TOKENS[label]
+
+
 def run_report(root: Path, quick: bool, start: str = "A", tree: str = "grpo",
                sets: str = "test", tags: dict[str, str] | None = None,
                out_capture: Path | None = None) -> int:
@@ -461,17 +473,20 @@ def _r5b(rep, arms, qs) -> dict:
             for key in keys:
                 d = _diff(qs, key, arms, a, b)
                 out[(a, b, key)] = d
-                read = S.margin_label(d) if (a, b) == ("rl", "sftsame") else (
-                    "claim" if d.claim else "-")
+                if (a, b) == ("rl", "sftsame"):
+                    read = reading_token(S.margin_label(d))
+                else:
+                    read = "claim" if d.claim else "-"
                 rows.append([f"{prim} {key}", _pts(d.diff), _iv(d), f"{d.half_width:.1f}",
                              _pairs(d), read])
         rep.blank()
         rep.note(f"{ARM_NAMES[a]} - {ARM_NAMES[b]}:")
         rep.table(["primary, quantity", "diff", "95% interval", "hw", "pairs",
-                   "M=5 reading" if (a, b) == ("rl", "sftsame") else "claim"], rows)
+                   "reading" if (a, b) == ("rl", "sftsame") else "claim"], rows)
     if ("rl", "sftsame", "D_R") in out:
-        rep.note("Primary 5 (RL - SFT-same): matches = interval inside +/- 5 points; "
-                 "differs = off 0; otherwise can't tell. hw = the interval's half-width. "
+        rep.note("Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval "
+                 "inside +/- 5; differ = interval off 0; both = both hold; can't tell = "
+                 "neither. hw = the interval's half-width. "
                  "Read on D_R, D_near and on c+ and c- (R, near-miss pairs) separately "
                  "(H10).", wrap=True)
     return out
