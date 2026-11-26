@@ -11,7 +11,7 @@
   (fits, near miss, cross-domain), the ones ``tasks --onetool`` prints under "Examples
   from test", and four rules scored on each. The cells are computed by the rules in
   :mod:`tinytools.shortcuts` on the items as stored in ``data/tasks/onetool-test.jsonl``.
-* ``start-calls`` (section 2, F3, :func:`figure_start_calls`): the start's call rate where
+* ``start-calls`` (section 3, F3, :func:`figure_start_calls`): the start's call rate where
   a call is needed (y) against where it isn't (x), one point per seed, on our one-tool test
   and on BFCL's one-function items; r2b's per-seed counts, the untrained Instruct model from
   r5c's BFCL table as the grey reference.
@@ -1832,7 +1832,7 @@ def read_or_flip_alt(rf: ReadOrFlip) -> str:
     dom = ("" if rf.domain is None else f"; a grey triangle labelled \"{DOMAIN_LABEL}\", "
            f"the rule that calls only when the tool's app is the request's, at c+ "
            f"{pts(rf.domain.c_plus)}%, c- {pts(rf.domain.c_minus)}%")
-    return ("Two square scatter panels on the axes of the start's figure in section 2 (x: "
+    return ("Two square scatter panels on the axes of the start's figure in section 3 (x: "
             "call rate where no call is needed; y: where one is; the dashed diagonal: calls "
             "regardless of the tool), seed means, with arrows from the start (blue) to RL "
             "(orange), to the shuffle control (green hollow square) and to SFT on the same "
