@@ -68,3 +68,78 @@ def test_strip_counts():
 def test_seed_mean_pct():
     assert R.seed_mean_pct([762, 756], 800) == (100 * 762 / 800 + 100 * 756 / 800) / 2
     assert R.seed_mean_pct([1, 0, 1], 200) == pytest.approx(1 / 3)
+
+
+# -- r7b: stage 2's comparison, on fakes ---------------------------------------------------
+
+def _fake_qs(n_items):
+    """Every key r7b and the verdict read, as plain shares of 'right' over ours' items."""
+    keys = {k for _, ks in R.PRIMARIES for k in ks}
+    q = S.Quantity("x", ("x",) * n_items)
+    return {k: R.Q(k, "ours", tuple(range(n_items)), R.right, q) for k in keys}
+
+
+def _sc(label, rights):
+    return R.Scored(label, [{"id": f"t{i}", "outcome": "right" if r else "no call"}
+                            for i, r in enumerate(rights)], [], [], None)
+
+
+def test_paired_seeds_pair_seed_n_with_seed_n_only():
+    assert R.paired_seeds([1], [1, 2, 3], [1, 2, 3]) == [1]
+    assert R.paired_seeds([1, 2, 3], [1, 3], [1, 2, 3]) == [1, 3]
+    assert R.paired_seeds([2], [1, 3], [2]) == []
+
+
+def test_ablation_diffs_are_ablation_minus_rl_by_seed():
+    qs = _fake_qs(10)
+    abl = [_sc("a1", [1] * 8 + [0] * 2), _sc("a2", [1] * 6 + [0] * 4)]
+    rl = [_sc("r1", [1] * 5 + [0] * 5), _sc("r2", [1] * 7 + [0] * 3)]
+    d = R.ablation_diffs(qs, ["D_R"], abl, rl, "G=16")["D_R"]
+    assert d.diff == pytest.approx(100 * ((0.8 + 0.6) / 2 - (0.5 + 0.7) / 2))
+    assert d.pairs == pytest.approx((30.0, -10.0))
+    assert not d.claim  # the seed pairs disagree in sign
+    with pytest.raises(ValueError):  # one ablation seed against three RL seeds: refused
+        R.ablation_diffs(qs, ["D_R"], abl[:1], rl, "G=16")
+
+
+def _print(tmp_path, abl_seeds, abl_rights=0.9):
+    n = 40
+    qs = _fake_qs(n)
+    fits = R.Q(R.FITS_RIGHT, "ours", tuple(range(n)), R.right,
+               S.Quantity(R.FITS_RIGHT, ("x",) * n))
+    arms = {"start": [_sc(f"s{s}", [i < 20 for i in range(n)]) for s in (1, 2, 3)],
+            "rl": [_sc(f"r{s}", [i < 30 + s for i in range(n)]) for s in (1, 2, 3)]}
+    seeds_of = {"start": [1, 2, 3], "rl": [1, 2, 3]}
+    runs = [_sc(f"g{s}", [i < int(n * abl_rights) for i in range(n)]) for s in abl_seeds]
+    out = tmp_path / "r.txt"
+    rep = Report("t", out=out)  # tests raise on a line over 74 columns
+    rep.section(R.R7B_TITLE)
+    diffs = R.print_r7b(rep, "g16", runs, list(abl_seeds), arms, seeds_of, qs, fits,
+                        bar=10.0, main_verdict=S.READ_TOOL)
+    rep.close()
+    return out.read_text(), diffs
+
+
+def test_r7b_interim_prints_no_claim_and_no_verdict(tmp_path):
+    text, diffs = _print(tmp_path, [1])
+    lines = text.splitlines()
+    assert max(len(x) for x in lines) <= 74
+    assert "seeds 1 of 3: interim, no claim" in text
+    assert "withheld (seeds 1 of 3)" in text
+    # seed 1 pairs with RL seed 1 only: 36 vs 31 of 40 right
+    assert diffs["ours call right"].pairs == pytest.approx((100 * (36 - 31) / 40,))
+    assert diffs["ours call right"].claim  # it would be one; the table must not say so
+    table = lines[lines.index("  G=16 - RL:") + 3:]
+    assert all(not ln.endswith("claim") for ln in table if ln.startswith("  1 "))
+    assert "  RL, levels:" in lines and "  G=16, levels:" in lines
+
+
+def test_r7b_with_seeds_1_to_3_claims_and_reads_the_ablations_verdict(tmp_path):
+    text, diffs = _print(tmp_path, [1, 2, 3])
+    lines = text.splitlines()
+    assert max(len(x) for x in lines) <= 74
+    assert "seeds 1-3: complete" in text
+    row = next(ln for ln in lines if ln.startswith("  1 ours call right") and "[" in ln)
+    assert row.endswith("claim") and diffs["ours call right"].claim
+    assert any(ln.startswith("  verdict at G=16") and "withheld" not in ln for ln in lines)
+    assert any(ln.startswith("  D_R at G=16") for ln in lines)

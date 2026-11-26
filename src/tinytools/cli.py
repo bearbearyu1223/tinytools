@@ -2812,7 +2812,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--ledger", type=Path, default=None, help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_grpo_report)
 
-    s = sub.add_parser("figures10", help="post 10's figures F1-F6 from grpo-report, "
+    s = sub.add_parser("figures10", help="post 10's figures F1-F7 from grpo-report, "
                        "tasks --onetool and the runs' saved files (no model)")
     s.add_argument("--only", default=None, help="one figure by name (default: all)")
     s.add_argument("--report", type=Path, default=None,

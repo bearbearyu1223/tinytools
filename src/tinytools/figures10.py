@@ -1,4 +1,4 @@
-"""Figures for post 10 (rewarding tool calls), F1-F6, in the post's order.
+"""Figures for post 10 (rewarding tool calls), F1-F7, in the post's order.
 
 * ``one-group`` (section 1, F1, :func:`figure_one_group`): one real group of eight replies
   from RL seed 1's first step, as ``grpo-report``'s r1a/r1b print it: the prompt with its
@@ -25,9 +25,15 @@
 * ``read-or-flip`` (section 5, F6, :func:`figure_read_or_flip`): F3's axes, every arm's seed
   mean from r5c, arrows from the start; BFCL's two references (untrained Instruct, the
   one-tool rerun) in grey.
+* ``stage-two`` (section 6, F7, :func:`figure_stage_two`): what stage 2's one change did:
+  one dumbbell row per primary 1-4 quantity (the verdict's among them), main RL against the
+  ablation, each seed a tick, ablation - main RL and its interval beside each row; all
+  parsed from r7b, cross-checked against r5a's per-seed counts. With fewer than seeds 1-3
+  r7b says "interim, no claim", and so does the subtitle.
 
 Colours, one per entity in every figure: blue the start, orange RL (GRPO), green the shuffle
-control, purple SFT on the same prompts, grey reference points (untrained Instruct solid, the
+control, purple SFT on the same prompts, a darker orange stage 2's ablation of RL (with
+its own marker, an X), grey reference points (untrained Instruct solid, the
 one-tool rerun hollow). :func:`palette_problems` checks them on both surfaces (contrast with
 the surface; pairwise distance in normal vision and simulated protan, deutan and tritan
 vision); rendering stops if a check fails.
@@ -64,7 +70,7 @@ from .figures import (
     number_word, section, table, text_width, tint,
 )
 from .plotting import THEMES, Theme, save_both, styled
-from .rlreport import GROUP_RULE
+from .rlreport import GROUP_RULE, R7B_TITLE
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUTS = ROOT / "outputs"
@@ -78,7 +84,8 @@ POST_ASSETS = (ROOT.parent / "bearbearyu1223.github.io" / "assets" / "picture"
 START = "A"  # the start the main runs use (grpo-report's run labels: A-<arm>-seedN)
 START_WORDS = "base + SFT"  # start A, as the post names it
 
-NAMES = ("one-group", "same-shape", "start-calls", "training", "main-result", "read-or-flip")
+NAMES = ("one-group", "same-shape", "start-calls", "training", "main-result", "read-or-flip",
+         "stage-two")
 KV_START = 37  # Report.kv: two spaces, a 34-column label, a space
 
 
@@ -99,6 +106,10 @@ REPORT_ARM = {"start": "start", "rl": "RL", "control": "control", "sftsame": "SF
 # green in lightness (a mid grey sits within 8-11 CIE76 units of it in deutan vision).
 PURPLE = {"light": "#a865b5", "dark": "#b07cc6"}
 GREY = {"light": "#5f5b53", "dark": "#c9c6bd"}
+# Stage 2's ablation: a darker orange than RL's (the same family: it is RL with one change),
+# picked so every pair still passes below; at least 21 CIE76 units from RL's orange in all
+# four visions on both surfaces. F7 also draws it with its own marker (an X).
+DARK_ORANGE = {"light": "#963c0a", "dark": "#a0442c"}
 # Thresholds the palette must pass. Contrast: the house green on the light surface is
 # 2.74:1 (post 9's control), so marks need 2.5:1; every other colour passes 3:1. Distance:
 # CIE76 between every pair, in normal vision and in each simulated deficiency (Machado
@@ -112,7 +123,7 @@ def palette(theme: Theme) -> dict[str, str]:
     """Each entity's colour on this theme's surface."""
     blue, orange, green = theme.series
     return {"start": blue, "rl": orange, "control": green, "sftsame": PURPLE[theme.name],
-            "ref": GREY[theme.name]}
+            "ref": GREY[theme.name], "abl": DARK_ORANGE[theme.name]}
 
 
 def _linear(c: float) -> float:
@@ -876,9 +887,9 @@ def marker_style(entity: str, pal: dict[str, str], *, faint: bool = False) -> di
     """The marker each entity draws with, in every figure."""
     c = pal["ref"] if entity in ("untrained", "rerun", "domain") else pal[entity]
     m = {"start": "o", "rl": "o", "control": "s", "sftsame": "D", "untrained": "o",
-         "rerun": "o", "domain": "^"}[entity]
+         "rerun": "o", "domain": "^", "abl": "X"}[entity]
     hollow = entity in ("control", "rerun")
-    return dict(marker=m, ms=8.5 if m != "D" else 7.5, mfc="none" if hollow else c, mec=c,
+    return dict(marker=m, ms={"D": 7.5, "X": 10.0}.get(m, 8.5), mfc="none" if hollow else c, mec=c,
                 mew=1.8 if hollow else 1.0, color=c, alpha=0.55 if faint else 1.0,
                 linestyle="none")
 
@@ -1943,6 +1954,317 @@ def figure_read_or_flip(theme: Theme, rf: ReadOrFlip, nseeds: int,
 
 
 # --------------------------------------------------------------------------
+# F7: stage 2, what the one change did
+# --------------------------------------------------------------------------
+
+# r7b's rows F7 draws, grouped by primary: (group heading, [(r7b row name, label)]). The
+# labels use mathtext for the post's symbols.
+F7_GROUPS = (
+    ("Our tasks (primaries 1 and 2)",
+     (("1 ours call right", "need a call: right"),
+      ("2 ours no-fit decl", "no tool fits: declined"))),
+    ("One-tool test (primary 3; the verdict reads these)",
+     (("3 D_R", "$D_R$, reading subset"),
+      ("3 c+ on R", "$c_+$ on the reading subset"),
+      ("3 c- on R", "$c_-$ on the reading subset"),
+      ("3 D_near", r"$D_{\mathrm{near}}$, near-miss pairs"),
+      ("3 c+ near", "$c_+$ on near-miss pairs"),
+      ("3 c- near", "$c_-$ on near-miss pairs"))),
+    ("BFCL, transfer (primary 4)",
+     (("4 BFCL c+ s+p", "$c_+$, simple + parallel"),
+      ("4 BFCL c- irr", "$c_-$, irrelevance"),
+      ("4 BFCL D", "$D$"))))
+F7_ROWS = tuple(k for _, rows in F7_GROUPS for k, _ in rows)
+# The rows F7's title reads (one per primary, the verdict's two D's for primary 3), with
+# the words it uses for them.
+F7_TITLE_ROWS = {"1 ours call right": "right on our call tasks",
+                 "2 ours no-fit decl": "declining on our no-fit tasks",
+                 "3 D_R": "$D_R$", "3 D_near": r"$D_{\mathrm{near}}$",
+                 "4 BFCL D": "BFCL's $D$"}
+ABL_COLUMN = {"g16": "16 replies", "partial": "partial", "beta0": "no KL"}  # F7's value column
+# r5a's levels that r7b's RL rows must reproduce seed by seed: r7b row -> r5a categories.
+F7_R5A = {"1 ours call right": ("choose+fill", "tricky arguments"),
+          "2 ours no-fit decl": ("no tool fits",),
+          "1t fits right": ("1t plain", "1t operation verb")}
+DESIGN_WORDS = {"g16": "16 replies per prompt", "partial": "partial credit",
+                "beta0": "no KL penalty"}
+DESIGN_NAME = {"g16": "G=16", "partial": "partial", "beta0": "beta=0"}  # r7b's table name
+MAIN_WORDS = {"g16": "main RL, 8 replies per prompt", "partial": "main RL, 0/1 reward",
+              "beta0": "main RL, with the KL penalty"}
+
+
+@dataclass(frozen=True)
+class Level7:
+    n: int
+    mean: float
+    seeds: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class StageTwo:
+    """r7b as printed: the design, the paired seeds, whether it is interim, each arm's
+    levels ('rl' and 'abl': row -> Level7), ablation - RL per row, both verdicts."""
+
+    design: str
+    seeds: tuple[int, ...]
+    interim: bool
+    levels: dict[str, dict[str, Level7]]
+    diffs: dict[str, DiffRow]
+    verdict: str  # the ablation's ("withheld (...)" when interim)
+    verdict_rl: str
+
+
+def parse_r7b(text: str) -> StageTwo:
+    """r7b's section, with its internal checks: the status agrees with the seed columns,
+    each level's mean is its seeds' mean, each difference is the levels' difference and
+    each pair the seeds' difference (to the printed rounding), and no claim when interim."""
+    body = section(text, R7B_TITLE)
+    design = kv(body, "stage-2 design", R7B_TITLE)
+    if design not in DESIGN_NAME:
+        raise CaptureError(f"{R7B_TITLE}: unknown design {design!r}")
+    name = DESIGN_NAME[design]
+    status = kv(body, "status", R7B_TITLE)
+    m = re.fullmatch(r"seeds (\d) of 3: interim, no claim", status)
+    interim = m is not None
+    if not interim and status != "seeds 1-3: complete":
+        raise CaptureError(f"{R7B_TITLE}: status {status!r}")
+    paired = kv_wrapped(body, "seeds paired", R7B_TITLE)
+    pm = re.fullmatch(r"([\d ]+) \((\S+) seed N with RL seed N\)", paired)
+    if not pm or pm.group(2) != name:
+        raise CaptureError(f"{R7B_TITLE}: seeds paired {paired!r}")
+    seeds = tuple(int(x) for x in pm.group(1).split())
+    if (interim and len(seeds) != int(m.group(1))) or (not interim and seeds != (1, 2, 3)):
+        raise CaptureError(f"{R7B_TITLE}: status {status!r} with seeds {seeds}")
+    levels = {}
+    for arm, who in (("rl", "RL"), ("abl", name)):
+        headers, rows = headed_table(body, f"{who}, levels:", R7B_TITLE)
+        if headers[:3] != ["level", "N", "mean"] or tuple(
+                seeds_of_header(headers, 3, f"{R7B_TITLE}, {who}")) != seeds:
+            raise CaptureError(f"{R7B_TITLE}, {who}: headers {headers}")
+        got = {}
+        for r in rows:
+            lv = Level7(int(num(r[1], "N")), num(r[2], f"{who} {r[0]}"),
+                        tuple(num(c, f"{who} {r[0]}") for c in r[3:]))
+            if abs(lv.mean - mean(lv.seeds)) > 0.051 + 0.05:
+                raise CaptureError(f"{R7B_TITLE}, {who}, {r[0]}: mean {lv.mean} is not its "
+                                   f"seeds' {mean(lv.seeds):.2f}")
+            got[r[0]] = lv
+        levels[arm] = got
+    if list(levels["rl"]) != list(levels["abl"]):
+        raise CaptureError(f"{R7B_TITLE}: the two arms' level rows differ")
+    headers, rows = headed_table(body, f"{name} - RL:", R7B_TITLE)
+    if headers != ["primary, quantity", "diff", "95% interval", "hw", "pairs", "claim"]:
+        raise CaptureError(f"{R7B_TITLE}: headers {headers}")
+    diffs = {}
+    for r in rows:
+        iv = re.fullmatch(r"\[([+-]\d+\.\d), ([+-]\d+\.\d)\]", r[2])
+        if not iv or r[5] not in ("claim", "-"):
+            raise CaptureError(f"{R7B_TITLE}, {r[0]}: {r[2]!r} / {r[5]!r}")
+        if interim and r[5] == "claim":
+            raise CaptureError(f"{R7B_TITLE}, {r[0]}: a claim in an interim table")
+        d = DiffRow(num(r[1], "diff"), float(iv.group(1)), float(iv.group(2)),
+                    num(r[3], "hw"), tuple(num(p, "pair") for p in r[4].split()), r[5])
+        if not d.lo <= d.diff <= d.hi or len(d.pairs) != len(seeds):
+            raise CaptureError(f"{R7B_TITLE}, {r[0]}: diff, interval or pairs out of shape")
+        if r[0] in levels["rl"]:
+            a, b = levels["abl"][r[0]], levels["rl"][r[0]]
+            if abs((a.mean - b.mean) - d.diff) > 0.151:
+                raise CaptureError(f"{R7B_TITLE}, {r[0]}: levels give {a.mean - b.mean:+.2f}, "
+                                   f"the table {d.diff:+.1f}")
+            for x, y, p in zip(a.seeds, b.seeds, d.pairs, strict=True):
+                if abs((x - y) - p) > 0.61:
+                    raise CaptureError(f"{R7B_TITLE}, {r[0]}: a seed pair {p:+.0f} is not "
+                                       f"its levels' {x - y:+.1f}")
+        diffs[r[0]] = d
+    missing = [k for k in F7_ROWS if k not in diffs or k not in levels["rl"]]
+    if missing:
+        raise CaptureError(f"{R7B_TITLE}: no row for {missing}")
+    verdict = kv(body, f"verdict at {name}", R7B_TITLE)
+    if interim != verdict.startswith("withheld"):
+        raise CaptureError(f"{R7B_TITLE}: verdict {verdict!r} with status {status!r}")
+    return StageTwo(design, seeds, interim, levels, diffs, verdict,
+                    kv_wrapped(body, "verdict at RL (above)", R7B_TITLE))
+
+
+def f7_check(st: StageTwo, rc: RightCounts) -> None:
+    """r7b's RL rows must be r5a's RL counts on the same seeds (to the printed rounding)."""
+    for row, cats in F7_R5A.items():
+        lv = st.levels["rl"].get(row)
+        if lv is None:
+            raise CaptureError(f"{R7B_TITLE}: no RL level {row!r}")
+        if lv.n != rc.n(cats):
+            raise CaptureError(f"{R7B_TITLE}: RL's {row!r} reads {lv.n} items, r5a {rc.n(cats)}")
+        per = rc.level("rl", cats)[1]
+        for s, v in zip(st.seeds, lv.seeds, strict=True):
+            want = per[rc.seeds["rl"].index(s)]
+            if abs(v - want) > 0.051:
+                raise CaptureError(f"{R7B_TITLE}: RL seed {s} {row!r} {v} is not r5a's "
+                                   f"{want:.2f}")
+
+
+def f7_moved(st: StageTwo) -> tuple[list[str], list[str]]:
+    """The title rows the ablation moved off main RL, (up, down): claims with seeds 1-3;
+    when interim, the rows whose interval is off 0 (described, not claimed). Pure."""
+    up, down = [], []
+    for row, words in F7_TITLE_ROWS.items():
+        d = st.diffs[row]
+        off = d.claim if not st.interim else (d.lo > 0 or d.hi < 0)
+        if off:
+            (up if d.diff > 0 else down).append(words)
+    return up, down
+
+
+def f7_title(st: StageTwo) -> str:
+    """F7's takeaway from r7b: where the ablation sits against main RL on the rows of
+    :data:`F7_TITLE_ROWS` (with seeds 1-3, the claims; before that, described as where it
+    sits so far). Pure."""
+    what = DESIGN_WORDS[st.design]
+    up, down = f7_moved(st)
+    n = len(st.seeds)
+
+    def parts(ref):
+        out = [f"{join_words(down)} below {ref}"] if down else []
+        if up:
+            out.append(f"{join_words(up)} above {'it' if down else ref}")
+        return " and ".join(out)
+    if st.interim:
+        lead = f"After {number_word(n)} seed{'' if n == 1 else 's'} of three, {what}"
+        if not (up or down):
+            return f"{lead} is within its intervals of main RL on every measure"
+        return f"{lead} puts {parts('main RL')}"
+    what = what[0].upper() + what[1:]
+    if not (up or down):
+        return f"{what} moved no measure off main RL"
+    return f"{what} moved {parts('main RL')}"
+
+
+def stage_two_alt(st: StageTwo) -> str:
+    words = DESIGN_WORDS[st.design]
+    parts = []
+    for heading, rows in F7_GROUPS:
+        for row, label in rows:
+            parts.append(_alt_row(st, row, f"{heading.split(' (')[0]}, {plain(label)}", words))
+    seeds = ", ".join(map(str, st.seeds))
+    return (f"Dumbbell rows, one per measure, from main RL (orange dot) to {words} (dark "
+            f"orange X); seed means over seed{'s' if len(st.seeds) > 1 else ''} {seeds}, "
+            "each seed a small tick; c+ and c- are call rates where a call is and isn't "
+            "needed, D their difference. "
+            + ("Interim: not all three seeds are scored, so nothing is claimed. "
+               if st.interim else "") + "; ".join(parts) + ".")
+
+
+def plain(label: str) -> str:
+    """An F7 row label without mathtext, for the alt text. Pure."""
+    return (label.replace(r"$D_{\mathrm{near}}$", "D_near").replace("$D_R$", "D_R")
+            .replace("$c_+$", "c+").replace("$c_-$", "c-").replace("$D$", "D"))
+
+
+def _alt_row(st: StageTwo, row: str, label: str, words: str) -> str:
+    a, b, d = st.levels["abl"][row], st.levels["rl"][row], st.diffs[row]
+    signed = row.split()[-1] in ("D_R", "D_near", "D")
+    f = (lambda v: f"{v:+.1f}") if signed else pts
+    return (f"{label}: main RL {f(b.mean)}, {words} {f(a.mean)}, difference "
+            f"{d.diff:+.1f} [{d.lo:+.1f}, {d.hi:+.1f}]" + (", a claim" if d.claim else ""))
+
+
+def f7_axis(st: StageTwo) -> tuple[float, float]:
+    """F7's axis: 0 (or the multiple of 25 under the lowest value drawn) to 100. Pure."""
+    lo = min(min(lv.mean, *lv.seeds) for arm in ("rl", "abl")
+             for k, lv in st.levels[arm].items() if k in F7_ROWS)
+    return min(0.0, 25 * math.floor(lo / 25)), 100.0
+
+
+def figure_stage_two(theme: Theme, st: StageTwo, out: Path | None = None) -> Path:
+    pal = check_palette(theme)
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    W = 13.0
+    fig, ax = canvas(W, 11.0)
+    words = DESIGN_WORDS[st.design]
+    k = len(st.seeds)
+    which = f"seed{'s' if k > 1 else ''} {join_words([str(x) for x in st.seeds])}"
+    sub = (f"Held-out test sets, one greedy reply per task. Seed N of {words} is paired with "
+           f"main RL's seed N; each value is the mean over {which}, each seed a tick. Right: "
+           f"{words} minus main RL, points, paired by task, 95% bootstrap interval; bold "
+           "where the interval excludes 0 and every seed pair agrees in sign.")
+    if st.interim:
+        sub += (f" Interim: {which} of 3 scored, so nothing is claimed or bold yet.")
+    top = 10.7
+    for line in _wrap_sans(f7_title(st), 12.4, 14.3):
+        ax.text(0.2, top, line, ha="left", va="center", fontsize=13.5, fontweight="bold",
+                color=ink)
+        top -= 0.3
+    y = header(ax, 0.2, top + 0.3, "", sub)
+    lx, ly = 0.2, y - 0.12
+    for ent, label in (("rl", MAIN_WORDS[st.design]), ("abl", f"RL, {words}")):
+        ax.plot([lx], [ly], **marker_style(ent, pal))
+        t = ax.text(lx + 0.15, ly, label, ha="left", va="center", fontsize=10.5, color=sec)
+        lx += 0.15 + text_width(fig, t) + 0.45
+    lo, hi = f7_axis(st)
+    a0, a1 = 3.6, 8.3
+    tx = 8.6
+
+    def X(v):
+        return a0 + (a1 - a0) * (v - lo) / (hi - lo)
+
+    grid = [g for g in range(int(lo), 101, 25)]
+    yy = ly - 0.55
+    row_h = 0.34
+    ax.text(tx, yy + 0.02, "main RL", ha="left", va="center", fontsize=9, color=pal["rl"])
+    ax.text(tx + 0.75, yy + 0.02, ABL_COLUMN[st.design],
+            ha="left", va="center", fontsize=9, color=pal["abl"])
+    ax.text(tx + 1.45, yy + 0.02, "difference [95% interval]", ha="left", va="center",
+            fontsize=9, color=muted)
+    yy -= 0.3
+    for heading, rows in F7_GROUPS:
+        ax.text(0.2, yy, heading, ha="left", va="center", fontsize=10.5, fontweight="bold",
+                color=ink)
+        yy -= row_h
+        for row, label in rows:
+            b, a, d = st.levels["rl"][row], st.levels["abl"][row], st.diffs[row]
+            ax.text(0.35, yy, label, ha="left", va="center", fontsize=10.5, color=sec)
+            for g in grid:
+                ax.plot([X(g)] * 2, [yy - row_h / 2, yy + row_h / 2], color=theme.grid,
+                        lw=0.7, zorder=0)
+            ax.plot([X(b.mean), X(a.mean)], [yy, yy], color=pal["abl"], lw=2.2, alpha=0.6,
+                    zorder=2)
+            for arm, lv in (("rl", b), ("abl", a)):
+                for v in lv.seeds:
+                    ax.plot([X(v)] * 2, [yy - 0.08, yy + 0.08], color=pal[arm], lw=1.0,
+                            zorder=3)
+            ax.plot([X(b.mean)], [yy], zorder=4, **marker_style("rl", pal))
+            ax.plot([X(a.mean)], [yy], zorder=5, **marker_style("abl", pal))
+            signed = row.split()[-1] in ("D_R", "D_near", "D")
+            fmt = (lambda v: f"{v:+.1f}") if signed else pts
+            ax.text(tx, yy, fmt(b.mean), ha="left", va="center", fontsize=10,
+                    color=pal["rl"])
+            ax.text(tx + 0.75, yy, fmt(a.mean), ha="left", va="center", fontsize=10,
+                    color=pal["abl"])
+            ax.text(tx + 1.45, yy, f"{d.diff:+.1f} [{d.lo:+.1f}, {d.hi:+.1f}]", ha="left",
+                    va="center", fontsize=10, color=ink,
+                    fontweight="bold" if d.claim else "normal")
+            yy -= row_h
+        yy -= 0.12
+    y_axis = yy + 0.2
+    ax.plot([a0, a1], [y_axis, y_axis], color=theme.axis, lw=0.8)
+    for g in grid:
+        ax.plot([X(g)] * 2, [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
+        ax.text(X(g), y_axis - 0.2, f"{g}", ha="center", va="center", fontsize=10,
+                color=muted)
+    ax.text((a0 + a1) / 2, y_axis - 0.45, "points: % right or declined; call rates "
+            "($c_+$, $c_-$) in %; $D = c_+ - c_-$", ha="center", va="center", fontsize=10.5,
+            color=sec)
+    ax.text(0.2, y_axis - 0.8, "$c_+$ / $c_-$: how often the model calls where a call is / "
+            "isn't needed. Main RL: the verdict was \"" + st.verdict_rl + "\"; with "
+            f"{words}: " + (st.verdict if not st.verdict.startswith("withheld") else
+                            "not read before seeds 1-3") + ".",
+            ha="left", va="center", fontsize=9.5, color=muted)
+    bottom = y_axis - 1.05
+    ax.set_ylim(bottom, 11.0)
+    fig.set_size_inches(W, 11.0 - bottom)
+    return save_both(fig, "stage-two", theme, out)
+
+
+# --------------------------------------------------------------------------
 # The command
 # --------------------------------------------------------------------------
 
@@ -1958,7 +2280,7 @@ def setup_seeds(report: str) -> dict[str, list[int]]:
 
 def make_figures(only: str | None = None, *, report: Path = REPORT,
                  out: Path | None = None) -> list[Path]:
-    """Render F1-F6 (both themes); print each one's size and alt text on stderr."""
+    """Render F1-F7 (both themes); print each one's size and alt text on stderr."""
     from PIL import Image
 
     if only is not None and only not in NAMES:
@@ -2007,6 +2329,10 @@ def make_figures(only: str | None = None, *, report: Path = REPORT,
                diffs, levels)
     if "read-or-flip" in want:
         render("read-or-flip", figure_read_or_flip, read_or_flip_alt(rf), rf, nseeds)
+    if "stage-two" in want:
+        st = parse_r7b(text)
+        f7_check(st, parse_r5a(text))
+        render("stage-two", figure_stage_two, stage_two_alt(st), st)
     return written
 
 

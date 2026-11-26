@@ -1,0 +1,69 @@
+--------------------------------------------------------------------------
+Stage 2: what the one change did (r7b)
+--------------------------------------------------------------------------
+  stage-2 design                     g16
+  the one change                     16 replies per prompt and 8 prompts
+                                     per step (main RL: 8 and 16, the same
+                                     128 replies per step)
+  seeds paired                       1 (G=16 seed N with RL seed N)
+  status                             seeds 1 of 3: interim, no claim
+
+  Levels, points: seed means and each seed (c+ / c- = call rates where a
+  call is / isn't needed; D = c+ - c-; rows as r5b names them).
+
+  RL, levels:
+  level                 N   mean  seed 1
+  ----------------------------------------
+  1 ours call right   800   95.2    95.2
+  2 ours no-fit decl  200   97.5    97.5
+  1t fits right       500   97.4    97.4
+  3 D_R               875  +96.0   +96.0
+  3 c+ on R           875   99.8    99.8
+  3 c- on R           875    3.7     3.7
+  3 D_near            500  +94.8   +94.8
+  3 c+ near           500  100.0   100.0
+  3 c- near           500    5.2     5.2
+  4 BFCL c+ s+p       756   77.0    77.0
+  4 BFCL c- irr       756    3.7     3.7
+  4 BFCL D            756  +73.3   +73.3
+
+  G=16, levels:
+  level                 N   mean  seed 1
+  ----------------------------------------
+  1 ours call right   800   94.5    94.5
+  2 ours no-fit decl  200   96.5    96.5
+  1t fits right       500   97.4    97.4
+  3 D_R               875  +86.4   +86.4
+  3 c+ on R           875   99.8    99.8
+  3 c- on R           875   13.4    13.4
+  3 D_near            500  +80.1   +80.1
+  3 c+ near           500  100.0   100.0
+  3 c- near           500   19.9    19.9
+  4 BFCL c+ s+p       756   95.6    95.6
+  4 BFCL c- irr       756    8.3     8.3
+  4 BFCL D            756  +87.2   +87.2
+
+  G=16 - RL:
+  primary, quantity    diff    95% interval   hw  pairs  claim
+  --------------------------------------------------------------
+  1 ours call right    -0.8    [-1.9, +0.4]  1.1     -1      -
+  2 ours no-fit decl   -1.0    [-2.5, +0.0]  1.2     -1      -
+  3 D_R                -9.7   [-12.8, -6.9]  3.0    -10      -
+  3 c+ on R            +0.0    [-0.3, +0.5]  0.4     +0      -
+  3 c- on R            +9.7   [+6.9, +12.8]  2.9    +10      -
+  3 R no-fit decl     -10.4   [-13.6, -7.5]  3.1    -10      -
+  3 D_near            -14.7  [-18.8, -10.7]  4.0    -15      -
+  3 c+ near            +0.0    [+0.0, +0.0]  0.0     +0      -
+  3 c- near           +14.7  [+10.7, +18.8]  4.0    +15      -
+  3 1t D               -8.0   [-10.6, -5.8]  2.4     -8      -
+  3 1t c+              +0.0    [-0.6, +0.6]  0.6     +0      -
+  3 1t c-              +8.0   [+5.8, +10.6]  2.4     +8      -
+  4 BFCL c+ s+p       +18.5  [+15.4, +21.9]  3.2    +19      -
+  4 BFCL c- irr        +4.6    [+1.9, +7.4]  2.8     +5      -
+  4 BFCL D            +13.9   [+9.5, +18.1]  4.3    +14      -
+  Points; paired by item over seed means; pairs = each seed pair's own
+  difference; claim = interval off 0 and every pair's sign agrees; none is
+  read before seeds 1-3.
+
+  verdict at G=16                    withheld (seeds 1 of 3)
+  verdict at RL (above)              read the tool

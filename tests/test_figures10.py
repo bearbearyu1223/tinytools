@@ -285,3 +285,66 @@ def test_column_ys_keeps_order_and_gap():
 def test_first_below():
     assert F.first_below([10, 20, 30], [50, 9.9, 3], 10) == 20
     assert F.first_below([10, 20], [None, 12], 10) is None
+
+
+# -- F7: stage 2 (r7b), interim with seed 1 ---------------------------------------------
+
+R7B = (FIX / "grpo-report-r7b-interim.txt").read_text()
+
+
+def test_parse_r7b_interim():
+    st = F.parse_r7b(R7B)
+    assert (st.design, st.seeds, st.interim) == ("g16", (1,), True)
+    assert st.verdict == "withheld (seeds 1 of 3)" and st.verdict_rl == "read the tool"
+    assert st.levels["rl"]["3 D_R"].mean == 96.0 and st.levels["abl"]["3 D_R"].mean == 86.4
+    d = st.diffs["3 D_near"]
+    assert (d.diff, d.lo, d.hi, d.pairs, d.claim) == (-14.7, -18.8, -10.7, (-15.0,), False)
+    assert set(F.F7_ROWS) <= set(st.diffs)
+
+
+@pytest.mark.parametrize("old, new, match", [
+    ("  3 D_R               875  +86.4   +86.4", "  3 D_R               875  +80.4   +80.4",
+     "levels give"),
+    ("+14.7  [+10.7, +18.8]  4.0    +15      -", "+14.7  [+10.7, +18.8]  4.0    +15  claim",
+     "claim in an interim"),
+    ("seeds 1 of 3: interim, no claim", "seeds 1-3: complete", "status"),
+    ("[-0.3, +0.5]  0.4     +0", "[-0.3, +0.5]  0.4     +5", "seed pair"),
+])
+def test_parse_r7b_refuses_inconsistent_captures(old, new, match):
+    assert R7B.count(old) == 1
+    with pytest.raises(CaptureError, match=match):
+        F.parse_r7b(R7B.replace(old, new))
+
+
+def test_f7_title_interim_and_complete():
+    st = F.parse_r7b(R7B)
+    assert F.f7_title(st) == (r"After one seed of three, 16 replies per prompt puts $D_R$ and "
+                              r"$D_{\mathrm{near}}$ below main RL and BFCL's $D$ above it")
+    claims = {k: F.DiffRow(d.diff, d.lo, d.hi, d.hw, d.pairs * 3,
+                           "claim" if k == "3 D_R" else "-") for k, d in st.diffs.items()}
+    done = F.StageTwo("g16", (1, 2, 3), False, st.levels, claims, "read the tool",
+                      "read the tool")
+    assert F.f7_title(done) == "16 replies per prompt moved $D_R$ below main RL"
+    none = F.StageTwo("g16", (1, 2, 3), False, st.levels,
+                      {k: F.DiffRow(d.diff, d.lo, d.hi, d.hw, d.pairs, "-")
+                       for k, d in st.diffs.items()}, "read the tool", "read the tool")
+    assert F.f7_title(none) == "16 replies per prompt moved no measure off main RL"
+
+
+def test_f7_check_against_r5a():
+    rc = F.parse_r5a(REPORT3)
+    st = F.parse_r7b(R7B)
+    F.f7_check(st, rc)
+    bad = F.StageTwo(st.design, st.seeds, st.interim,
+                     {**st.levels, "rl": {**st.levels["rl"], "1 ours call right":
+                                          F.Level7(800, 90.0, (90.0,))}},
+                     st.diffs, st.verdict, st.verdict_rl)
+    with pytest.raises(CaptureError, match="r5a"):
+        F.f7_check(bad, rc)
+
+
+@pytest.mark.parametrize("theme", [LIGHT, DARK])
+def test_the_darker_orange_is_apart_from_rls_in_every_vision(theme):
+    pal = F.palette(theme)
+    assert all(F.distance(pal["abl"], pal["rl"], v) >= F.MIN_DISTANCE for v in F.VISIONS)
+    assert F.marker_style("abl", pal)["marker"] != F.marker_style("rl", pal)["marker"]

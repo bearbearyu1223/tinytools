@@ -1,5 +1,5 @@
 """Post 10's report (``grpo-report``), model-free: r1a-b, r2b's start rows, r4a-b, r5a-d,
-the verdict and r7a, from saved replies and training logs.
+the verdict, r7a and r7b, from saved replies and training logs.
 
 **Inputs.** ``outputs/grpo/`` (``--tree milestone1``: Milestone 1's runs; ``--quick``: the
 ``-quick`` trees): per seed N the start's scoring (``<S>-start-seedN/score-<sets>/``), the
@@ -22,6 +22,13 @@ for a pipeline check, labelled so). **Sensitivity (T1d review F1):** D_R and D_n
 without the one-tool test items whose whole task (job, values with the date counted once,
 tool offered) is in one-tool train (73 on the test set), which memorization could only
 inflate.
+
+**Stage 2 (r7b):** the design r7a wrote (``outputs/grpo/stage2-design.txt``), its runs
+``<S>-rl-<design>-seedN`` (each re-derived from its settings and refused if they are not
+that design's), each seed N paired with main RL seed N and the start's seed N only. Levels
+per arm, ablation - main RL on every primary 1-4 row with r5b's intervals and claim rule,
+and the ablation's own verdict with the same bar; with fewer than seeds 1-3 it prints what
+is there as "interim, no claim" (no claim column, no verdict).
 
 Writes ``outputs/grpo-report[-<tree>][-quick].txt`` and, when the stage-2 rule is read on
 the full test sets with every seed, ``outputs/grpo/stage2-design.txt`` (one word: the
@@ -260,6 +267,8 @@ def run_report(root: Path, quick: bool, start: str = "A", tree: str = "grpo",
     _r5d(rep, arms, ours_t, sets, quick)
     v = _verdict(rep, arms, qs, diffs, shortcut, complete, quick)
     _r7a(rep, root, v, diffs, kl50, complete, quick, sets, base, lab)
+    _r7b(rep, base, start_name, tags, arms, seeds_of, qs, fits_right_q(one_t), shortcut,
+         v, quick, sets)
     del sens
     rep.close()
     return 0
@@ -725,6 +734,40 @@ def _r5d(rep, arms, ours_t, sets, quick) -> None:
         rep.table(["outcome", *[ARM_NAMES[a] for a in present]], rows)
 
 
+def verdict_inputs(qs, runs: list[Scored], start_runs: list[Scored], bar: float,
+                   name: str = "RL") -> S.VerdictInputs:
+    """What the verdict reads for one arm (``runs``, seed N paired with ``start_runs``'
+    seed N): D_near and D_R at the arm, and its changes from the start."""
+    def at(key):
+        q = qs[key]
+        return S.one_arm(q.q, [q.values(sc) for sc in runs])
+
+    def change(key):
+        q = qs[key]
+        return S.compare(q.q, name, [q.values(sc) for sc in runs], "start",
+                         [q.values(sc) for sc in start_runs])
+    return S.VerdictInputs(at("D_near"), change("D_near"), at("D_R"), bar,
+                           change("R no-fit decl"), change("c+ on R"), change("D_R"))
+
+
+def _print_verdict(rep, vin: S.VerdictInputs, v: S.Verdict, who: str, label: str,
+                   tail: str = "") -> None:
+    rep.table(["condition", "holds"], [[text, "yes" if ok else "no"]
+                                       for text, ok in v.conditions])
+    rep.kv(f"D_R at {who}", "{:+.1f} [{:+.1f}, {:+.1f}]; seeds {}".format(
+        vin.d_r_rl[0], vin.d_r_rl[1], vin.d_r_rl[2], " ".join(f"{x:+.0f}"
+                                                               for x in vin.d_r_rl[3])), wrap=True)
+    rep.kv(f"D_near at {who}", "{:+.1f} [{:+.1f}, {:+.1f}]; seeds {}".format(
+        vin.d_near_rl[0], vin.d_near_rl[1], vin.d_near_rl[2],
+        " ".join(f"{x:+.0f}" for x in vin.d_near_rl[3])), wrap=True)
+    rep.kv(label, v.name + tail, wrap=True)
+
+
+VERDICT_ORDER = ("Evaluated in order: read the tool; reads the app, not the operation; "
+                 "flipped the rule; kept the habit; inconclusive. The first that holds is "
+                 "printed.")
+
+
 def _verdict(rep, arms, qs, diffs, bar, complete, quick) -> str | None:
     rep.section("The verdict (two levels, fixed in advance)")
     if not (arms["rl"] and arms["start"]):
@@ -733,28 +776,11 @@ def _verdict(rep, arms, qs, diffs, bar, complete, quick) -> str | None:
     if not complete and not quick:
         rep.note("Withheld: the verdict needs seeds 1-3 of every arm.")
         return None
-    rl = arms["rl"]
-
-    def at(key):
-        q = qs[key]
-        return S.one_arm(q.q, [q.values(sc) for sc in rl])
-    d = {k: _diff(qs, k, arms, "rl", "start") for k in ("D_near", "R no-fit decl",
-                                                         "c+ on R", "D_R")}
-    vin = S.VerdictInputs(at("D_near"), d["D_near"], at("D_R"), bar, d["R no-fit decl"],
-                          d["c+ on R"], d["D_R"])
+    vin = verdict_inputs(qs, arms["rl"], arms["start"], bar)
     v = S.verdict(vin)
-    rep.table(["condition", "holds"], [[text, "yes" if ok else "no"]
-                                       for text, ok in v.conditions])
-    rep.kv("D_R at RL", "{:+.1f} [{:+.1f}, {:+.1f}]; seeds {}".format(
-        vin.d_r_rl[0], vin.d_r_rl[1], vin.d_r_rl[2], " ".join(f"{x:+.0f}"
-                                                               for x in vin.d_r_rl[3])), wrap=True)
-    rep.kv("D_near at RL", "{:+.1f} [{:+.1f}, {:+.1f}]; seeds {}".format(
-        vin.d_near_rl[0], vin.d_near_rl[1], vin.d_near_rl[2],
-        " ".join(f"{x:+.0f}" for x in vin.d_near_rl[3])), wrap=True)
-    rep.kv("verdict", v.name + (" (quick: a pipeline check)" if quick else ""), wrap=True)
-    rep.note("Evaluated in order: read the tool; reads the app, not the operation; "
-             "flipped the rule; kept the habit; inconclusive. The first that holds is "
-             "printed.", wrap=True)
+    _print_verdict(rep, vin, v, "RL", "verdict", " (quick: a pipeline check)" if quick else "")
+    rep.note(VERDICT_ORDER, wrap=True)
+    del diffs
     return v.name
 
 
@@ -827,3 +853,165 @@ def _r7a(rep, root, verdict_name, diffs, kl50, complete, quick, sets, base, lab)
     elif quick:
         (base / "stage2-design.txt").write_text(r.design + "\n")
         rep.note("(quick: written to the quick tree for the pipeline check)")
+
+
+# -- stage 2: what the one change did (r7b) ----------------------------------------------
+
+R7B_TITLE = "Stage 2: what the one change did (r7b)"
+# Each design's name in r7b's tables (short: the comparison note reads "<name> - RL:")
+# and in words.
+ABLATION_NAMES = {"partial": "partial", "g16": "G=16", "beta0": "beta=0"}
+ABLATION_WORDS = {"partial": "a partial-credit reward (name-gated)",
+                  "g16": "16 replies per prompt and 8 prompts per step (main RL: 8 and 16, "
+                         "the same 128 replies per step)",
+                  "beta0": "no KL penalty (beta = 0)"}
+FITS_RIGHT = "1t fits right"
+SIGNED = ("D_R", "D_near", "1t D", "BFCL D")  # differences of two rates: printed with a sign
+# r7b's level rows: r5b's row names (primary and quantity), plus one-tool fits right (no
+# primary, r5a's level), in this order.
+LEVEL7_KEYS = ("1 ours call right", "2 ours no-fit decl", FITS_RIGHT, "3 D_R", "3 c+ on R",
+               "3 c- on R", "3 D_near", "3 c+ near", "3 c- near", "4 BFCL c+ s+p",
+               "4 BFCL c- irr", "4 BFCL D")
+
+
+def fits_right_q(one_t: list[dict]) -> Q:
+    """Right on the one-tool test's fits items (plain + operation verb): r5a's 'one tool,
+    fits, right' level as a quantity. Pure."""
+    idx = [i for i, t in enumerate(one_t) if t.get("subkind") in (ot.PLAIN, ot.VERB)]
+    return Q(FITS_RIGHT, "onetool", tuple(idx), right, S.Quantity(FITS_RIGHT,
+                                                                   ("x",) * len(idx)))
+
+
+def row_key(label: str) -> str:
+    """'3 D_R' -> 'D_R' (the quantity's key in :func:`quantities`). Pure."""
+    head, _, rest = label.partition(" ")
+    return rest if head.isdigit() else label
+
+
+def paired_seeds(ablation: list[int], *others: list[int]) -> list[int]:
+    """The ablation's seeds that every other arm also has: seed N pairs with seed N only.
+    Pure."""
+    return [s for s in ablation if all(s in o for o in others)]
+
+
+@dataclass(frozen=True)
+class Level:
+    """One arm on one quantity, in points: items read, the value over seed means, and
+    each seed's own value."""
+
+    n: int
+    mean: float
+    seeds: tuple[float, ...]
+
+
+def arm_level(q: Q, runs: list[Scored]) -> Level:
+    per = [q.values(sc) for sc in runs]
+    return Level(q.q.n, 100 * q.q.value(S.seed_mean(per)),
+                 tuple(100 * q.q.value(p) for p in per))
+
+
+def ablation_diffs(qs: dict[str, Q], keys, abl: list[Scored], rl: list[Scored],
+                   name: str) -> dict[str, S.Diff]:
+    """Ablation - main RL on each quantity, seed N of one paired with seed N of the other
+    (the lists in seed order, the same seeds)."""
+    if len(abl) != len(rl) or not abl:
+        raise ValueError("the ablation and main RL must have the same seeds")
+    return {k: S.compare(qs[k].q, name, [qs[k].values(sc) for sc in abl], "RL",
+                         [qs[k].values(sc) for sc in rl]) for k in keys}
+
+
+def _r7b(rep, base, start_name, tags, arms, seeds_of, qs, fits_q, bar, main_verdict,
+         quick, sets) -> None:
+    from .rlrun import run_ablation
+    from .rlscore import arm_label
+
+    rep.section(R7B_TITLE)
+    f = base / "stage2-design.txt"
+    if not f.exists():
+        rep.note("No stage-2 design chosen yet (r7a writes it): nothing to compare.",
+                 wrap=True)
+        return
+    design = f.read_text().strip()
+    if design not in G.STAGE2:
+        sys.exit(f"grpo-report refuses: stage2-design.txt says {design!r}")
+    runs, seeds = [], []
+    for seed in SEEDS:
+        label = arm_label(start_name, "rl", seed, design, tags.get("rl", ""))
+        sc = load_scored(base / label / f"score-{sets}", label)
+        if sc is None:
+            continue
+        got = run_ablation(json.loads((base / label / "run.json").read_text()), quick)
+        if got != design:
+            sys.exit(f"grpo-report refuses: {label}'s settings are "
+                     f"{got or 'the main run'}'s, not {design}'s")
+        runs.append(sc)
+        seeds.append(seed)
+    if runs:
+        problems = same_items({"start": arms["start"][:1], "ablation": runs})
+        if problems:
+            sys.exit("grpo-report refuses: " + "; ".join(problems))
+    print_r7b(rep, design, runs, seeds, arms, seeds_of, qs, fits_q, bar, main_verdict)
+
+
+def print_r7b(rep, design: str, runs: list[Scored], seeds: list[int], arms, seeds_of, qs,
+              fits_q: Q, bar: float, main_verdict: str | None) -> dict[str, S.Diff]:
+    """r7b from scorings already loaded: levels per arm, ablation - main RL on every
+    primary 1-4 row, and the ablation's own verdict (seeds 1-3 only)."""
+    name = ABLATION_NAMES[design]
+    rep.kv("stage-2 design", design)
+    rep.kv("the one change", ABLATION_WORDS[design], wrap=True)
+    pair = paired_seeds(seeds, seeds_of["rl"], seeds_of["start"])
+    if not pair:
+        rep.note("No ablation seed is scored with its main RL seed yet: nothing to "
+                 "compare.", wrap=True)
+        return {}
+    complete = pair == list(SEEDS)
+    rep.kv("seeds paired", " ".join(map(str, pair)) + f" ({name} seed N with RL seed N)",
+           wrap=True)
+    rep.kv("status", "seeds 1-3: complete" if complete else
+           f"seeds {len(pair)} of {len(SEEDS)}: interim, no claim")
+
+    def pick(arm_runs, arm_seeds):
+        return [arm_runs[arm_seeds.index(s)] for s in pair]
+    abl = pick(runs, seeds)
+    rl = pick(arms["rl"], seeds_of["rl"])
+    start = pick(arms["start"], seeds_of["start"])
+    allq = dict(qs, **{FITS_RIGHT: fits_q})
+    rep.blank()
+    rep.note("Levels, points: seed means and each seed (c+ / c- = call rates where a call "
+             "is / isn't needed; D = c+ - c-; rows as r5b names them).", wrap=True)
+    for who, arm_runs in (("RL", rl), (name, abl)):
+        rows = []
+        for label in LEVEL7_KEYS:
+            lv = arm_level(allq[row_key(label)], arm_runs)
+            signed = row_key(label) in SIGNED
+            rows.append([label, lv.n, _pts(lv.mean, signed),
+                         *[_pts(x, signed) for x in lv.seeds]])
+        rep.blank()
+        rep.note(f"{who}, levels:")
+        rep.table(["level", "N", "mean", *[f"seed {s}" for s in pair]], rows)
+    keys = [k for _, ks in PRIMARIES for k in ks]
+    diffs = ablation_diffs(qs, keys, abl, rl, name)
+    rows = []
+    for prim, ks in PRIMARIES:
+        for key in ks:
+            d = diffs[key]
+            rows.append([f"{prim} {key}", _pts(d.diff), _iv(d), f"{d.half_width:.1f}",
+                         _pairs(d), "claim" if complete and d.claim else "-"])
+    rep.blank()
+    rep.note(f"{name} - RL:")
+    rep.table(["primary, quantity", "diff", "95% interval", "hw", "pairs", "claim"], rows)
+    rep.note("Points; paired by item over seed means; pairs = each seed pair's own "
+             "difference; claim = interval off 0 and every pair's sign agrees" +
+             (", read only with seeds 1-3." if complete else
+              "; none is read before seeds 1-3."), wrap=True)
+    rep.blank()
+    if complete:
+        vin = verdict_inputs(qs, abl, start, bar, name)
+        v = S.verdict(vin)
+        _print_verdict(rep, vin, v, name, f"verdict at {name}")
+        rep.note(VERDICT_ORDER, wrap=True)
+    else:
+        rep.kv(f"verdict at {name}", f"withheld (seeds {len(pair)} of {len(SEEDS)})")
+    rep.kv("verdict at RL (above)", main_verdict or "withheld", wrap=True)
+    return diffs
