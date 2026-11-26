@@ -76,7 +76,7 @@ STRICT = "strict"
 PARTIAL = "partial"
 REWARDS = (STRICT, PARTIAL)
 EPS = 1e-4  # added to the group std before dividing (post 8)
-DECLINE_SENTENCE = "None of the tools I have can do that."  # H7: Han writes it (T-H7)
+DECLINE_SENTENCE = "None of the tools I have can do that."  # H7: kept as final (2026-11-26)
 
 
 @dataclass(frozen=True)
