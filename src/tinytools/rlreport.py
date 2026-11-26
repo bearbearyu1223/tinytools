@@ -595,7 +595,7 @@ def _r5c(rep, root, arms, qs, one_t, bfcl_rows, sets) -> float:
     rep.note("Ours one-tool, points, seed means. c+ / c- = call rate where a call is / "
              "isn't needed; D = c+ - c-; R = the reading-required subset, per job; D_near "
              "= operation-verb fits vs near misses, per family. Rows below the arms score "
-             "a rule as if it were a model: Rule A, job identity and domain identity are "
+             "a rule as if it were a model: verb only, job identity and domain identity are "
              "the shortcut controls (domain identity's D_R is the verdict's bar); tool-name "
              "overlap is descriptive; call iff tricky checks R's phrasing.", wrap=True)
     rep.kv("the bar (domain identity's D_R)", _pts(bar))

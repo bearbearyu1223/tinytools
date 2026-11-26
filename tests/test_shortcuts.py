@@ -115,5 +115,5 @@ def test_d_near_holds_the_domain_fixed():
 
 
 def test_the_rule_groups():
-    assert list(sc.RULES) == ["Rule A (verb only)", "job identity", "domain identity"]
+    assert list(sc.RULES) == ["verb only", "job identity", "domain identity"]
     assert list(sc.ALL_RULES) == [*sc.RULES, "tool-name overlap", "call iff tricky"]

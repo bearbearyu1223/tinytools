@@ -270,22 +270,22 @@ Primaries 1-5 (r5b)
 --------------------------------------------------------------------------
 Read the tool or flip the rule (r5c)
 --------------------------------------------------------------------------
-  arm or rule            c+    c-      D   c+ R   c- R    D_R  D_near
-  ---------------------------------------------------------------------
-  start                95.8  79.7  +16.1   94.7   85.0   +9.7    +6.9
-  RL                   98.9   3.8  +95.1   98.6    5.5  +93.1   +92.2
-  control              93.7  79.5  +14.2   91.6   84.8   +6.9    +3.9
-  SFT-same             99.9   0.5  +99.4   99.9    0.6  +99.3   +99.5
-  Rule A (verb only)   64.6  45.4  +19.2   42.1   42.1   +0.0    +0.1
-  job identity        100.0  75.0  +25.0  100.0  100.0   +0.0    +0.0
-  domain identity     100.0  50.0  +50.0  100.0   58.5  +41.5    +0.0
-  tool-name overlap    55.8  21.4  +34.4   60.0   25.1  +35.0   +24.6
-  call iff tricky      12.4   1.6  +10.8    6.0    4.1   +1.9    +0.0
+  arm or rule           c+    c-      D   c+ R   c- R    D_R  D_near
+  --------------------------------------------------------------------
+  start               95.8  79.7  +16.1   94.7   85.0   +9.7    +6.9
+  RL                  98.9   3.8  +95.1   98.6    5.5  +93.1   +92.2
+  control             93.7  79.5  +14.2   91.6   84.8   +6.9    +3.9
+  SFT-same            99.9   0.5  +99.4   99.9    0.6  +99.3   +99.5
+  verb only           64.6  45.4  +19.2   42.1   42.1   +0.0    +0.1
+  job identity       100.0  75.0  +25.0  100.0  100.0   +0.0    +0.0
+  domain identity    100.0  50.0  +50.0  100.0   58.5  +41.5    +0.0
+  tool-name overlap   55.8  21.4  +34.4   60.0   25.1  +35.0   +24.6
+  call iff tricky     12.4   1.6  +10.8    6.0    4.1   +1.9    +0.0
   Ours one-tool, points, seed means. c+ / c- = call rate where a call is /
   isn't needed; D = c+ - c-; R = the reading-required subset, per job;
   D_near = operation-verb fits vs near misses, per family. Rows below the
-  arms score a rule as if it were a model: Rule A, job identity and domain
-  identity are the shortcut controls (domain identity's D_R is the
+  arms score a rule as if it were a model: verb only, job identity and
+  domain identity are the shortcut controls (domain identity's D_R is the
   verdict's bar); tool-name overlap is descriptive; call iff tricky checks
   R's phrasing.
   the bar (domain identity's D_R)    +41.5

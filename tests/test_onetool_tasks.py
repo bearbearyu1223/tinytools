@@ -290,7 +290,7 @@ def test_cross_domain_half_executable(splits):
 
 
 def test_shortcut_rules_on_the_reading_required_subset(splits):
-    """Plan 3e: on R the job-identity rule scores 0 by construction, and Rule A should be
+    """Plan 3e: on R the job-identity rule scores 0 by construction, and verb only should be
     near 0 (verbs balanced within each job)."""
     test = splits["test"]
     _, r = sc.score_rule(test, sc.job_identity_calls)

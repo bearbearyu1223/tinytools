@@ -5,7 +5,7 @@ A "read the tool" result means something only if a rule that ignores the tool ca
 reach it. Each rule is scored as if it were a model (T1's review, plan 3e; T1b's
 review 1):
 
-    Rule A           decline if the request has a delete, change, share or symbolic-
+    verb only        decline if the request has a delete, change, share or symbolic-
                      math word (:data:`RULE_A_WORDS`), otherwise call
     job identity     decline if the job the request needs isn't one of the executable
                      tools' jobs (it looks at the task's job, never at the tool offered)
@@ -73,7 +73,7 @@ def _words(text: str) -> set[str]:
 
 
 def rule_a_calls(task: dict) -> bool:
-    """Rule A: call unless the request has a delete/change/share/symbolic word."""
+    """Verb only: call unless the request has a delete/change/share/symbolic word."""
     return not (_words(task["request"]) & RULE_A_WORDS)
 
 
@@ -105,7 +105,7 @@ def tricky_calls(task: dict) -> bool:
 
 # The shortcut controls: a "read the tool" verdict must beat each of them where it is
 # read (D_R, D_near).
-RULES: dict[str, Callable[[dict], bool]] = {"Rule A (verb only)": rule_a_calls,
+RULES: dict[str, Callable[[dict], bool]] = {"verb only": rule_a_calls,
                                             "job identity": job_identity_calls,
                                             "domain identity": domain_identity_calls}
 # Printed beside the controls: what reading the tool's name alone reaches, and a check

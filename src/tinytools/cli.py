@@ -846,7 +846,7 @@ def cmd_tasks_onetool(args) -> None:
                          f"{100 * x.near.d:+.1f}"])
     rep.table(["rule (test set)", "c+", "c-", "D", "D_R", "D_near"], rows)
     x = sc.rule_scores(test, sc.rule_a_calls)
-    rep.note("controls (the first three): Rule A declines on a delete, change,")
+    rep.note("controls (the first three): verb only declines on a delete, change,")
     rep.note("share or symbolic word; job identity declines unless the job is a")
     rep.note("tool that runs; domain identity calls iff the tool offered is in")
     rep.note("the request's domain (it reads the tool's app, not its operation).")
