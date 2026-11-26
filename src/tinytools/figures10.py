@@ -106,10 +106,12 @@ REPORT_ARM = {"start": "start", "rl": "RL", "control": "control", "sftsame": "SF
 # green in lightness (a mid grey sits within 8-11 CIE76 units of it in deutan vision).
 PURPLE = {"light": "#a865b5", "dark": "#b07cc6"}
 GREY = {"light": "#5f5b53", "dark": "#c9c6bd"}
-# Stage 2's ablation: a darker orange than RL's (the same family: it is RL with one change),
-# picked so every pair still passes below; at least 21 CIE76 units from RL's orange in all
-# four visions on both surfaces. F7 also draws it with its own marker (an X).
-DARK_ORANGE = {"light": "#963c0a", "dark": "#a0442c"}
+# Stage 2's ablation: RL's orange family (it is RL with one change), shifted in lightness away
+# from RL's orange: darker on the light surface, lighter on the dark one (a darker orange on
+# the dark surface read as RL's own). Picked so every pair still passes below; at least 21
+# CIE76 units from RL's orange in all four visions on both surfaces. F7 also draws it with
+# its own marker (an X).
+DARK_ORANGE = {"light": "#963c0a", "dark": "#fdba74"}
 # Thresholds the palette must pass. Contrast: the house green on the light surface is
 # 2.74:1 (post 9's control), so marks need 2.5:1; every other colour passes 3:1. Distance:
 # CIE76 between every pair, in normal vision and in each simulated deficiency (Machado
@@ -2145,8 +2147,8 @@ def stage_two_alt(st: StageTwo) -> str:
         for row, label in rows:
             parts.append(_alt_row(st, row, f"{heading.split(' (')[0]}, {plain(label)}", words))
     seeds = ", ".join(map(str, st.seeds))
-    return (f"Dumbbell rows, one per measure, from main RL (orange dot) to {words} (dark "
-            f"orange X); seed means over seed{'s' if len(st.seeds) > 1 else ''} {seeds}, "
+    return (f"Dumbbell rows, one per measure, from main RL (orange dot) to {words} (a "
+            f"second orange, X); seed means over seed{'s' if len(st.seeds) > 1 else ''} {seeds}, "
             "each seed a small tick; c+ and c- are call rates where a call is and isn't "
             "needed, D their difference. "
             + ("Interim: not all three seeds are scored, so nothing is claimed. "
