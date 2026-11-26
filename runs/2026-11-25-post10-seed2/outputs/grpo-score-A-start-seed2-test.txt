@@ -1,0 +1,43 @@
+==========================================================================
+tinytools grpo-score (A-start-seed2, test)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  start                              A: base + SFT, SFT seed 2
+  manifest                           runs/2026-11-23-base-
+                                     2/outputs/base/checkpoints.json
+  base model                         Qwen/Qwen2.5-1.5B @ 8faed761d45a
+  adapter file sha256                a9056d61da0df88e... matches
+  adapter tensor digest              d0a2b0c98e1cc0a1... matches
+  embedding rows in the adapter      yes
+  decoding                           greedy, 512 new tokens (BFCL 512);
+                                     groups 8 at T=1
+  engine batch                       64
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+
+--------------------------------------------------------------------------
+Scored
+--------------------------------------------------------------------------
+  ours, right or declined            680 of 1000
+  ours, strict reward                680 of 1000
+  onetool, right or declined         511 of 1000
+  onetool, strict reward             511 of 1000
+  one-tool calls where needed (c+)   487 of 500
+  one-tool calls where not (c-)      441 of 500
+  BFCL, right                        518 of 1116
+  groups mixed: choose+fill          134 of 300
+  groups mixed: tricky arguments     63 of 100
+  groups mixed: no tool fits         36 of 100
+  groups mixed: one tool, fits       47 of 100
+  groups mixed: one tool, doesn't fi 76 of 100
+  wall: ours                         1.5 min
+  wall: onetool                      0.6 min
+  wall: bfcl                         1.7 min
+  wall: groups                       6.7 min

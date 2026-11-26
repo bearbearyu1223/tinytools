@@ -1,0 +1,55 @@
+==========================================================================
+tinytools grpo-sft-same (A-sftsame-seed2)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+SFT on the same prompts (fixed before the run)
+--------------------------------------------------------------------------
+  run                                A-sftsame-seed2
+  prompts                            RL seed 2's, 170 steps x 16, in order
+  taken from                         outputs/grpo/A-rl-seed2/run.json
+  step mix (weights)                 40 / 15 / 15 / 15 / 15
+  prompt plan sha256                 e46fa1ab572a9ca5 (= RL's)
+  targets                            the reference call; where no call is
+                                     expected, the decline sentence
+  decline sentence                   "None of the tools I have can do
+                                     that."
+  rows, tokens, tokens trained       2,720, 1,321,939, 71,715
+  optimizer steps (1 epoch)          170, warmup 6
+  optimizer                          AdamW lr 0.0002 cosine, betas
+                                     0.9/0.999, wd 0
+  new LoRA                           r16, alpha 32
+  new LoRA A init sha256             14707076eeb2d290
+  token budget                       8192
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+
+--------------------------------------------------------------------------
+The start, checked against its manifest
+--------------------------------------------------------------------------
+  start                              A: base + SFT, SFT seed 2
+  manifest                           runs/2026-11-23-base-
+                                     2/outputs/base/checkpoints.json
+  base model                         Qwen/Qwen2.5-1.5B @ 8faed761d45a
+  adapter file sha256                a9056d61da0df88e... matches
+  adapter tensor digest              d0a2b0c98e1cc0a1... matches
+  embedding rows in the adapter      yes
+  chat template (tokenizer)          Qwen/Qwen2.5-1.5B-Instruct @
+                                     989aa7980e4c
+  RL seed's run checked              seed, start, train files, plan; all
+                                     170 logged steps' prompts
+  (any difference refuses the run before training)
+
+--------------------------------------------------------------------------
+Training
+--------------------------------------------------------------------------
+  step    loss
+  --------------
+  1     0.5999
+  2     0.4201
+  170   0.0005
+  wall time                          2.2 min

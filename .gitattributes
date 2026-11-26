@@ -6,3 +6,5 @@ runs/2026-11-23-main/outputs/main/real-seed2/adapter.safetensors filter=lfs diff
 runs/2026-11-23-main/outputs/main/real-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
 runs/2026-11-25-post10-seed1-2/outputs/grpo/A-rl-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
 runs/2026-11-25-post10-seed1-2/outputs/grpo/A-sftsame-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-11-25-post10-seed2/outputs/grpo/A-rl-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-11-25-post10-seed2/outputs/grpo/A-sftsame-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
