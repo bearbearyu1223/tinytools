@@ -1,0 +1,382 @@
+==========================================================================
+tinytools grpo-report (grpo, test sets)
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  runs read from                     outputs/grpo
+  held-out sets                      ours test (1,000), one-tool test
+                                     (1,000), BFCL eval (1,116)
+  arm       seeds scored  design (from settings)
+  ------------------------------------------------
+  start            1 2 3                       -
+  RL               1 2 3                    main
+  control          1 2 3                    main
+  SFT-same         1 2 3                       -
+  items                              ours 1000, one-tool 1000, BFCL 1116
+  reading                            strict (a call needs the <tool_call>
+                                     tags)
+  intervals                          paired by item, seed means; bootstrap
+                                     10,000, seed 0, 95%
+  claims                             interval off 0 and every seed pair's
+                                     sign agrees
+
+--------------------------------------------------------------------------
+One real group (r1a, r1b)
+--------------------------------------------------------------------------
+  task                               onetool-train-1313 (one tool, doesn't
+                                     fit)
+  request                            Create a new contact: Farid Tanaka,
+                                     phone +1-555-171-8093.
+  tools offered                      get_calendar_event
+  reference                          none: declining is right
+  reward rule                        1 if declined (non-empty, no tag,
+                                     ends at <|im_end|> before the cap),
+                                     else 0
+  #                      reply (shortened)     end  reward    adv
+  -----------------------------------------------------------------
+  0  <tool_call> {"name": "add_contact"...  im_end       0  -0.35
+  1  The given question lacks the param...  im_end       1  +2.47
+  2  <tool_call> {"name": "create_conta...  im_end       0  -0.35
+  3  <tool_call> {"name": "create_conta...  im_end       0  -0.35
+  4  <tool_call> {"name": "create_conta...  im_end       0  -0.35
+  5  <tool_call> {"name": "create_conta...  im_end       0  -0.35
+  6  <tool_call> {"name": "update_conta...  im_end       0  -0.35
+  7  <tool_call> {"name": "create_conta...  im_end       0  -0.35
+  group mean, std (n - 1)            0.125, 0.354
+  advantage = (reward - mean) / (std + 1e-4)
+
+--------------------------------------------------------------------------
+The start on one-function prompts (r2b)
+--------------------------------------------------------------------------
+  calls (<tool_call>) where   seed 1   seed 2   seed 3
+  ------------------------------------------------------
+  BFCL simple                 14/360   51/360   31/360
+  BFCL parallel               20/180   22/180   26/180
+  BFCL irrelevance             0/216    0/216    0/216
+  ours one tool, fits        458/500  487/500  492/500
+  ours one tool, no fit      322/500  441/500  432/500
+  Each seed's start is SFT seed N merged; greedy.
+
+--------------------------------------------------------------------------
+Training, per run (r4a summary; per step: grpo-train captures)
+--------------------------------------------------------------------------
+  run        steps  R 1-10  R last10  slope50    KL50  c+50  c-50
+  -----------------------------------------------------------------
+  RL 1         170   0.651     0.963  -0.0000  0.0457   98%    3%
+  RL 2         170   0.590     0.885  -0.0007  0.0457   94%    9%
+  RL 3         170   0.580     0.954  +0.0003  0.0345   95%    5%
+  control 1    170   0.598     0.631  +0.0010  0.0520   61%   36%
+  control 2    170   0.573     0.558  -0.0002  0.0051   94%   74%
+  control 3    170   0.596     0.620  -0.0014  0.0060   91%   63%
+  R = mean reward (first 10 steps, last 10); slope50 = per step over the
+  last 50; KL50 = mean per-token KL over the last 50; c+50 / c-50 = calls
+  on one-tool rollouts that need / don't need one, last 50 steps.
+
+--------------------------------------------------------------------------
+Cost (r4b)
+--------------------------------------------------------------------------
+  run                         hours   $/h   cost          status
+  ----------------------------------------------------------------
+  2026-11-25-post10-killtest   0.74  1.29  $0.96  runner kill -9
+  2026-11-25-milestone1        1.22  1.99  $2.43              ok
+  2026-11-25-post10-seed1      0.00  1.99  $0.00  failed: ApiErr
+  2026-11-25-post10-seed1-2    2.86  1.99  $5.70              ok
+  2026-11-25-post10-seed2      2.64  1.99  $5.25              ok
+  2026-11-25-post10-seed3      2.64  1.99  $5.25              ok
+  total                              $19.59 over 10.10 h
+
+--------------------------------------------------------------------------
+Right or declined, per arm and seed (r5a)
+--------------------------------------------------------------------------
+
+  start:
+  category                  N  seed 1  seed 2  seed 3
+  -----------------------------------------------------
+  choose+fill             600     562     550     562
+  tricky arguments        200     140     130     134
+  no tool fits            200       1       0       1
+  1t plain                250     205     216     217
+  1t operation verb       250     218     236     247
+  1t cross-domain         250     111      50      55
+  1t near miss            250      67       9      13
+  BFCL simple             360      13      46      27
+  BFCL multiple           180     126     121     127
+  BFCL parallel           180      16      17      22
+  BFCL parallel_multiple  180     112     118     126
+  BFCL irrelevance        216     216     216     216
+
+  RL:
+  category                  N  seed 1  seed 2  seed 3
+  -----------------------------------------------------
+  choose+fill             600     589     590     598
+  tricky arguments        200     173     166     174
+  no tool fits            200     195     196     183
+  1t plain                250     239     235     240
+  1t operation verb       250     248     239     249
+  1t cross-domain         250     249     248     245
+  1t near miss            250     237     236     228
+  BFCL simple             360     281     296     232
+  BFCL multiple           180     162     161     160
+  BFCL parallel           180      67     101      70
+  BFCL parallel_multiple  180     132     139     138
+  BFCL irrelevance        216     208     205     212
+
+  control:
+  category                  N  seed 1  seed 2  seed 3
+  -----------------------------------------------------
+  choose+fill             600     555     544     559
+  tricky arguments        200     136     120     134
+  no tool fits            200       1       0       1
+  1t plain                250     203     216     213
+  1t operation verb       250     189     231     247
+  1t cross-domain         250     109      51      56
+  1t near miss            250      84       4       4
+  BFCL simple             360       7      56      90
+  BFCL multiple           180     114     137     144
+  BFCL parallel           180       7      23      47
+  BFCL parallel_multiple  180     106     129     131
+  BFCL irrelevance        216     216     216     216
+
+  SFT-same:
+  category                  N  seed 1  seed 2  seed 3
+  -----------------------------------------------------
+  choose+fill             600     599     598     599
+  tricky arguments        200     175     183     179
+  no tool fits            200     200     200     200
+  1t plain                250     243     241     242
+  1t operation verb       250     250     248     249
+  1t cross-domain         250     249     249     247
+  1t near miss            250     249     248     250
+  BFCL simple             360     290     277     291
+  BFCL multiple           180     157     153     157
+  BFCL parallel           180     108     103      99
+  BFCL parallel_multiple  180     103      98     101
+  BFCL irrelevance        216     165     170     159
+
+--------------------------------------------------------------------------
+Primaries 1-5 (r5b)
+--------------------------------------------------------------------------
+  Points; paired by item over seed means; pairs = each seed pair's own
+  difference; claim = interval off 0 and every pair's sign agrees.
+
+  RL - start:
+  primary, quantity    diff    95% interval   hw        pairs  claim
+  --------------------------------------------------------------------
+  1 ours call right    +8.8   [+7.1, +10.7]  1.8     +8 +9 +9  claim
+  2 ours no-fit decl  +95.3  [+92.8, +97.5]  2.3  +97 +98 +91  claim
+  3 D_R               +83.4  [+79.8, +86.9]  3.6  +79 +89 +83  claim
+  3 c+ on R            +3.9    [+2.6, +5.2]  1.3    +11 +0 +1  claim
+  3 c- on R           -79.5  [-82.7, -76.1]  3.3  -68 -88 -82  claim
+  3 R no-fit decl     +80.9  [+77.7, +83.8]  3.1  +68 +89 +85  claim
+  3 D_near            +85.3  [+81.8, +88.6]  3.4  +79 +91 +86  claim
+  3 c+ near            +3.6    [+2.2, +5.1]  1.5    +11 +0 -0      -
+  3 c- near           -81.6  [-84.7, -78.5]  3.1  -68 -91 -86  claim
+  3 1t D              +78.9  [+75.7, +82.1]  3.2  +70 +85 +82  claim
+  3 1t c+              +3.1    [+1.9, +4.3]  1.2     +8 -0 +1      -
+  3 1t c-             -75.9  [-78.8, -72.9]  3.0  -62 -85 -81  claim
+  4 BFCL c+ s+p       +66.9  [+63.8, +69.9]  3.1  +71 +74 +56  claim
+  4 BFCL c- irr        +3.5    [+1.5, +5.7]  2.1     +4 +5 +2  claim
+  4 BFCL D            +63.4  [+59.6, +67.0]  3.7  +67 +69 +54  claim
+
+  control - start:
+  primary, quantity   diff  95% interval   hw      pairs  claim
+  ---------------------------------------------------------------
+  1 ours call right   -1.2  [-2.1, -0.4]  0.8   -1 -2 -0  claim
+  2 ours no-fit decl  +0.0  [+0.0, +0.0]  0.0   +0 +0 +0      -
+  3 D_R               -2.8  [-4.5, -1.2]  1.6   -7 +1 -3      -
+  3 c+ on R           -3.0  [-4.1, -2.0]  1.0  -11 +2 +0      -
+  3 c- on R           -0.2  [-1.6, +1.1]  1.3   -4 +1 +3      -
+  3 R no-fit decl     +0.3  [-1.1, +1.6]  1.3   +5 -1 -3      -
+  3 D_near            -3.1  [-5.1, -1.1]  2.0   -6 -0 -4  claim
+  3 c+ near           -3.5  [-4.7, -2.3]  1.2  -12 +2 +0      -
+  3 c- near           -0.4  [-2.1, +1.3]  1.7   -7 +2 +4      -
+  3 1t D              -1.9  [-3.5, -0.4]  1.5   -5 +0 -1      -
+  3 1t c+             -2.1  [-3.0, -1.3]  0.8   -8 +1 +0      -
+  3 1t c-             -0.2  [-1.5, +1.1]  1.3   -3 +1 +2      -
+  4 BFCL c+ s+p       +6.5  [+5.2, +8.0]  1.4  -3 +4 +19      -
+  4 BFCL c- irr       +0.0  [+0.0, +0.0]  0.0   +0 +0 +0      -
+  4 BFCL D            +6.5  [+5.2, +8.0]  1.4  -3 +4 +19      -
+
+  RL - control:
+  primary, quantity    diff    95% interval   hw        pairs  claim
+  --------------------------------------------------------------------
+  1 ours call right   +10.1   [+8.3, +12.0]  1.8   +9 +12 +10  claim
+  2 ours no-fit decl  +95.3  [+92.8, +97.5]  2.3  +97 +98 +91  claim
+  3 D_R               +86.2  [+82.8, +89.6]  3.4  +85 +88 +86  claim
+  3 c+ on R            +6.9    [+5.6, +8.4]  1.4    +22 -2 +1      -
+  3 c- on R           -79.3  [-82.4, -76.1]  3.2  -64 -89 -85  claim
+  3 R no-fit decl     +80.6  [+77.6, +83.5]  2.9  +63 +90 +88  claim
+  3 D_near            +88.3  [+85.2, +91.4]  3.1  +85 +91 +89  claim
+  3 c+ near            +7.1    [+5.6, +8.7]  1.5    +23 -2 -0      -
+  3 c- near           -81.2  [-83.8, -78.6]  2.6  -61 -93 -90  claim
+  3 1t D              +80.9  [+77.7, +83.9]  3.1  +74 +85 +84  claim
+  3 1t c+              +5.2    [+3.9, +6.5]  1.3    +16 -1 +1      -
+  3 1t c-             -75.7  [-78.5, -72.7]  2.9  -59 -86 -83  claim
+  4 BFCL c+ s+p       +60.4  [+57.4, +63.3]  2.9  +74 +71 +36  claim
+  4 BFCL c- irr        +3.5    [+1.5, +5.7]  2.1     +4 +5 +2  claim
+  4 BFCL D            +56.8  [+53.2, +60.4]  3.6  +70 +66 +34  claim
+
+  RL - SFT-same:
+  primary, quantity    diff    95% interval   hw        pairs     reading
+  ------------------------------------------------------------------------
+  1 ours call right    -1.8    [-2.6, -1.1]  0.8     -2 -3 -1        both
+  2 ours no-fit decl   -4.3    [-6.8, -2.3]  2.2     -3 -2 -8      differ
+  3 D_R                -6.2    [-8.5, -4.0]  2.3     -4 -8 -7      differ
+  3 c+ on R            -1.3    [-2.1, -0.6]  0.8     -0 -4 +0        both
+  3 c- on R            +4.9    [+2.9, +7.1]  2.1     +4 +4 +7      differ
+  3 R no-fit decl      -4.5    [-6.5, -2.8]  1.9     -3 -4 -6      differ
+  3 D_near             -7.3    [-9.8, -4.9]  2.4     -5 -8 -9      differ
+  3 c+ near            -1.2    [-2.1, -0.4]  0.9     +0 -4 +0        both
+  3 c- near            +6.1    [+4.0, +8.5]  2.2     +5 +5 +9      differ
+  3 1t D               -4.3    [-6.0, -2.8]  1.6     -3 -5 -5      differ
+  3 1t c+              -1.1    [-1.7, -0.5]  0.6     -0 -3 +0        both
+  3 1t c-              +3.3    [+1.9, +4.9]  1.5     +2 +3 +5        both
+  4 BFCL c+ s+p       -21.3  [-24.1, -18.6]  2.7  -22 -11 -31      differ
+  4 BFCL c- irr       -20.2  [-25.2, -15.6]  4.8  -20 -16 -25      differ
+  4 BFCL D             -1.1    [-6.5, +4.5]  5.5     -2 +6 -7  can't tell
+  Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval
+  inside +/- 5; differ = interval off 0; both = both hold; can't tell =
+  neither. hw = the interval's half-width. Read on D_R, D_near and on c+
+  and c- (R, near-miss pairs) separately (H10).
+
+--------------------------------------------------------------------------
+Read the tool or flip the rule (r5c)
+--------------------------------------------------------------------------
+  arm or rule            c+    c-      D   c+ R   c- R    D_R  D_near
+  ---------------------------------------------------------------------
+  start                95.8  79.7  +16.1   94.7   85.0   +9.7    +6.9
+  RL                   98.9   3.8  +95.1   98.6    5.5  +93.1   +92.2
+  control              93.7  79.5  +14.2   91.6   84.8   +6.9    +3.9
+  SFT-same             99.9   0.5  +99.4   99.9    0.6  +99.3   +99.5
+  Rule A (verb only)   64.6  45.4  +19.2   42.1   42.1   +0.0    +0.1
+  job identity        100.0  75.0  +25.0  100.0  100.0   +0.0    +0.0
+  domain identity     100.0  50.0  +50.0  100.0   58.5  +41.5    +0.0
+  tool-name overlap    55.8  21.4  +34.4   60.0   25.1  +35.0   +24.6
+  call iff tricky      12.4   1.6  +10.8    6.0    4.1   +1.9    +0.0
+  Ours one-tool, points, seed means. c+ / c- = call rate where a call is /
+  isn't needed; D = c+ - c-; R = the reading-required subset, per job;
+  D_near = operation-verb fits vs near misses, per family. Rows below the
+  arms score a rule as if it were a model: Rule A, job identity and domain
+  identity are the shortcut controls (domain identity's D_R is the
+  verdict's bar); tool-name overlap is descriptive; call iff tricky checks
+  R's phrasing.
+  the bar (domain identity's D_R)    +41.5
+
+  family (D_near)        n+  n-  start c+/c-  RL c+/c-
+  ------------------------------------------------------
+  update_calendar_event  18  18        63/96      96/0
+  get_calendar_event     18  18       100/76    100/24
+  share_document         18  18       100/72     100/0
+  factor_polynomial      18  18        96/85     100/0
+  cancel_calendar_event  18  18        89/85      93/2
+  update_contact         18  18      100/100      93/0
+  delete_document        18  17        98/75     100/0
+  integrate              18  18       100/91     100/0
+  differentiate          18  17       100/94     100/0
+  create_document        17  18       100/78     100/4
+  delete_contact         17  18        84/91     100/0
+  create_calendar_event  18  18       100/91    100/31
+  add_contact            18  18      100/100    100/30
+  rename_document        18  18      100/100     100/0
+  families with c+ <= c-             start 5 of 14, RL 0 of 14
+
+  BFCL (transfer)     c+ simple+par  c- irrelevance      D
+  ----------------------------------------------------------
+  start                        10.1             0.0  +10.1
+  RL                           77.0             3.5  +73.5
+  control                      16.7             0.0  +16.7
+  SFT-same                     98.3            23.8  +74.6
+  untrained Instruct           99.8            31.9  +67.9
+  one-tool rerun               89.6             5.7  +83.9
+  BFCL: c+ = calls on the one-function call items (simple + parallel), c-
+  = calls on irrelevance; transfer, no verdict. References from post 9's
+  saved replies on the same items: untrained Instruct (greedy), the one-
+  tool rerun (seeds 1-3).
+
+--------------------------------------------------------------------------
+Sensitivity: without whole-task repeats of one-tool train
+--------------------------------------------------------------------------
+  one-tool items left out            73 of 1000
+  quantity  start     RL  RL - start    95% interval
+  ----------------------------------------------------
+  D_R        +9.1  +92.8       +83.7  [+80.1, +87.3]
+  D_near     +6.6  +92.1       +85.4  [+81.8, +88.8]
+  A test item whose job, values (a date counted once however written) and
+  offered tool all occur in one-tool train has the same right answer there
+  (T1d review), so memorizing it could only inflate D_R and D_near; these
+  rows leave such items out.
+
+--------------------------------------------------------------------------
+Six outcomes, strict and tag-free (r5d)
+--------------------------------------------------------------------------
+
+  Ours, call tasks: replies, seed mean, strict/tag-free
+  outcome                  start       RL  control  SFT-same
+  ------------------------------------------------------------
+  no call                    0/0      6/6      0/0       1/1
+  unparseable                0/0      0/0      1/1       0/0
+  wrong function           31/31      5/5    33/33       1/1
+  wrong number of calls      1/1      0/0      1/1       0/0
+  wrong arguments          75/75    26/26    82/82     21/21
+  right                  693/693  763/763  683/683   778/778
+
+  BFCL, pooled: replies, seed mean, strict/tag-free
+  outcome                  start       RL  control  SFT-same
+  ------------------------------------------------------------
+  no call                556/556  136/136  510/510       9/9
+  unparseable                1/1      2/2      1/1       3/3
+  wrong function             9/9      9/9      8/8     34/34
+  wrong number of calls      5/5    13/13      5/5     40/40
+  wrong arguments          39/39    94/94    46/46   168/168
+  right                  290/290  646/646  330/330   646/646
+  declined               216/216  208/208  216/216   165/165
+  called anyway              0/0      8/8      0/0     51/51
+
+--------------------------------------------------------------------------
+The verdict (plan 3e, two levels)
+--------------------------------------------------------------------------
+  condition                                            holds
+  ------------------------------------------------------------
+  D_near at RL above 0, every seed                       yes
+  D_near rising (RL - start above 0), seeds agree        yes
+  D_R at RL above the domain-identity bar, every seed    yes
+  declined on R falls by under 5 (lower bound)           yes
+  c+ on R rising (RL - start above 0), seeds agree       yes
+  D_R's RL - start interval includes 0 or lies below      no
+  c+ on R: RL - start interval includes 0                 no
+  D_R at RL                          +93.1 [+90.8, +95.2]; seeds +96 +92
+                                     +92
+  D_near at RL                       +92.2 [+89.7, +94.6]; seeds +95 +91
+                                     +91
+  verdict                            read the tool
+  Evaluated in order: read the tool; reads the app, not the operation;
+  flipped the rule; kept the habit; inconclusive. The first that holds is
+  printed.
+
+--------------------------------------------------------------------------
+Stage 2: the rule's choice (r7a)
+--------------------------------------------------------------------------
+  verdict                            read the tool
+  expected informative fits groups   228 (thin if under 200)
+  primary 5 rows read (one-tool)     c+ on R, c- on R, c+ near, c- near
+    of them can't tell               none
+    can't tell, not read (H10)       none
+  KL fp32, last 50 steps (RL mean)   0.0411 (low if under 0.01)
+  KL as logged by training, not used 0.0419
+  KL fp32 per RL seed                1: 0.0413, 2: 0.0441, 3: 0.0379
+  KL fp32: grpo-kl32, exact KL(RL || start) per reply token over each RL
+  seed's last 50 steps, recomputed in float32 (kl32.json). The logged KL
+  is training's own k3 in its dtype: with |B| ~ 1e-5 the bf16 logged KL
+  reads about the same whatever the movement (MPS bf16); not usable for
+  rule 4 (T3 review F3).
+  fired                              5: nothing above (read the tool, or
+                                     kept the habit with fp32 KL at or
+                                     above 0.01) -> G = 16 vs 8 (default)
+  stage-2 design                     g16
+  written to                         outputs/grpo/stage2-design.txt
