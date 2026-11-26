@@ -20,9 +20,10 @@ Nine figures, in the post's order:
 * ``what-sft-trains`` (section 4, :func:`figure_what_sft_trains`): the
   ``sft-data`` example row, its turns as blocks sized by token count, scored
   vs masked, above its random-call control twin.
-* ``sft-effects`` (section 5, :func:`figure_effects`): r5d's four effects, each
-  set a row of three paired differences (SFT - untrained, control - untrained,
-  SFT - control) with their intervals. From ``outputs/sft.txt``.
+* ``sft-effects`` (section 5, :func:`figure_effects`): r5d's four failure
+  shares, ours and BFCL side by side, each row the share for the untrained model,
+  SFT and the random-call control (levels; the paired differences and intervals
+  stay in r5d's receipts). From ``outputs/sft.txt``.
 * ``group-movements`` (section 6, :func:`figure_movements`): r6a's movements on
   the tasks that need a call, the noise floor beside SFT and the control, and
   each arm's difference from the floor. From ``outputs/sft.txt``.
@@ -1722,103 +1723,159 @@ def primary_summary(blocks: list[EffectBlock]) -> tuple[int, EffectBlock]:
     return len(primaries), right[0]
 
 
-def set_label(on: str) -> str:
-    """r5d's ``on`` text, shortened for a row label."""
-    return {"ours, tasks that need a call": "ours, a call is needed",
-            "BFCL call items, pooled": "BFCL call items",
-            "ours, no tool fits": "ours, no tool fits",
-            "BFCL irrelevance": "BFCL irrelevance"}.get(on, on)
+# Each set's plain name in a row label, keyed by r5d's ``on`` text; its panel is the
+# text's first word.
+SET_WORDS = {"ours, tasks that need a call": "tasks that need a call",
+             "ours, no tool fits": "tasks where no tool fits",
+             "BFCL call items, pooled": "call items",
+             "BFCL irrelevance": "irrelevance items"}
+F5_PANELS = (("ours", "Our tasks"), ("BFCL", "BFCL"))
+F5_ARMS = ("untrained", "SFT", "control")
+ARROW_FONT = "DejaVu Sans"  # ships with matplotlib and has U+2192; Helvetica Neue lacks it
 
 
-def figure_effects(theme: Theme, blocks: list[EffectBlock], model: str,
+def effect_panels(blocks: list[EffectBlock]) -> list[tuple[str, list[EffectBlock]]]:
+    """F5's two panels, ours then BFCL, each one block per effect in :data:`F5_EFFECTS`
+    order (every effect is drawn on both)."""
+    rows = f5_blocks(blocks)
+    out = []
+    for key, title in F5_PANELS:
+        got = [b for b in rows if b.on.split(",")[0].split()[0] == key]
+        if [b.name for b in got] != list(F5_EFFECTS):
+            raise CaptureError(f"r5d, {title}: effects {[b.name for b in got]}, expected "
+                               f"{list(F5_EFFECTS)}")
+        out.append((title, got))
+    return out
+
+
+def effect_label(b: EffectBlock) -> str:
+    """A row's label: what it counts and over what, e.g. ``wrong arguments (800 tasks that
+    need a call)``."""
+    if b.on not in SET_WORDS:
+        raise CaptureError(f"r5d, {b.name}: no plain name for the set {b.on!r}")
+    return f"{b.variable} ({b.n:,} {SET_WORDS[b.on]})"
+
+
+def effect_values(b: EffectBlock) -> list[tuple[str, str]]:
+    """A row's printed values, as (arm, text) pieces: untrained, SFT, control."""
+    return [(a, f"{a} {b.shares[a]:.1f}%") for a in F5_ARMS]
+
+
+def effects_subtitle(model: str, seeds: int) -> str:
+    return (f"{model}, one greedy reply per task. SFT and the random-call control are each "
+            f"the mean of {number_word(seeds)} seeds.")
+
+
+def effects_alt(blocks: list[EffectBlock], model: str, seeds: int) -> str:
+    """The figure's alt text, every value from the parsed blocks."""
+    parts = []
+    for title, rows in effect_panels(blocks):
+        cells = "; ".join(f"{effect_label(b)}: " + ", ".join(t for _, t in effect_values(b))
+                          for b in rows)
+        parts.append(f"{title}: {cells}.")
+    return (f"Two panels, our tasks and BFCL, one row per kind of failure, each on a 0 to "
+            f"100% axis of the share of tasks with that failure (left is fewer failures), "
+            f"for {model} untrained (open circle), after SFT (blue dot, an arrow from the "
+            f"untrained value) and after the random-call control (green square); SFT and the "
+            f"control are each a mean of {number_word(seeds)} seeds. " + " ".join(parts))
+
+
+def figure_effects(theme: Theme, blocks: list[EffectBlock], model: str, seeds: int,
                    out: Path | None = None) -> Path:
-    """Each effect and set a row of three paired differences with their intervals.
-    ``model``: the report's model, named in the title (the figure is one model's)."""
+    """Two panels (ours, BFCL), one row per failure kind: the share of tasks with it for
+    the untrained model (open circle), SFT (blue dot, arrow from untrained) and the control
+    (green square, a fixed step below so near-equal values stay apart), on one 0-100% axis;
+    the three values printed under the row. Levels only: the paired differences and their
+    intervals are r5d's receipts."""
     ink, sec, muted = theme.ink, theme.secondary, theme.muted
     blue, green = theme.series[0], theme.series[2]
-    rows = f5_blocks(blocks)
-    W = 12.8
-    fig, ax = canvas(W, 10.0)
-    x0, x1 = 4.2, 10.0          # the points axis
-    lo_lim, hi_lim = -70, 70
-    for b in rows:
-        for d in b.diffs:
-            if d.lo < lo_lim or d.hi > hi_lim:
-                raise CaptureError(f"{b.name}: {d.label} [{d.lo}, {d.hi}] off the axis")
+    panels = effect_panels(blocks)
+    colour = {"untrained": sec, "SFT": blue, "control": green}
+    W = 13.0
+    fig, ax = canvas(W, 8.0)
+    margin, gap = 0.2, 0.7
+    pw = (W - 2 * margin - gap) / 2
+    pad = 0.12                   # the 0% and 100% markers stay inside the panel
+    lane = 0.17                  # the control's lane, below untrained -> SFT
+    ring, dot, square = 10.0, 7.0, 6.6   # marker sizes, points
+    min_arrow = 0.28             # inches; a shorter move is drawn as dot-in-ring, no arrow
 
-    def X(v):
-        return x0 + (x1 - x0) * (v - lo_lim) / (hi_lim - lo_lim)
+    def untrained_mark(x, y):
+        ax.plot(x, y, marker="o", ms=ring, mfc="none", mec=sec, mew=1.4, zorder=4)
 
-    styles = {"SFT - untrained": (blue, "o", True), "control - untrained": (green, "s", True),
-              "SFT - control": (ink, "D", False)}
-    top = 9.5
-    ax.text(0.2, top + 0.3, f"What SFT changed on {model}: each effect as three paired "
-            "differences", ha="left", va="center", fontsize=13.5, fontweight="bold", color=ink)
-    ax.text(0.2, top - 0.05, "Each effect is the share of tasks with one failure outcome, so "
-            "left of 0 is fewer failures. Bars: 95% intervals (paired bootstrap over tasks).",
-            ha="left", va="center", fontsize=10, color=sec)
-    n_primary, right = primary_summary(blocks)
-    right_set = right.on.split(",")[0].split()[0]  # "BFCL call items, pooled" -> "BFCL"
-    ax.text(0.2, top - 0.3, f"primary N: one of the {number_word(n_primary)} comparisons fixed "
-            f"before the run ({right.primary}, {right_set} {right.name}, is not a failure share "
-            "and isn't shown).", ha="left", va="center", fontsize=10, color=sec)
+    def sft_mark(x, y):
+        ax.plot(x, y, marker="o", ms=dot, color=blue, mec=blue, zorder=5)
+
+    def control_mark(x, y):
+        ax.plot(x, y, marker="s", ms=square, color=green, mec=green, zorder=5)
+
+    top = 7.4
+    ax.text(margin, top + 0.3, "Where SFT and the control left each kind of failure",
+            ha="left", va="center", fontsize=13.5, fontweight="bold", color=ink)
+    ax.text(margin, top - 0.04, effects_subtitle(model, seeds), ha="left", va="center",
+            fontsize=10, color=sec)
     # legend
-    lx = x0
-    ly = top - 0.7
-    for label, (c, mk, filled) in styles.items():
-        ax.plot([lx, lx + 0.3], [ly, ly], color=c, lw=1.6)
-        ax.plot(lx + 0.15, ly, marker=mk, ms=7, color=c, mfc=c if filled else theme.surface,
-                mew=1.4)
-        t = ax.text(lx + 0.42, ly, label.replace(" - ", " − "), ha="left", va="center",
-                    fontsize=10.5, color=sec)
-        lx += 0.42 + text_width(fig, t) + 0.45
-    sub = 0.24
-    y = ly - 0.45
-    y_axis_top = y + 0.15
-    prev = None
-    for b in rows:
-        if b.name != prev:
-            y -= 0.12 if prev else 0
-            title = b.name + (" (a harm check)" if b.harm_check else "")
-            ax.text(0.2, y, title, ha="left", va="center", fontsize=11.2, fontweight="bold",
-                    color=ink)
-            ax.text(0.2, y - 0.22, f"counts: {b.variable}", ha="left", va="center", fontsize=9.6,
+    ly, lx = top - 0.45, margin + 0.08
+    for mark, label in ((untrained_mark, "untrained"), (sft_mark, "SFT"),
+                        (control_mark, "random-call control"), (None, "SFT's change from untrained")):
+        if mark is None:
+            arrow(ax, lx - 0.08, ly, lx + 0.32, ly, blue, lw=1.4)
+            lx += 0.32
+        else:
+            mark(lx, ly)
+        t = ax.text(lx + 0.16, ly, label, ha="left", va="center", fontsize=10.8, color=sec)
+        lx += 0.16 + text_width(fig, t) + 0.5
+    pitch = 1.0
+    y_title = ly - 0.5
+    for p, (title, rows) in enumerate(panels):
+        px = margin + p * (pw + gap)
+        a0, a1 = px + pad, px + pw - pad
+
+        def X(v, a0=a0, a1=a1):
+            return a0 + (a1 - a0) * v / 100
+
+        ax.text(px, y_title, title, ha="left", va="center", fontsize=12, fontweight="bold",
+                color=ink)
+        y = y_title - 0.42
+        for b in rows:
+            for a in F5_ARMS:
+                if not 0 <= b.shares[a] <= 100:
+                    raise CaptureError(f"{title}, {b.name}: {a} {b.shares[a]} off the axis")
+            ax.text(px, y, effect_label(b), ha="left", va="center", fontsize=11, color=ink)
+            ya, yb = y - 0.3, y - 0.3 - lane
+            for k in range(0, 101, 25):
+                ax.plot([X(k)] * 2, [ya + 0.12, yb - 0.12], color=theme.grid, lw=0.7,
+                        zorder=0)
+            ax.plot([a0, a1], [yb - 0.12] * 2, color=theme.grid, lw=0.7, zorder=0)
+            u, s, c = (b.shares[a] for a in F5_ARMS)
+            xu, xs = X(u), X(s)
+            if abs(xs - xu) >= min_arrow:
+                d = 1 if xs > xu else -1
+                arrow(ax, xu + d * 0.075, ya, xs - d * 0.06, ya, blue, lw=1.4)
+            untrained_mark(xu, ya)
+            sft_mark(xs, ya)
+            control_mark(X(c), yb)
+            vx, vy = px, yb - 0.28
+            for k, (a, text) in enumerate(effect_values(b)):
+                if k:
+                    font = {"family": ARROW_FONT} if k == 1 else {}
+                    sep = ax.text(vx, vy, "  →  " if k == 1 else ",   ", ha="left",
+                                  va="center", fontsize=10, color=muted, **font)
+                    vx += text_width(fig, sep)
+                t = ax.text(vx, vy, text, ha="left", va="center", fontsize=10,
+                            color=colour[a])
+                vx += text_width(fig, t)
+            if vx > px + pw:
+                raise CaptureError(f"{title}, {b.name}: values run past the panel")
+            y -= pitch + lane
+        y_axis = y + pitch + lane - 0.3 - lane - 0.6
+        ax.plot([a0, a1], [y_axis, y_axis], color=theme.axis, lw=0.8)
+        for k in range(0, 101, 25):
+            ax.plot([X(k)] * 2, [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
+            ax.text(X(k), y_axis - 0.2, f"{k}%", ha="center", va="center", fontsize=10,
                     color=muted)
-            prev = b.name
-            y -= 0.5
-        ax.text(x0 - 1.35, y, f"{set_label(b.on)} ({b.n:,})", ha="right", va="center",
-                fontsize=10.3, color=ink)
-        if b.primary:
-            ax.text(x0 - 1.35, y - 0.2, f"primary {b.primary}", ha="right", va="center",
-                    fontsize=9.2, color=muted)
-        shares = "   ".join(f"{a} {v:.1f}%" for a, v in b.shares.items())
-        for j, d in enumerate(b.diffs):
-            yy = y + sub - j * sub
-            c, mk, filled = styles[d.label]
-            ax.plot([X(d.lo), X(d.hi)], [yy, yy], color=c, lw=1.6, zorder=3,
-                    solid_capstyle="butt")
-            ax.plot(X(d.points), yy, marker=mk, ms=6.5, color=c,
-                    mfc=c if filled else theme.surface, mew=1.3, zorder=4)
-            ax.text(x1 + 0.12, yy, f"{pts(d.points)}  [{pts(d.lo)}, {pts(d.hi)}]",
-                    ha="left", va="center", fontsize=9.4, color=c if filled else sec,
-                    family=MONO)
-        ax.text(x0 - 0.1, y + sub * 1.9, shares, ha="left", va="bottom", fontsize=9.2,
-                color=muted)
-        ax.plot([0.2, W - 0.2], [y - sub * 1.6, y - sub * 1.6], color=theme.grid, lw=0.8,
-                zorder=1)
-        y -= 1.05
-    y_axis = y + 1.05 - sub * 1.6
-    # zero line and the axis
-    ax.plot([X(0), X(0)], [y_axis, y_axis_top], color=theme.axis, lw=1.0, zorder=2)
-    for v in range(lo_lim + 10, hi_lim, 20):
-        ax.plot([X(v), X(v)], [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
-        ax.text(X(v), y_axis - 0.2, f"{v:+d}" if v else "0", ha="center", va="center",
-                fontsize=9.5, color=muted)
-    ax.plot([X(lo_lim), X(hi_lim)], [y_axis, y_axis], color=theme.axis, lw=0.8)
-    ax.text(X(0), y_axis - 0.46, "difference, percentage points (left of 0: fewer failures; "
-            "right: more)", ha="center", va="center", fontsize=10, color=sec)
-    ax.text(x1 + 0.12, y_axis_top + 0.05, "points  [95% interval]", ha="left", va="bottom",
-            fontsize=9.4, color=muted)
+        ax.text((a0 + a1) / 2, y_axis - 0.48, "share of tasks with this failure "
+                "(left: fewer failures)", ha="center", va="center", fontsize=10.8, color=sec)
     bottom = y_axis - 0.7
     ax.set_ylim(bottom, top + 0.6)
     fig.set_size_inches(W, top + 0.6 - bottom)
@@ -2956,7 +3013,10 @@ def make_figures(only: str | None = None, *, score: Path | None = None,
             _say("sft-effects, group-movements: skipped, outputs/sft.txt has no r5d")
         else:
             if "sft-effects" in want:
-                render(figure_effects, parse_effects(r_text), report_model(r_text))
+                blocks, model = parse_effects(r_text), report_model(r_text)
+                seeds = seed_count(r_text)
+                render(figure_effects, blocks, model, seeds)
+                _say(f"sft-effects alt: {effects_alt(blocks, model, seeds)}")
             if "group-movements" in want:
                 base = OUTPUTS / "sft-tagfree-base.txt"
                 panels = [(panel_title(r_text), parse_movements(r_text))]

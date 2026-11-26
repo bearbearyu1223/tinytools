@@ -699,3 +699,58 @@ def test_new_figures_render_both_themes(tmp_path):
             names.append(F.figure_group_shares(theme, panels, out=tmp_path).name)
     assert names == ["untrained-accuracy-light.png", "group-shares-light.png",
                      "untrained-accuracy-dark.png", "group-shares-dark.png"]
+
+
+def test_effect_panels_from_sft_txt():
+    blocks = F.parse_effects(SFT_TXT.read_text())
+    panels = F.effect_panels(blocks)
+    assert [t for t, _ in panels] == ["Our tasks", "BFCL"]
+    got = {t: [(F.effect_label(b), tuple(b.shares[a] for a in F.F5_ARMS)) for b in rows]
+           for t, rows in panels}
+    assert got == {
+        "Our tasks": [
+            ("no call or unparseable (800 tasks that need a call)", (13.0, 0.6, 0.5)),
+            ("wrong arguments (800 tasks that need a call)", (25.5, 8.4, 34.4)),
+            ("called anyway (200 tasks where no tool fits)", (46.5, 77.7, 83.5)),
+            ("wrong function or wrong number of calls (800 tasks that need a call)",
+             (1.5, 1.0, 65.0))],
+        "BFCL": [
+            ("no call or unparseable (900 call items)", (0.8, 41.9, 41.3)),
+            ("wrong arguments (900 call items)", (11.0, 5.0, 27.9)),
+            ("called anyway (216 irrelevance items)", (31.9, 0.0, 0.3)),
+            ("wrong function or wrong number of calls (900 call items)", (3.1, 1.9, 27.3))]}
+    assert F.seed_count(SFT_TXT.read_text()) == 3
+
+
+def test_effects_alt_prints_the_parsed_values():
+    blocks = F.parse_effects(SFT_TXT.read_text())
+    alt = F.effects_alt(blocks, "M", 3)
+    assert "mean of three seeds" in alt
+    assert ("Our tasks: no call or unparseable (800 tasks that need a call): untrained "
+            "13.0%, SFT 0.6%, control 0.5%;") in alt
+    assert "called anyway (216 irrelevance items): untrained 31.9%, SFT 0.0%, control 0.3%;" \
+        in alt
+    assert alt.endswith("untrained 3.1%, SFT 1.9%, control 27.3%.")
+
+
+def test_effect_panels_need_every_effect_on_both_sets():
+    blocks = F.parse_effects(SFT_TXT.read_text())
+    dropped = [b for b in blocks if not (b.name == "filling" and b.on.startswith("BFCL"))]
+    with pytest.raises(F.CaptureError, match="BFCL"):
+        F.effect_panels(dropped)
+    renamed = [F.EffectBlock(b.name, b.harm_check, b.primary, b.variable, "ours, other", b.n,
+                             b.shares, b.diffs) if b.on == "ours, no tool fits" else b
+               for b in blocks]
+    with pytest.raises(F.CaptureError, match="plain name"):
+        F.effect_label(F.effect_panels(renamed)[0][1][2])
+
+
+def test_effects_renders_both_themes(tmp_path):
+    text = SFT_TXT.read_text()
+    blocks = F.parse_effects(text)
+    names = []
+    for theme in F.THEMES:
+        with F.styled(theme):
+            names.append(F.figure_effects(theme, blocks, F.report_model(text),
+                                          F.seed_count(text), out=tmp_path).name)
+    assert names == ["sft-effects-light.png", "sft-effects-dark.png"]
