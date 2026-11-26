@@ -1949,14 +1949,16 @@ def _bfcl_example(rep: Report, bx, cat, label, r, item, v, res, decoded) -> None
     else:
         rep.note("bfcl error type:")
         rep.note("  " + v.error_type)
-    fails = bx.failing_arguments(res)
+    fails = bx.failing_arguments(res)  # one argument; "call N" is BFCL's call N above
     if fails:
-        where = sorted({(f"call {i}, " if i is not None else "") + p for i, p, _ in fails})
-        rep.kv("the first argument BFCL rejects", "; ".join(where), wrap=True)
+        (i, p, _), = fails
+        rep.kv("the first argument BFCL rejects", (f"call {i}, " if i is not None else "") + p,
+               wrap=True)
     elif v.error_type.endswith(":wrong_count"):
         rep.kv("calls", f"{len(decoded or [])} given, {len(item.ground_truth)} expected")
     rep.note("BFCL's message:")
-    msgs = bx.bfcl_messages(res) + [m for _, _, m in fails if m not in bx.bfcl_messages(res)]
+    msgs = bx.bfcl_messages(res) + [m for m in bx.argument_messages(res)
+                                    if m not in bx.bfcl_messages(res)]
     for msg in msgs:
         rep.note("  " + msg, wrap=True)
 

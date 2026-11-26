@@ -1,6 +1,6 @@
 """Figures for post 9 (teaching a small model to call tools).
 
-Nine figures, in the post's order:
+The figures, in the post's order:
 
 * ``tool-call-round-trip`` (section 1, :func:`figure_round_trip`): one call's
   round trip. A program renders the tool list and the request into the
@@ -35,6 +35,16 @@ Nine figures, in the post's order:
   per-category counts), ``sft-data-onetool.txt`` (the rows left out) and
   ``sft.txt`` (r5a's per-seed counts, checked against the main run's).
 
+* ``untrained-accuracy`` and ``group-shares`` (sections 3 and 6): the untrained
+  model's right counts; r6a's all wrong / mixed / all right groups, both models.
+* ``tied-rows`` (section 4, :func:`figure_tied_rows`): the base model's four
+  special rows, identical as released, then each with its trained delta. From
+  ``sft-check-base.txt`` (r4e-rows), ``sft-pair-seed1-base.txt`` (r4e-after) and
+  ``sft-base.txt`` (r4c-base).
+* ``decline-wording`` (section 5, :func:`figure_decline_wording`): ToolACE's
+  no-call rows and the trained models' BFCL no-call replies by wording class,
+  from ``sft-followup.txt`` (r5-wording).
+
 None of them runs a model. Every number and every name they draw is parsed
 from a capture under ``outputs/``, the same text the post's receipts are pasted
 from. The parsers are strict: a section is found by its exact title between
@@ -43,7 +53,9 @@ header, every row is checked (counts sum to n, totals equal the column sums),
 and any mismatch raises :class:`CaptureError`. Nothing falls back to a typed
 value. Sentences a figure states are built from parsed values (which
 arguments differ, which check passed) and raise if the values don't support
-them.
+them. A figure whose capture is missing stops the command (non-zero exit), for
+the figures added from post 9's round 5 on (``need``), so last run's PNG is never
+left in place under a current name.
 
 ``tinytools figures [--only NAME]`` renders them to ``figures/<name>-light.png``
 and ``figures/<name>-dark.png``.
@@ -2841,13 +2853,20 @@ def group_shares_alt(instruct: GroupShares, base: GroupShares) -> str:
 
     n = same((r.tasks for gs in (instruct, base) for r in gs.rows), "tasks")
     return (f"Two panels of stacked horizontal bars titled {group_shares_title(instruct)}. "
-            f"Each bar splits the {n} tasks into all wrong (dark grey), mixed (blue) and all "
+            f"Each bar splits the {n} tasks into all wrong (dark grey), mixed ({GROUP_MIXED_NAME}) "
+            "and all "
             f"right (light grey). Left, {instruct.title}: {panel(instruct)}. Right, "
             f"{base.title}: {panel(base)}.")
 
 
-# all wrong darker than all right in both themes, both apart from the surface and the blue
+# all wrong darker than all right in both themes, both apart from the surface and the mixed hue
 GROUP_GREYS = {"light": ("#5f5b53", "#d9d6cd"), "dark": ("#5a5751", "#bdb9ae")}
+# mixed: a red-purple no arm uses in posts 8-10 (blue is SFT, green the control, orange
+# GRPO). Reddish rather than violet so it stays apart from the SFT blue for protan and
+# deutan readers too (simulated CIE76 distance 16 and 31 on light, 17 and 30 on dark; a
+# violet of the same lightness is 3 to 9). L* 53 on light, 60 on dark: between the greys.
+GROUP_MIXED = {"light": "#a865b5", "dark": "#b07cc6"}
+GROUP_MIXED_NAME = "purple"
 GROUP_COUNT_MIN = 25  # tasks: a grey segment narrower than this carries no count
 
 
@@ -2857,7 +2876,7 @@ def figure_group_shares(theme: Theme, panels: list[GroupShares],
     stacked bar of all wrong, mixed (with its share) and all right."""
     ink, sec, muted = theme.ink, theme.secondary, theme.muted
     dark, light = GROUP_GREYS[theme.name]
-    blue = theme.series[0]
+    mixed = GROUP_MIXED[theme.name]
     n = same((r.tasks for gs in panels for r in gs.rows), "tasks")
     samples = same((gs.samples for gs in panels), "samples per task")
     same((gs.temperature for gs in panels), "temperature")  # the title names one
@@ -2871,7 +2890,7 @@ def figure_group_shares(theme: Theme, panels: list[GroupShares],
     ax.text(0.2, top + 0.3, group_shares_title(panels[0]), ha="left", va="center",
             fontsize=13.5, fontweight="bold", color=ink)
     segs = (("all wrong", f"all wrong (0 of {samples} right)", dark),
-            ("mixed", "mixed (some right, some wrong)", blue),
+            ("mixed", "mixed (some right, some wrong)", mixed),
             ("all right", f"all right ({samples} of {samples})", light))
     lx, ly = 0.2, top - 0.12
     for _, label, c in segs:
@@ -2911,7 +2930,7 @@ def figure_group_shares(theme: Theme, panels: list[GroupShares],
                     if text_width(fig, t) + 0.1 > w:   # too narrow: beside the bar
                         t.remove()
                         ax.text(X(n) + 0.08, y, r.share, ha="left", va="center",
-                                fontsize=10, fontweight="bold", color=blue, zorder=5)
+                                fontsize=10, fontweight="bold", color=mixed, zorder=5)
                 elif v >= GROUP_COUNT_MIN:
                     ax.text(x + w / 2, y, f"{v}", ha="center", va="center", fontsize=9.5,
                             color=ink_for(c), zorder=5)
@@ -2932,12 +2951,502 @@ def figure_group_shares(theme: Theme, panels: list[GroupShares],
 
 
 # --------------------------------------------------------------------------
+# Tied rows (section 4, the base model): four identical rows, then a delta each
+# --------------------------------------------------------------------------
+
+TIED_ROWS_CAPTURES = ("sft-check-base.txt", "sft-pair-seed1-base.txt", "sft-base.txt")
+ROWS_CHECK_TITLE = "The four embedding rows: why the base arm trains them"
+ROWS_CHECK_HEADERS = ["token", "id", "norm", "cosine", "Instruct norm", "cosine"]
+TRAINED_TITLE = r"Trained: real-seed(\d+)"
+DELTA_HEADERS = ["token", "id", "|delta|"]
+R4C_TITLE = "Training: settings, the same for both arms (r4c)"
+IDENTICAL_COSINE = 0.9999  # the check's own threshold: "identical: every pairwise cosine at least"
+END_TURN, START_CALL = "<|im_end|>", "<tool_call>"
+
+
+@dataclass(frozen=True)
+class TiedRow:
+    token: str
+    id: int
+    norm: str    # in the base model, as printed ("0.414")
+    delta: str   # |delta| after seed k's real run, as printed ("0.175")
+
+
+@dataclass(frozen=True)
+class TiedRows:
+    model: str               # the base model
+    rows: tuple[TiedRow, ...]
+    table_rows: int          # rows in the embedding table
+    cos_before: tuple[str, str]  # pairwise cosine range in the base model, as printed
+    cos_after: tuple[str, str]   # after training, seed ``seed``
+    seed: int
+    params: int              # the delta's trained numbers
+    width: int               # numbers per row: params / rows
+
+    def token(self, name: str) -> TiedRow:
+        hits = [r for r in self.rows if r.token == name]
+        if len(hits) != 1:
+            raise CaptureError(f"tied rows: no {name} row")
+        return hits[0]
+
+
+def cosine_range(value: str, what: str) -> tuple[str, str]:
+    m = match(r"(\d\.\d{4}) to (\d\.\d{4})", value, what)
+    return m.group(1), m.group(2)
+
+
+def count(cell: str, what: str) -> int:
+    """A count printed with thousands commas (``6,144``)."""
+    return int(match(r"\d{1,3}(?:,\d{3})*", cell, what).group(0).replace(",", ""))
+
+
+def _r4c_rows(text: str) -> tuple[list[tuple[str, int]], int]:
+    """r4c's ``embedding rows (delta)`` block: its rows (token, id) and its trainable
+    parameters (the first ``trainable parameters`` line after the block's own line;
+    LoRA's line above has the same label)."""
+    body = section(text, R4C_TITLE)
+    head = [i for i, line in enumerate(body)
+            if line[2:2 + KV_WIDTH].rstrip() == "embedding rows (delta)"]
+    if len(head) != 1:
+        raise CaptureError(f"r4c: expected one 'embedding rows (delta)' line, found {len(head)}")
+    n_rows = to_int(match(r"(\d+) rows, zero at the start", body[head[0]][2 + KV_WIDTH + 1:],
+                          "r4c, embedding rows").group(1), "r4c rows")
+    rows, params = [], None
+    for line in body[head[0] + 1:]:
+        label, value = line[2:2 + KV_WIDTH].strip(), line[2 + KV_WIDTH + 1:]
+        if label == "trainable parameters":
+            params = count(value, "r4c, the rows' trainable parameters")
+            break
+        rows.append((label, int(match(r"id (\d+)", value, f"r4c, {label}").group(1))))
+    if params is None or len(rows) != n_rows:
+        raise CaptureError(f"r4c: {len(rows)} rows listed, {n_rows} announced, or no "
+                           "trainable parameters line")
+    return rows, params
+
+
+def parse_tied_rows(check: str, pair: str, report: str) -> TiedRows:
+    """The base model's four special rows: their norms and pairwise cosines as released
+    (sft-check, r4e-rows), the size of each row's trained delta and the cosines after
+    seed k's real run (sft-pair, r4e-after), and the delta's parameter count (sft-report
+    --profile base, r4c). Every capture must name the same rows, the same model, and
+    agree on the count."""
+    body = section(check, ROWS_CHECK_TITLE)
+    model = kv(body, "model", ROWS_CHECK_TITLE)
+    if not yes_no(kv(body, "embeddings tied (input = output)", ROWS_CHECK_TITLE), "tied"):
+        raise CaptureError("the base model's embeddings are not tied: no tie to draw")
+    if not yes_no(kv(body, "identical in the base model", ROWS_CHECK_TITLE), "identical"):
+        raise CaptureError("the four rows are not identical in the base model")
+    cos_before = cosine_range(kv(body, "pairwise cosine, base", ROWS_CHECK_TITLE),
+                              "pairwise cosine, base")
+    table_rows = count(match(r"\S+ \(all ([\d,]+) rows\)", kv(body, "median row norm, base",
+                                                                 ROWS_CHECK_TITLE),
+                             "median row norm").group(1), "table rows")
+    checked = table(body, ROWS_CHECK_HEADERS, ROWS_CHECK_TITLE)
+    for r in checked:
+        if r[3] != "1.0000":
+            raise CaptureError(f"{r[0]}: cosine {r[3]} with the first row in the base model")
+
+    hits = section_matching(pair, TRAINED_TITLE)
+    if len(hits) != 1:
+        raise CaptureError(f"sft-pair: expected one real run, found {len(hits)}")
+    (m, trained), = hits
+    seed = int(m.group(1))
+    if model != kv(section(pair, "Setup"), "model", "sft-pair, Setup") \
+            or model != kv(section(report, "Setup"), "model", "sft-report, Setup"):
+        raise CaptureError("the three captures name different models")
+    deltas = table(trained, DELTA_HEADERS, m.group(0))
+    pair_params = count(match(r"([\d,]+) parameters", kv(trained, "embedding rows (delta)",
+                                                         m.group(0)),
+                              "sft-pair, embedding rows").group(1), "sft-pair parameters")
+    before = cosine_range(kv(trained, "pairwise cosine, before", m.group(0)), "before")
+    cos_after = cosine_range(kv(trained, "pairwise cosine, after", m.group(0)), "after")
+    r4c_rows, params = _r4c_rows(report)
+
+    ids = [(r[0], to_int(r[1], r[0])) for r in checked]
+    if ids != [(r[0], to_int(r[1], r[0])) for r in deltas] or ids != r4c_rows:
+        raise CaptureError(f"the captures list different rows: {ids}, "
+                           f"{[(r[0], r[1]) for r in deltas]}, {r4c_rows}")
+    if before != cos_before:
+        raise CaptureError(f"sft-pair's cosine before {before}, the check's {cos_before}")
+    if pair_params != params or params % len(ids):
+        raise CaptureError(f"delta parameters: sft-pair {pair_params}, r4c {params}, "
+                           f"{len(ids)} rows")
+    if float(cos_before[0]) < IDENTICAL_COSINE or float(cos_after[1]) >= IDENTICAL_COSINE:
+        raise CaptureError(f"cosines {cos_before} before and {cos_after} after: the figure "
+                           "draws identical rows made distinct")
+    rows = tuple(TiedRow(t, i, c[2], d[2])
+                 for (t, i), c, d in zip(ids, checked, deltas, strict=True))
+    tr = TiedRows(model.split("/")[-1], rows, table_rows, cos_before, cos_after, seed, params,
+                  params // len(ids))
+    tr.token(END_TURN), tr.token(START_CALL)
+    same((r.norm for r in rows), "the four rows' norms")
+    return tr
+
+
+def tied_rows_caption(tr: TiedRows) -> str:
+    return (f"In the base model the {number_word(len(tr.rows))} special tokens share one "
+            "embedding row, and because the table also scores the output, ending a turn and "
+            "opening a call always tie. A trained delta per row breaks the tie; LoRA alone "
+            "can't, since it only changes the hidden state.")
+
+
+def tied_rows_alt(tr: TiedRows) -> str:
+    names = ", ".join(r.token for r in tr.rows)
+    lo, hi = tr.cos_after
+    return (f"Two panels. Left: the base model's embedding table with "
+            f"{number_word(len(tr.rows))} special-token rows ({names}) drawn identical, "
+            f"pairwise cosine {tr.cos_before[0]}, norm {tr.rows[0].norm}; the same table reads "
+            "tokens at the input and scores them at the output, so a hidden state gives end "
+            "the turn and start a call equal scores; LoRA changes the hidden state, not the "
+            f"rows. Right: after training, each of the {number_word(len(tr.rows))} rows has its "
+            f"own delta added (sizes {_list_and([r.delta for r in tr.rows])} in seed "
+            f"{tr.seed}), the pairwise cosines fall to {lo} to {hi}, and the same hidden state "
+            f"gives the two tokens different scores; {tr.params:,} trained numbers, "
+            f"{len(tr.rows)} rows of {tr.width:,}.")
+
+
+# The rows: other tokens pale, the four special rows one mid warm grey (the same vector),
+# and after training each delta one step of a warm ramp, darkest for the largest. No
+# arm's colour: blue, green and orange mean SFT, the control and GRPO in posts 8-10.
+TIED_FILLS = {"light": {"other": "#e6e3db", "row": "#9f9b91",
+                        "deltas": ("#d5cabf", "#b7aca1", "#8c8176", "#5f564d")},
+              "dark": {"other": "#2f2e2b", "row": "#6f6c66",
+                       "deltas": ("#4e453c", "#7a7066", "#a59a8f", "#d5cabf")}}
+DELTA_MAX_W = 0.7  # inches: the largest delta's block
+TABLE_LAYOUT = ("other", "other", 0, 1, "other", "other", 2, 3, "other", "other")
+
+
+def figure_tied_rows(theme: Theme, tr: TiedRows, out: Path | None = None) -> Path:
+    """Two panels with one structure: the embedding table between the model (input) and
+    the scores (output). Left the four rows as released, one fill; right each with its
+    trained delta, a block sized by |delta|."""
+    if len(tr.rows) != 4:
+        raise CaptureError(f"the layout draws four rows, the captures have {len(tr.rows)}")
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    fills = TIED_FILLS[theme.name]
+    W = 12.8
+    fig, ax = canvas(W, 8.0)
+    pw, gap = 6.1, 0.4
+    top = 7.7
+    ax.text(0.2, top + 0.35, "One table reads tokens in and scores them out", ha="left",
+            va="center", fontsize=13.5, fontweight="bold", color=ink)
+    ax.text(0.2, top, f"{tr.model}: the embedding table is tied, so the row a token is read "
+            "from is also the row it is scored with", ha="left", va="center", fontsize=10,
+            color=sec)
+    big = max(float(r.delta) for r in tr.rows)
+    order = sorted(range(len(tr.rows)), key=lambda k: float(tr.rows[k].delta))
+    shade = {k: fills["deltas"][j] for j, k in enumerate(order)}
+    end_k = [r.token for r in tr.rows].index(END_TURN)
+    call_k = [r.token for r in tr.rows].index(START_CALL)
+    for p, trained in enumerate((False, True)):
+        px = 0.2 + p * (pw + gap)
+        ax.text(px, top - 0.55, "After training the four deltas" if trained
+                else "Base model, as released", ha="left", va="center", fontsize=12,
+                fontweight="bold", color=ink)
+        # the hidden state and the two scores
+        y_h = top - 1.25
+        hx0, hx1 = px + 0.35, px + 1.75
+        cells = 7
+        for c in range(cells):
+            ax.add_patch(Rectangle((hx0 + c * (hx1 - hx0) / cells, y_h - 0.13),
+                                   (hx1 - hx0) / cells, 0.26, facecolor=tint(theme),
+                                   edgecolor=muted, lw=0.7, zorder=3))
+        ax.text((hx0 + hx1) / 2, y_h + 0.3, "hidden state h", ha="center", va="center",
+                fontsize=10, color=sec)
+        chips = [(END_TURN, "end the turn", end_k), (START_CALL, "start a call", call_k)]
+        cw, cg, cx0 = 1.6, 0.25, px + 2.45
+        bar_full = cw - 0.3
+        lens = (0.62, 0.62) if not trained else (0.38, 0.86)  # equal / unequal, no values
+        for j, ((tok, what, _), frac) in enumerate(zip(chips, lens, strict=True)):
+            x = cx0 + j * (cw + cg)
+            box(ax, x, y_h - 0.36, cw, 0.76, muted, fill=theme.surface, lw=1.0, z=3)
+            ax.text(x + 0.15, y_h + 0.22, what, ha="left", va="center", fontsize=9.8,
+                    color=ink, zorder=5)
+            ax.text(x + 0.15, y_h + 0.01, tok, ha="left", va="center", fontsize=8.4,
+                    family=MONO, color=sec, zorder=5)
+            ax.add_patch(Rectangle((x + 0.15, y_h - 0.24), bar_full * frac, 0.12,
+                                   facecolor=sec, edgecolor="none", zorder=4))
+        arrow(ax, hx1 + 0.05, y_h, cx0 - 0.05, y_h, sec, lw=1.2)
+        note = ("the same h, now different scores" if trained
+                else "equal rows, equal scores, for any h")
+        ax.text(cx0 + cw + cg / 2, y_h - 0.57, note, ha="center", va="center", fontsize=9.8,
+                color=ink, fontweight="bold")
+        # the table
+        row_h = 0.27
+        tx0, tw = px + 2.05, 1.75
+        t_top = y_h - 1.55
+        ys = [t_top - (i + 0.5) * row_h for i in range(len(TABLE_LAYOUT))]
+        for i, kind in enumerate(TABLE_LAYOUT):
+            y = ys[i]
+            if kind == "other":
+                ax.add_patch(Rectangle((tx0, y - row_h / 2), tw, row_h, facecolor=fills["other"],
+                                       edgecolor=theme.surface, lw=1.0, zorder=3))
+                continue
+            r = tr.rows[kind]
+            ax.add_patch(Rectangle((tx0, y - row_h / 2), tw, row_h, facecolor=fills["row"],
+                                   edgecolor=theme.surface, lw=1.0, zorder=3))
+            ax.text(tx0 - 0.1, y, f"{r.token} {r.id}", ha="right", va="center", fontsize=8.6,
+                    family=MONO, color=ink)
+            if trained:  # + its delta, a block beside the row sized by |delta|
+                dw = DELTA_MAX_W * float(r.delta) / big
+                ax.text(tx0 + tw + 0.1, y, "+", ha="center", va="center", fontsize=11,
+                        color=ink, fontweight="bold")
+                ax.add_patch(Rectangle((tx0 + tw + 0.2, y - row_h / 2 + 0.02), dw,
+                                       row_h - 0.04, facecolor=shade[kind], edgecolor=muted,
+                                       lw=0.6, zorder=4))
+                ax.text(tx0 + tw + 0.3 + DELTA_MAX_W, y, f"|delta| {r.delta}", ha="left",
+                        va="center", fontsize=9, color=sec)
+            else:
+                ax.text(tx0 + tw + 0.12, y, f"norm {r.norm}", ha="left", va="center",
+                        fontsize=9, color=sec)
+        if trained:
+            ax.text(tx0 + tw + 0.2, (ys[4] + ys[5]) / 2, "delta blocks: length to scale",
+                    ha="left", va="center", fontsize=8.8, color=muted)
+        ax.add_patch(Rectangle((tx0, ys[-1] - row_h / 2), tw, len(ys) * row_h,
+                               facecolor="none", edgecolor=muted, lw=0.8, zorder=5))
+        ax.text(tx0 - 0.1, ys[0], "embedding table,", ha="right", va="center",
+                fontsize=9.6, color=sec)
+        ax.text(tx0 - 0.1, ys[1], "one row per token", ha="right", va="center",
+                fontsize=9.6, color=sec)
+        lo, hi = tr.cos_after if trained else tr.cos_before
+        cos = f"{lo} to {hi} (seed {tr.seed})" if trained else lo
+        ax.text(tx0 + tw + 0.12, (ys[8] + ys[9]) / 2 + 0.1,
+                "pairwise cosine" if trained else "the same vector:", ha="left",
+                va="center", fontsize=9.4, color=ink, fontweight="bold")
+        ax.text(tx0 + tw + 0.12, (ys[8] + ys[9]) / 2 - 0.12,
+                cos if trained else f"pairwise cosine {cos}", ha="left", va="center",
+                fontsize=9.4, color=ink, fontweight="bold")
+        # output: the table up to the scores
+        ox = tx0 + tw / 2
+        arrow(ax, ox, t_top + 0.04, ox, y_h - 0.72, sec, lw=1.2)
+        ax.text(ox - 0.12, t_top + 0.55, "output: score = h · row", ha="right", va="center",
+                fontsize=9.6, color=sec)
+        ax.text(ox - 0.12, t_top + 0.33, "(tied: the same table)", ha="right", va="center",
+                fontsize=9.6, color=sec)
+        # input: a row down into the model
+        t_bot = ys[-1] - row_h / 2
+        y_m = t_bot - 0.85
+        arrow(ax, ox, t_bot - 0.04, ox, y_m + 0.28, sec, lw=1.2)
+        ax.text(ox + 0.12, (t_bot + y_m + 0.28) / 2, "input: read a token's row", ha="left",
+                va="center", fontsize=9.6, color=sec)
+        mx0, mx1 = px + 0.75, px + pw - 0.6
+        box(ax, mx0, y_m - 0.28, mx1 - mx0, 0.56, muted, fill=theme.surface, lw=1.0, z=3)
+        ax.text((mx0 + mx1) / 2, y_m, "the model's layers (attention, MLP)", ha="center",
+                va="center", fontsize=10, color=ink, zorder=5)
+        # h: from the model, round the left of the table, up to the hidden state
+        lx = px + 0.12
+        ax.plot([mx0, lx, lx], [y_m, y_m, y_h], color=sec, lw=1.2, zorder=2)
+        arrow(ax, lx, y_h, hx0 - 0.03, y_h, sec, lw=1.2)
+        ax.text(lx + 0.08, y_h - 0.45, "h", ha="left", va="center", fontsize=10,
+                color=sec, fontstyle="italic")
+        under = (f"{tr.params:,} trained numbers: {len(tr.rows)} rows x {tr.width:,}" if trained
+                 else "LoRA changes h, not the rows")
+        ax.text((mx0 + mx1) / 2, y_m - 0.5, under, ha="center", va="center", fontsize=10,
+                color=ink, fontweight="bold")
+    bottom = y_m - 0.8
+    ax.plot([0.2 + pw + gap / 2] * 2, [bottom + 0.2, top - 0.35], color=theme.grid, lw=1.0)
+    ax.set_ylim(bottom, top + 0.6)
+    fig.set_size_inches(W, top + 0.6 - bottom)
+    return save_both(fig, "tied-rows", theme, out)
+
+
+# --------------------------------------------------------------------------
+# Decline wording (section 5): ToolACE's no-call rows vs the trained models' replies
+# --------------------------------------------------------------------------
+
+WORDING_TITLE = "ToolACE's no-call rows, by wording"
+WORDING_HEADERS = ["wording", "ToolACE", "SFT", "control", "untr"]
+WORDING_CLASSES = ("1 template", "2 lacks the required", "3 asks outright",
+                   "4 no function fits", "5 other")
+MISSING_CLASSES = WORDING_CLASSES[:2]  # the two that say a value is missing
+
+
+@dataclass(frozen=True)
+class WordingBar:
+    key: str          # the table's column: ToolACE, SFT, control
+    counts: tuple[int, ...]  # by WORDING_CLASSES
+
+    @property
+    def total(self) -> int:
+        return sum(self.counts)
+
+    @property
+    def missing(self) -> int:
+        return sum(self.counts[:len(MISSING_CLASSES)])
+
+    @property
+    def share(self) -> str:
+        from fractions import Fraction
+
+        from .effects import percent
+
+        return percent(Fraction(self.missing, self.total))
+
+
+@dataclass(frozen=True)
+class DeclineWording:
+    bars: tuple[WordingBar, ...]  # ToolACE, SFT, control
+    untrained: int                # the untrained model's no-call replies (left out)
+    seeds: int
+    items: int                    # BFCL call items
+
+
+def parse_decline_wording(text: str) -> DeclineWording:
+    """r5-wording's table in sft-followup: the five classes and the total row per column,
+    each column's classes summing to its total."""
+    body = section(text, WORDING_TITLE)
+    rows = table(body, WORDING_HEADERS, WORDING_TITLE)
+    if [r[0] for r in rows] != [*WORDING_CLASSES, "total"]:
+        raise CaptureError(f"{WORDING_TITLE}: rows {[r[0] for r in rows]}")
+    cols = {h: [to_int(r[j], f"{r[0]}, {h}") for r in rows]
+            for j, h in enumerate(WORDING_HEADERS) if j}
+    for h, v in cols.items():
+        if sum(v[:-1]) != v[-1]:
+            raise CaptureError(f"{WORDING_TITLE}, {h}: the classes sum to {sum(v[:-1])}, "
+                               f"the total row says {v[-1]}")
+    seeds = len(seed_list(kv(section(text, "Setup"), "seeds", "sft-followup, Setup"),
+                          "seeds"))
+    note = " ".join(line.strip() for line in body)
+    items = int(match(r".*on BFCL's (\d+) call items, seeds pooled.*", note,
+                      f"{WORDING_TITLE}, the note").group(1))
+    return DeclineWording(tuple(WordingBar(h, tuple(cols[h][:-1]))
+                                for h in ("ToolACE", "SFT", "control")),
+                          cols["untr"][-1], seeds, items)
+
+
+def check_wording_claims(dw: DeclineWording) -> None:
+    """What the caption says: the trained models' no-call replies are almost all the two
+    missing-value wordings (over 90%), against well under half of ToolACE's rows."""
+    toolace, *trained = dw.bars
+    if not 2 * toolace.missing < toolace.total:
+        raise CaptureError("ToolACE: the missing-value wordings are not a minority")
+    for b in trained:
+        if not 10 * b.missing > 9 * b.total:
+            raise CaptureError(f"{b.key}: the missing-value wordings are not 90% of replies")
+
+
+def wording_bar_label(dw: DeclineWording, b: WordingBar) -> tuple[str, str]:
+    if b.key == "ToolACE":
+        return "ToolACE no-call rows", f"({b.total:,})"
+    who = "SFT" if b.key == "SFT" else "control"
+    return f"{who}, no-call replies on BFCL", f"({b.total:,}, {dw.seeds} seeds)"
+
+
+def decline_wording_caption(dw: DeclineWording) -> str:
+    check_wording_claims(dw)
+    return ("Both trained models answer BFCL's call items, when they don't call, almost only "
+            "by saying a value is missing, one of ToolACE's "
+            f"{number_word(len(WORDING_CLASSES))} ways of declining. Classes are a keyword "
+            "rule on the wording, not a judgement of meaning.")
+
+
+def decline_wording_alt(dw: DeclineWording) -> str:
+    check_wording_claims(dw)
+    t, s, c = dw.bars
+    return ("Three stacked bars of ways of not calling. "
+            f"ToolACE's {t.total:,} no-call rows: {t.counts[0]} template, {t.counts[1]} lacks "
+            f"the required, {t.counts[2]} asks outright, {t.counts[3]} no function fits, "
+            f"{t.counts[4]} other. SFT's {s.total:,} no-call replies on BFCL: "
+            f"{', '.join(map(str, s.counts))}. The control's {c.total:,}: "
+            f"{', '.join(map(str, c.counts))}. The two missing-value wordings are "
+            f"{t.share} of ToolACE's rows and {s.share} and {c.share} of the two trained "
+            "models' replies.")
+
+
+# Missing-value wordings: two shades of the post's red-purple (group-shares' mixed is
+# that hue too, at its middle step; neither meaning is an arm's). The others: warm greys.
+WORDING_FILLS = {"light": ("#7d3f8a", "#c79bd0", "#8a847a", "#b5afa4", "#dcd8cf"),
+                 "dark": ("#c99ad6", "#7e4f8c", "#9a948a", "#6d6860", "#4a4741")}
+WORDING_LEGEND = ("template", "lacks the required", "asks outright", "says no function fits",
+                  "other")
+WORDING_COUNT_MIN = 0.42  # inches: a narrower segment carries no count
+
+
+def figure_decline_wording(theme: Theme, dw: DeclineWording, out: Path | None = None) -> Path:
+    """Three 100% stacked horizontal bars, one scale: per bar the five wording classes,
+    the two missing-value ones first and bracketed, the missing-value share at the right."""
+    check_wording_claims(dw)
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    fills = WORDING_FILLS[theme.name]
+    W = 12.8
+    fig, ax = canvas(W, 5.0)
+    x0, x1 = 3.85, 10.75
+    top = 4.6
+    ax.text(0.2, top + 0.35, "How each declines to call: by the wording of the reply",
+            ha="left", va="center", fontsize=13.5, fontweight="bold", color=ink)
+    ax.text(0.2, top, "Each bar is 100% of its no-call rows or replies, each sorted into one "
+            "keyword class",
+            ha="left", va="center", fontsize=10, color=sec)
+    # the legend: the two missing-value classes under one bracket, then the rest
+    ly = top - 0.82
+    lx = 0.2
+    spans = []
+    for k, (label, c) in enumerate(zip(WORDING_LEGEND, fills, strict=True)):
+        ax.add_patch(Rectangle((lx, ly - 0.09), 0.3, 0.18, facecolor=c, edgecolor=muted,
+                               lw=0.6))
+        t = ax.text(lx + 0.4, ly, label, ha="left", va="center", fontsize=10.3, color=sec)
+        end = lx + 0.4 + text_width(fig, t)
+        spans.append((lx, end))
+        lx = end + (0.45 if k != 1 else 0.7)
+    a, b = spans[0][0], spans[1][1]
+    yb = ly + 0.2
+    ax.plot([a, a, b, b], [yb, yb + 0.07, yb + 0.07, yb], color=sec, lw=1.0)
+    ax.text((a + b) / 2, yb + 0.22, "says a value is missing", ha="center", va="center",
+            fontsize=10, color=ink, fontweight="bold")
+    bar_h, pitch = 0.46, 0.78
+    ys = [ly - 0.8 - k * pitch for k in range(len(dw.bars))]
+    for g in range(0, 101, 25):
+        ax.plot([x0 + (x1 - x0) * g / 100] * 2, [ys[-1] - bar_h / 2 - 0.15,
+                                                 ys[0] + bar_h / 2 + 0.1],
+                color=theme.grid, lw=0.7, zorder=0)
+    ax.text(x1 + 0.25, ys[0] + bar_h / 2 + 0.22, "says a value", ha="left", va="center",
+            fontsize=9.6, color=sec)
+    ax.text(x1 + 0.25, ys[0] + bar_h / 2 + 0.04, "is missing", ha="left", va="center",
+            fontsize=9.6, color=sec)
+    for bar, y in zip(dw.bars, ys, strict=True):
+        name, n = wording_bar_label(dw, bar)
+        ax.text(x0 - 0.15, y + 0.1, name, ha="right", va="center", fontsize=10.8, color=ink)
+        ax.text(x0 - 0.15, y - 0.13, n, ha="right", va="center", fontsize=9.6, color=sec)
+        x = x0
+        for v, c in zip(bar.counts, fills, strict=True):
+            w = (x1 - x0) * v / bar.total
+            ax.add_patch(Rectangle((x, y - bar_h / 2), w, bar_h, facecolor=c,
+                                   edgecolor=theme.surface, lw=1.0, zorder=3))
+            if w >= WORDING_COUNT_MIN:
+                ax.text(x + w / 2, y, f"{v:,}", ha="center", va="center", fontsize=9.6,
+                        color=ink_for(c), zorder=5)
+            x += w
+        ax.add_patch(Rectangle((x0, y - bar_h / 2), x1 - x0, bar_h, facecolor="none",
+                               edgecolor=muted, lw=0.72, zorder=4))
+        ax.text(x1 + 0.25, y, bar.share, ha="left", va="center", fontsize=11,
+                fontweight="bold", color=ink)
+    y_axis = ys[-1] - bar_h / 2 - 0.15
+    ax.plot([x0, x1], [y_axis, y_axis], color=theme.axis, lw=0.8)
+    for g in range(0, 101, 25):
+        X = x0 + (x1 - x0) * g / 100
+        ax.plot([X, X], [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
+        ax.text(X, y_axis - 0.2, f"{g}%", ha="center", va="center", fontsize=9.5,
+                color=muted)
+    ax.text((x0 + x1) / 2, y_axis - 0.45, "share of the bar's no-call rows or replies",
+            ha="center", va="center", fontsize=10, color=sec)
+    s = "" if dw.untrained == 1 else "s"
+    ax.text(0.2, y_axis - 0.82, f"BFCL: its {dw.items} call items, {dw.seeds} seeds pooled per "
+            f"model. The untrained model's {dw.untrained} no-call repl{'y' if not s else 'ies'} "
+            "left out. Counts printed where they fit.", ha="left", va="center", fontsize=9.4,
+            color=muted)
+    bottom = y_axis - 1.05
+    ax.set_ylim(bottom, top + 0.6)
+    fig.set_size_inches(W, top + 0.6 - bottom)
+    return save_both(fig, "decline-wording", theme, out)
+
+
+# --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
 
 NAMES = ("tool-call-round-trip", "two-checks", "untrained-outcomes", "toolace-funnel",
          "what-sft-trains", "sft-effects", "group-movements", "base-vs-instruct",
-         "onetool-rerun", "untrained-accuracy", "group-shares")
+         "onetool-rerun", "untrained-accuracy", "group-shares", "tied-rows", "decline-wording")
 
 
 def default_score_capture(model: str = MODEL) -> Path:
@@ -2960,6 +3469,15 @@ def default_bfcl_capture(model: str = MODEL) -> Path | None:
 
 def _say(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
+
+
+def need(name: str, paths: list[Path]) -> list[Path]:
+    """``paths`` if every one exists; otherwise stop with a non-zero exit, so a figure whose
+    capture is missing is never left as last run's PNG under a current name."""
+    missing = [p.name for p in paths if not p.exists()]
+    if missing:
+        raise SystemExit(f"{name}: capture missing: {', '.join(missing)}; nothing written")
+    return paths
 
 
 def make_figures(only: str | None = None, *, score: Path | None = None,
@@ -3043,26 +3561,32 @@ def make_figures(only: str | None = None, *, score: Path | None = None,
         else:
             render(figure_rerun, parse_rerun(*(p.read_text() for p in paths)))
     if "untrained-accuracy" in want:
-        paths = [score or OUTPUTS / f"score-{MODEL}-test-greedy-limitall.txt",
-                 bfcl or default_bfcl_capture() or OUTPUTS / f"bfcl-{MODEL}-eval-greedy-limitall.txt",
-                 OUTPUTS / "sft-followup.txt", OUTPUTS / "sft.txt"]
-        missing = [p.name for p in paths if not p.exists()]
-        if missing:
-            _say(f"untrained-accuracy: skipped, capture missing: {', '.join(missing)}")
-        else:
-            ua = parse_untrained_accuracy(*(p.read_text() for p in paths))
-            render(figure_untrained_accuracy, ua)
-            _say(f"untrained-accuracy alt: {untrained_accuracy_alt(ua)}")
+        paths = need("untrained-accuracy",
+                     [score or OUTPUTS / f"score-{MODEL}-test-greedy-limitall.txt",
+                      bfcl or default_bfcl_capture()
+                      or OUTPUTS / f"bfcl-{MODEL}-eval-greedy-limitall.txt",
+                      OUTPUTS / "sft-followup.txt", OUTPUTS / "sft.txt"])
+        ua = parse_untrained_accuracy(*(p.read_text() for p in paths))
+        render(figure_untrained_accuracy, ua)
+        _say(f"untrained-accuracy alt: {untrained_accuracy_alt(ua)}")
     if "group-shares" in want:
-        paths = [OUTPUTS / "sft.txt", OUTPUTS / "sft-tagfree-base.txt"]
-        missing = [p.name for p in paths if not p.exists()]
-        if missing:
-            _say(f"group-shares: skipped, capture missing: {', '.join(missing)}")
-        else:
-            inst, base = (parse_groups(p.read_text()) for p in paths)
-            render(figure_group_shares, [inst, base])
-            _say(f"group-shares caption: {group_shares_caption(inst, base)}")
-            _say(f"group-shares alt: {group_shares_alt(inst, base)}")
+        paths = need("group-shares", [OUTPUTS / "sft.txt", OUTPUTS / "sft-tagfree-base.txt"])
+        inst, base = (parse_groups(p.read_text()) for p in paths)
+        render(figure_group_shares, [inst, base])
+        _say(f"group-shares caption: {group_shares_caption(inst, base)}")
+        _say(f"group-shares alt: {group_shares_alt(inst, base)}")
+    if "tied-rows" in want:
+        paths = need("tied-rows", [OUTPUTS / x for x in TIED_ROWS_CAPTURES])
+        tr = parse_tied_rows(*(p.read_text() for p in paths))
+        render(figure_tied_rows, tr)
+        _say(f"tied-rows caption: {tied_rows_caption(tr)}")
+        _say(f"tied-rows alt: {tied_rows_alt(tr)}")
+    if "decline-wording" in want:
+        path, = need("decline-wording", [OUTPUTS / "sft-followup.txt"])
+        dw = parse_decline_wording(path.read_text())
+        render(figure_decline_wording, dw)
+        _say(f"decline-wording caption: {decline_wording_caption(dw)}")
+        _say(f"decline-wording alt: {decline_wording_alt(dw)}")
     for p in written:
         _say(f"wrote {p.relative_to(ROOT) if p.is_relative_to(ROOT) else p}")
     return written

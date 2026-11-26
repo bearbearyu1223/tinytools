@@ -6,7 +6,7 @@ order, and the first reply whose outcome is the category's most common wrong out
 (:func:`most_common_wrong`; a tie goes to the outcome first in the capture's table).
 Each is shown with its request, the functions offered, the model's calls written
 Python-style, BFCL's accepted values per argument, and for the wrong one BFCL's error
-type and the argument its checker names. No model runs: the command rechecks every
+type and the first argument its checker rejects. No model runs: the command rechecks every
 shown reply with ``bfcl.judge_detail`` (the scoring path) and stops on any mismatch.
 
 The pieces here are pure and tested in ``tests/test_bfclexamples.py``; the command is
@@ -104,32 +104,63 @@ def _param(message: str) -> str | None:
     return m.group(1) if m else None
 
 
-def failing_arguments(result: dict) -> list[tuple[int | None, str, str]]:
-    """(the model's call number from 1, or None for a single call; the argument; BFCL's
-    message) for each argument BFCL's checker names in ``result['error']``.
+_EXPECTED = re.compile(r"for index (\d+)\b")
+
+
+def _argument_failures(result: dict) -> list[tuple[int | None, str, str]]:
+    """Every argument BFCL's checker names in ``result['error']``, in its order:
+    (BFCL's expected call number from 1, or None for a single call; the argument; BFCL's
+    message).
 
     A single-call checker's errors are strings. A parallel checker's are its summary
-    string, then one dict per model call tried against the first expected call it could
-    not match; only the tries on a call with the same function name are an argument's
-    failure (the rest are name mismatches)."""
+    string ("... for index K of possible answers": the first expected call no model call
+    matched), then one dict per model call it tried against that expected call; only the
+    tries on a call with the same function name are an argument's failure (the rest are
+    name mismatches). Every try is numbered by the expected call, K + 1, the numbering of
+    "BFCL accepts ... call 1:", not by the model's call it tried."""
     out: list[tuple[int | None, str, str]] = []
+    expected: int | None = None
     for err in result.get("error", []):
         if isinstance(err, str):
+            m = _EXPECTED.search(err)
+            if m is not None:
+                expected = int(m.group(1)) + 1
+                continue
             p = _param(err)
             if p is not None:
                 out.append((None, p, err))
             continue
         for key, sub in err.items():
-            m = re.fullmatch(r"Model Result Index (\d+)", key)
-            if m is None or not isinstance(sub, dict):
+            if re.fullmatch(r"Model Result Index \d+", key) is None or not isinstance(sub, dict):
                 continue
             got, want = sub.get("model_output_item", {}), sub.get("possible_answer_item", {})
             if list(got)[:1] != list(want)[:1]:
                 continue
             for msg in sub.get("sub_error", []):
                 p = _param(msg) if isinstance(msg, str) else None
-                if p is not None:
-                    out.append((int(m.group(1)) + 1, p, msg))
+                if p is None:
+                    continue
+                if expected is None:
+                    raise ValueError("a parallel checker's try with no 'for index K of "
+                                     "possible answers' before it")
+                out.append((expected, p, msg))
+    return out
+
+
+def failing_arguments(result: dict) -> list[tuple[int | None, str, str]]:
+    """The first argument BFCL's checker rejects, as a one-item list (empty if it names
+    none): (BFCL's expected call number from 1, or None for a single call; the argument;
+    BFCL's message). See :func:`_argument_failures` for the numbering."""
+    return _argument_failures(result)[:1]
+
+
+def argument_messages(result: dict) -> list[str]:
+    """BFCL's message for every argument its checker rejects, in its order (a parallel
+    reply can fail on a different argument in each model call it tried)."""
+    out: list[str] = []
+    for _, _, msg in _argument_failures(result):
+        if msg not in out:
+            out.append(msg)
     return out
 
 

@@ -754,3 +754,103 @@ def test_effects_renders_both_themes(tmp_path):
             names.append(F.figure_effects(theme, blocks, F.report_model(text),
                                           F.seed_count(text), out=tmp_path).name)
     assert names == ["sft-effects-light.png", "sft-effects-dark.png"]
+
+
+# -- round 5: tied-rows, decline-wording, group-shares' colour, loud failures ----------
+
+CHECK_BASE_TXT = F.OUTPUTS / "sft-check-base.txt"
+PAIR_BASE_TXT = F.OUTPUTS / "sft-pair-seed1-base.txt"
+SFT_BASE_TXT = F.OUTPUTS / "sft-base.txt"
+
+
+def _tied(check=None, pair=None, report=None):
+    return F.parse_tied_rows(check or CHECK_BASE_TXT.read_text(),
+                             pair or PAIR_BASE_TXT.read_text(),
+                             report or SFT_BASE_TXT.read_text())
+
+
+def test_tied_rows_from_the_captures():
+    tr = _tied()
+    assert tr.model == "Qwen2.5-1.5B" and tr.seed == 1
+    assert [(r.token, r.id, r.norm, r.delta) for r in tr.rows] == [
+        ("<|im_start|>", 151644, "0.414", "0.067"), ("<|im_end|>", 151645, "0.414", "0.175"),
+        ("<tool_call>", 151657, "0.414", "0.165"), ("</tool_call>", 151658, "0.414", "0.159")]
+    assert (tr.cos_before, tr.cos_after) == (("1.0000", "1.0000"), ("0.9139", "0.9269"))
+    assert (tr.params, tr.width, tr.table_rows) == (6144, 1536, 151936)
+    alt = F.tied_rows_alt(tr)
+    assert "sizes 0.067, 0.175, 0.165 and 0.159 in seed 1" in alt
+    assert alt.endswith("6,144 trained numbers, 4 rows of 1,536.")
+    assert F.tied_rows_caption(tr).startswith("In the base model the four special tokens")
+
+
+def test_tied_rows_captures_must_agree():
+    pair = PAIR_BASE_TXT.read_text()
+    with pytest.raises(F.CaptureError, match="different rows"):
+        _tied(pair=pair.replace("<tool_call>   151657    0.165", "<tool_call>   151656    0.165"))
+    with pytest.raises(F.CaptureError, match="delta parameters"):
+        _tied(pair=pair.replace("embedding rows (delta)             6,144 parameters",
+                                "embedding rows (delta)             6,145 parameters"))
+    check = CHECK_BASE_TXT.read_text()
+    with pytest.raises(F.CaptureError, match="not identical"):
+        _tied(check=check.replace("identical in the base model        yes",
+                                  "identical in the base model        no"))
+    with pytest.raises(F.CaptureError, match="identical rows made distinct"):
+        _tied(pair=pair.replace("pairwise cosine, after             0.9139 to 0.9269",
+                                "pairwise cosine, after             0.9139 to 0.9999"))
+
+
+def test_decline_wording_from_the_capture():
+    dw = F.parse_decline_wording(FOLLOWUP_TXT.read_text())
+    assert [(b.key, b.counts) for b in dw.bars] == [
+        ("ToolACE", (304, 204, 289, 557, 175)), ("SFT", (369, 665, 36, 23, 36)),
+        ("control", (424, 617, 25, 29, 15))]
+    assert [b.total for b in dw.bars] == [1529, 1129, 1110]
+    assert [b.share for b in dw.bars] == ["33.2%", "91.6%", "93.8%"]
+    assert (dw.untrained, dw.seeds, dw.items) == (1, 3, 900)
+    assert F.decline_wording_alt(dw).startswith(
+        "Three stacked bars of ways of not calling. ToolACE's 1,529 no-call rows: 304 "
+        "template, 204 lacks the required, 289 asks outright, 557 no function fits, 175 other.")
+    assert "five ways of declining" in F.decline_wording_caption(dw)
+
+
+def test_decline_wording_columns_must_sum_and_claims_hold():
+    text = FOLLOWUP_TXT.read_text()
+    row = "  1 template                304   369      424     0"
+    assert text.count(row) == 1
+    with pytest.raises(F.CaptureError, match="sum to"):
+        F.parse_decline_wording(text.replace(row, row.replace("369", "370")))
+    dw = F.parse_decline_wording(text)
+    flat = F.DeclineWording((dw.bars[0], dw.bars[0], dw.bars[0]), 1, 3, 900)
+    with pytest.raises(F.CaptureError, match="90%"):
+        F.decline_wording_caption(flat)
+
+
+def test_round5_figures_render_both_themes(tmp_path):
+    tr, dw = _tied(), F.parse_decline_wording(FOLLOWUP_TXT.read_text())
+    names = []
+    for theme in F.THEMES:
+        with F.styled(theme):
+            names.append(F.figure_tied_rows(theme, tr, out=tmp_path).name)
+            names.append(F.figure_decline_wording(theme, dw, out=tmp_path).name)
+    assert names == ["tied-rows-light.png", "decline-wording-light.png",
+                     "tied-rows-dark.png", "decline-wording-dark.png"]
+
+
+def test_group_shares_mixed_is_no_arms_colour():
+    inst = F.parse_groups(SFT_TXT.read_text())
+    base = F.parse_groups(BASE_TF_TXT.read_text())
+    for theme in F.THEMES:
+        assert F.GROUP_MIXED[theme.name] not in theme.series
+    alt = F.group_shares_alt(inst, base)
+    assert "mixed (purple) and all right (light grey)" in alt and "blue" not in alt
+
+
+@pytest.mark.parametrize("name", ["untrained-accuracy", "group-shares", "tied-rows",
+                                  "decline-wording"])
+def test_missing_capture_stops_with_nonzero_exit(tmp_path, monkeypatch, name):
+    monkeypatch.setattr(F, "OUTPUTS", tmp_path / "outputs")
+    out = tmp_path / "figures"
+    with pytest.raises(SystemExit) as e:
+        F.make_figures(name, out=out)
+    assert e.value.code not in (0, None) and "capture missing" in str(e.value.code)
+    assert not out.exists()

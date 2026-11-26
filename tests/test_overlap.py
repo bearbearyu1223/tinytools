@@ -96,3 +96,18 @@ def test_every_tool_has_a_keyword_in_its_name():
     assert sorted(overlap.KEYWORDS) == sorted(ours)
     for name, kw in overlap.KEYWORDS.items():
         assert kw in norm_name(name)
+
+
+def test_run_stops_before_writing_when_the_training_set_is_not_sft_datas(tmp_path):
+    """A different data/sft/real.jsonl stops the command with a non-zero exit, and no
+    capture is written (the counts would describe another set)."""
+    import pytest
+
+    real = tmp_path / "data" / "sft" / "real.jsonl"
+    real.parent.mkdir(parents=True)
+    real.write_text('{"messages": []}\n', encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        overlap.run(tmp_path)
+    assert e.value.code not in (0, None)
+    assert not (tmp_path / "outputs").exists()
+    overlap.check_real_set("ab" * 32, "ab" * 32, real)  # the same sha: no exit

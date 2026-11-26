@@ -106,3 +106,45 @@ def test_judge_detail_is_judge():
         assert res["valid"] == v.bfcl_valid
     assert bfcl.judge_detail(h, item, bfcl.oracle_reply(item))[2][0].keys() == {
         item.expected_names()[0]}
+
+
+def test_failing_arguments_swapped_parallel_reply_names_one_argument_in_bfcls_numbering():
+    """A parallel reply with its calls in the other order and one wrong value: BFCL tries
+    both model calls against its call 1 (index 0) and each fails on a different argument.
+    The line names one, numbered by BFCL's expected call; every message is still kept."""
+    a = "Invalid value for parameter 'artist': 'Maroon 5'. Expected one of ['Taylor Swift']."
+    d = "Invalid value for parameter 'duration': 15. Expected one of [20]."
+    want = {"spotify.play": {"artist": ["Taylor Swift"], "duration": [20]}}
+    res = {"error": [
+        "Could not find a matching function among index [0, 1] of model output for index 0 "
+        "of possible answers.",
+        {"Model Result Index 0": {"sub_error": [a], "possible_answer_item": want,
+                                  "model_output_item": {"spotify.play": {}}}},
+        {"Model Result Index 1": {"sub_error": [d], "possible_answer_item": want,
+                                  "model_output_item": {"spotify.play": {}}}},
+    ]}
+    assert bx.failing_arguments(res) == [(1, "artist", a)]
+    assert bx.argument_messages(res) == [a, d]
+
+
+def test_failing_arguments_numbers_by_bfcls_expected_call():
+    """The unmatched expected call is BFCL's index 1 (its call 2); the model's call tried
+    first is its index 0. The number printed is BFCL's: 2."""
+    msg = "Invalid value for parameter 'x': 1. Expected one of [2]."
+    res = {"error": [
+        "Could not find a matching function among index [0] of model output for index 1 "
+        "of possible answers.",
+        {"Model Result Index 0": {"sub_error": [msg], "model_output_item": {"f": {}},
+                                  "possible_answer_item": {"f": {}}}},
+    ]}
+    assert bx.failing_arguments(res) == [(2, "x", msg)]
+
+
+def test_failing_arguments_parallel_try_without_summary_raises():
+    res = {"error": [{"Model Result Index 0": {
+        "sub_error": ["Invalid value for parameter 'x': 1."],
+        "model_output_item": {"f": {}}, "possible_answer_item": {"f": {}}}}]}
+    import pytest
+
+    with pytest.raises(ValueError):
+        bx.failing_arguments(res)

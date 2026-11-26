@@ -159,6 +159,15 @@ def shared_names(items_names: list[list[str]], names: Counter | set | frozenset
 # -- the command -----------------------------------------------------------------------
 
 
+def check_real_set(sha: str, expected: str, path: Path) -> None:
+    """Stop (non-zero exit, nothing written) unless ``path`` is sft-data's real set: the
+    overlap counts are only about the set the models were trained on."""
+    if sha != expected:
+        raise SystemExit(f"toolace-overlap: {path} has sha256 {sha[:16]}, not sft-data's "
+                         f"real set ({expected[:16]}); regenerate it with "
+                         "`tinytools sft-data` before counting overlap")
+
+
 def run(root: Path) -> None:
     import hashlib
 
@@ -169,6 +178,7 @@ def run(root: Path) -> None:
 
     real_path = root / "data" / "sft" / "real.jsonl"
     sha = hashlib.sha256(real_path.read_bytes()).hexdigest()
+    check_real_set(sha, SET_SHA256["real.jsonl"], real_path)
     train = index(read_jsonl(real_path))
     splits = _load_or_make_tasks(tasks.DEFAULT_SEED)
     test, ours_train = splits["test"], splits["train"]
