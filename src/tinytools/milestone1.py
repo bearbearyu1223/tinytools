@@ -365,7 +365,7 @@ def _rehearsal(root: Path, quick: bool, batch_size: int | None, deadline: float 
     if br.row == "C":
         rep.kv("the rehearsal", C_LABEL, wrap=True)
         rep.note("Every part below runs on start A, to check the pipeline and time it; "
-                 "nothing below is a gate pass. Han decides C (plan 3a's branch table).",
+                 "nothing below is a gate pass. The author decides C (the branch table).",
                  wrap=True)
     rec["gate"] = {"branch": br.row, "start": start, "fits_weight": fits_w,
                    "not_fit_weight": nf_w, "label": C_LABEL if br.row == "C" else None,
@@ -434,7 +434,7 @@ def _rehearsal(root: Path, quick: bool, batch_size: int | None, deadline: float 
               [[f"{k:g}", v, rec.get("lr_runs", {})[lr_tag(k)]["dev"]]
                for k, v in dev_right.items()])
     rep.kv("chosen", why, wrap=True)
-    rep.note("Rule (plan 3f): the higher mean dev reward wins; under 4 dev tasks apart is "
+    rep.note("Rule: the higher mean dev reward wins; under 4 dev tasks apart is "
              "a tie, and ties go to 1e-5. 40 steps favours the higher lr.", wrap=True)
     rec["lr"] = {"chosen": lr, "why": why}
     tag = lr_tag(lr)
@@ -506,7 +506,7 @@ def _rehearsal(root: Path, quick: bool, batch_size: int | None, deadline: float 
     rep.kv("cut off at the cap", f"{lengths['capped']} of {lengths['replies']}")
     rep.kv("rewarded replies over 200 tokens", lengths["right_over_200"])
     short = lengths["right_over_200"] == 0
-    rep.kv("max new tokens for the runs", f"{SHORT_CAP if short else 512} (plan 3c's rule)")
+    rep.kv("max new tokens for the runs", f"{SHORT_CAP if short else 512} (the token-cap rule)")
     rec["throughput"] = {"steps": len(secs), "median": p50, "p95": p95, "memory": mem,
                          "lengths": lengths, "max_new_tokens": SHORT_CAP if short else 512}
     done("OOM at the cap" if mem and mem.get("oom") else
