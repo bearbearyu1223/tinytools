@@ -1,0 +1,29 @@
+{
+  "label": "A-rl-g16-seed3",
+  "arm": "rl",
+  "seed": 3,
+  "start": "A",
+  "sets": "test",
+  "adapter_tensor_digest": "9dd3bb59efa4c2c171c730df708edf230640d5dc01ee4bd9c94c1ed4eaa2205a",
+  "check": {
+    "start": "A: base + SFT, SFT seed 3",
+    "manifest": "runs/2026-11-23-base-2/outputs/base/checkpoints.json",
+    "base model": "Qwen/Qwen2.5-1.5B @ 8faed761d45a",
+    "adapter file sha256": "633fdddab440eac2... matches",
+    "adapter tensor digest": "5155c2be935cd279... matches",
+    "embedding rows in the adapter": "yes",
+    "rl adapter (tensor digest)": "9dd3bb59efa4c2c1... matches its record; 196 modules merged"
+  },
+  "groups": false,
+  "walls": {
+    "ours": 58.64915391100021,
+    "onetool": 57.29253845999983,
+    "bfcl": 88.59185158799983
+  },
+  "wall_s": 204.54688339799986,
+  "dtype": "bfloat16",
+  "device": "cuda",
+  "engine": "batched",
+  "batch_size": 64,
+  "quick": false
+}

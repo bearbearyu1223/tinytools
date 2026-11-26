@@ -12,3 +12,4 @@ runs/2026-11-25-post10-seed3/outputs/grpo/A-rl-seed3/adapter.safetensors filter=
 runs/2026-11-25-post10-seed3/outputs/grpo/A-sftsame-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
 runs/2026-11-25-post10-stage2-seed1/outputs/grpo/A-rl-g16-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
 runs/2026-11-25-post10-stage2-seed2/outputs/grpo/A-rl-g16-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-11-25-post10-stage2-seed3/outputs/grpo/A-rl-g16-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text

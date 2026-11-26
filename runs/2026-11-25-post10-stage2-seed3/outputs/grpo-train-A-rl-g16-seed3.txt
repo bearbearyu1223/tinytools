@@ -1,0 +1,115 @@
+==========================================================================
+tinytools grpo-train (A-rl-g16-seed3)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Settings (fixed before the run)
+--------------------------------------------------------------------------
+  run                                A-rl-g16-seed3
+  arm                                GRPO, real reward
+  stage-2 design                     g16
+  G replies per prompt, P prompts    16, 8 (128 replies)
+  steps                              170
+  lr (AdamW, constant)               3e-05, betas 0.9/0.999, wd 0
+  clip, beta (k3 KL), inner steps    0.2, 0.04, 1
+  temperature, max new tokens        1, 512
+  new LoRA                           r16, alpha 32, q k v o gate up down
+    embedding rows trained           none
+  reward                             strict 0/1
+  step mix (weights)                 40 / 15 / 15 / 15 / 15
+    choose+fill / tricky args / no tool fits / one tool, fits /
+    one tool, no fit
+  train tasks                        train.jsonl d44888a0368a, onetool-
+                                     train.jsonl bc4289c6b3b2
+  prompt plan sha256                 a19028a4758909ff
+  engine batch, update token budget  64 sequences, 8192
+  dtype                              bfloat16
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+
+--------------------------------------------------------------------------
+The start, checked against its manifest
+--------------------------------------------------------------------------
+  start                              A: base + SFT, SFT seed 3
+  manifest                           runs/2026-11-23-base-
+                                     2/outputs/base/checkpoints.json
+  base model                         Qwen/Qwen2.5-1.5B @ 8faed761d45a
+  adapter file sha256                633fdddab440eac2... matches
+  adapter tensor digest              5155c2be935cd279... matches
+  embedding rows in the adapter      yes
+  modules merged, embedding rows     196, 4
+  chat template (tokenizer)          Qwen/Qwen2.5-1.5B-Instruct @
+                                     989aa7980e4c
+  replies end at                     <|im_end|> or <|endoftext|>
+  new LoRA A init sha256             a62006e6da7b2e35
+  checkpoints                        every 10 steps, optimizer and RNG too
+
+--------------------------------------------------------------------------
+Training, step by step (r4a)
+--------------------------------------------------------------------------
+  step  reward  mixed      KL   r min   r max  clip    c+   c-
+  --------------------------------------------------------------
+  10     0.570    65%  0.0006  1.0000  1.0000  0.0%   90%  70%
+  20     0.668    72%  0.0344  1.0000  1.0000  0.0%   47%  12%
+  30     0.661    62%  0.0235  1.0000  1.0000  0.0%   75%  21%
+  40     0.809    56%  0.0260  1.0000  1.0000  0.0%   80%  14%
+  50     0.863    45%  0.0201  1.0000  1.0000  0.0%   97%   9%
+  60     0.878    29%  0.0336  1.0000  1.0000  0.0%   93%  19%
+  70     0.887    38%  0.0414  1.0000  1.0000  0.0%   90%   4%
+  80     0.910    28%  0.0400  1.0000  1.0000  0.0%   95%   6%
+  90     0.944    19%  0.0408  1.0000  1.0000  0.0%  100%   5%
+  100    0.885    20%  0.0372  1.0000  1.0000  0.0%   92%   0%
+  110    0.877    28%  0.0451  1.0000  1.0000  0.0%   99%  26%
+  120    0.877    25%  0.0632  1.0000  1.0000  0.0%   59%   0%
+  130    0.886    24%  0.0898  1.0000  1.0000  0.0%   71%   1%
+  140    0.914    28%  0.0574  1.0000  1.0000  0.0%   97%  16%
+  150    0.932    14%  0.0846  1.0000  1.0000  0.0%   97%   1%
+  160    0.855    20%  0.0579  1.0000  1.0000  0.0%   88%  17%
+  170    0.957    15%  0.0434  1.0000  1.0000  0.0%  100%   3%
+  Each row: the 10 steps ending there
+  (reward and KL their mean; mixed = groups not all equal; r min / r max =
+  the ratio's range over every reply token; clip = tokens where the clip
+  was active; c+ / c- = calls on one-tool prompts that need / don't need
+  one).
+
+  step  declines  <5 tok  bare JSON  calls  at the cap
+  ------------------------------------------------------
+  10          67      0%         0%    662          0%
+  20         308      0%         0%    547          0%
+  30         320      0%         0%    526          0%
+  40         224      0%         0%    811          0%
+  50         287      0%         0%    817          0%
+  60         361      0%         0%    763          0%
+  70         400      0%         0%    735          0%
+  80         332      0%         0%    833          0%
+  90         351      0%         0%    857          0%
+  100        241      0%         0%    892          0%
+  110        294      0%         0%    829          0%
+  120        440      0%         0%    683          0%
+  130        461      0%         0%    673          0%
+  140        347      0%         0%    823          0%
+  150        459      0%         0%    734          0%
+  160        318      0%         0%    777          0%
+  170        298      0%         0%    927          0%
+  Rewarded replies. declines = rewarded declines (no-call tasks); of them,
+  <5 tok = under 5 tokens, bare JSON = a call written without the tag (a
+  decline by the rule, a call on the tag-free reading). calls = rewarded
+  replies to call tasks; at the cap = of them, cut off at the token cap
+  (they keep the reward, as the scorer gives it).
+
+  reward slope, last 50 steps        +0.00095 per step (over 50 steps)
+  KL, mean of the last 50 steps      0.0666
+  sampler gap, largest |d log p|     5.24e-01
+  sampler gap, mean |d log p|        7.37e-03
+  (the update's forward vs the probabilities the engine sampled with; the
+  ratio uses the update's own, so it is 1 at the first inner step)
+  replies cut off at the cap         2 of 21760
+  replies ended at <|endoftext|>     9 of 21760
+  s/step median, p95                 16.8, 28.4
+  generation vs update, total s      2024, 1108
+  peak memory (allocated)            27.4 GiB
+  wall time                          53.3 min
