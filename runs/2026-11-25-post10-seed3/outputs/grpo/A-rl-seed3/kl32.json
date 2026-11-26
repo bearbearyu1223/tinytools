@@ -1,0 +1,22 @@
+{
+  "label": "A-rl-seed3",
+  "steps": [
+    121,
+    170
+  ],
+  "groups": 800,
+  "replies": 6400,
+  "tokens": 231762,
+  "kl_token_mean": 0.03792574009970578,
+  "k3_token_mean": 2.1403285829047793,
+  "kl_reply_mean": 0.041073393981720635,
+  "k3_reply_mean": 3.1397787567902076,
+  "logged_kl_mean": 0.03450784817496559,
+  "logged_dtype": "bfloat16",
+  "reference_sha256": "dc4b3355a5cfab63316d48ce85a8ebe96410e204ae4d5904e3c11d6857c0c9d0",
+  "reference_recorded": true,
+  "adapter_sha256": "f75d5dfaa9f83cdea5a853748513ee417de4b279c1077feafd03cadc7ae3fed8",
+  "device": "cuda",
+  "precision": "float32; TF32 off; autocast off",
+  "seconds": 316.93119224399925
+}

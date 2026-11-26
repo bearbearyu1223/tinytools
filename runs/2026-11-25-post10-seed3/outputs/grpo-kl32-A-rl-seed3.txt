@@ -1,0 +1,38 @@
+==========================================================================
+tinytools grpo-kl32 (A-rl-seed3)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+The reference and the policy, rebuilt in float32
+--------------------------------------------------------------------------
+  start                              A, SFT seed 3
+  start adapter digest               5155c2be935cd279... matches the
+                                     manifest and run.json
+  start rebuilt in                   bfloat16 (the run's dtype), merge in
+                                     float32
+  merged start digest                dc4b3355a5cfab63... matches run.json
+  then upcast to                     float32 (every weight)
+  RL adapter digest                  f75d5dfaa9f83cde... matches run.json
+  RL adapter                         r16, alpha 32, A and B float32
+  TF32, autocast                     off, off (matmul precision highest)
+  logits, log-softmax                float32 (checked), float32
+
+--------------------------------------------------------------------------
+KL(policy || start) over the last steps' replies
+--------------------------------------------------------------------------
+  steps                              121-170 (50 of 170)
+  groups, replies, reply tokens      800, 6400, 231762
+  exact KL, mean per token (rule 4)  3.793e-02
+  k3 sampled, mean per token         2.140e+00
+  exact KL, mean of reply means      4.107e-02
+  k3 sampled, mean of reply means    3.140e+00
+  KL as logged (bfloat16), not used  3.451e-02
+  Exact: sum over the vocabulary at each reply position; k3: at the token
+  drawn. 'Mean of reply means' is how training aggregates its logged KL
+  (each reply's token mean, averaged); the logged value at step t is the
+  policy before that step's update, the rows above are the final adapter.
+  wall time                          5.3 min
