@@ -29,9 +29,9 @@ Half-widths are printed beside every label.
 **The verdict** (plan 3e, two levels, evaluated in order, the first that holds is it):
 :func:`verdict`. **Stage 2's rule** (plan 3h): :func:`stage2_rule`. Rule 3's "can't tell"
 reads only primary 5's c+ and c- rows (on R and on the near-miss pairs,
-:data:`CANT_TELL_ROWS`; T3 review F6, Han 2026-11-25): D_R and D_near are expected to
+:data:`CANT_TELL_ROWS`; T3 review F6, 2026-11-25): D_R and D_near are expected to
 read can't tell (H10), and counting them made rules 4 and 5 unreachable. Rule 4's KL is
-**recomputed in float32** (``grpo-kl32``, :mod:`tinytools.kl32`; T3 review F3, Han
+**recomputed in float32** (``grpo-kl32``, :mod:`tinytools.kl32`; T3 review F3,
 2026-11-25): the exact per-token KL(policy || start) over the reply tokens of each RL
 seed's last 50 steps, averaged over the RL seeds; it fires when that is under
 :data:`KL_MOVEMENT` (0.01, the plan's placeholder). The KL training logs (bf16 on the GPU)
@@ -61,7 +61,7 @@ BOOT_SEED = 0
 LEVEL = 95
 MARGIN = 5.0  # M = X = 5 points (H2)
 KL_MOVEMENT = 0.01  # stage 2 rule 4: fp32 KL from the start, last 50 steps (placeholder)
-THIN_GROUPS = 200  # stage 2 rule 3: the gate (Han 2026-11-25; Milestone 1 gave 228 at 170 steps)
+THIN_GROUPS = 200  # stage 2 rule 3: the gate (2026-11-25; Milestone 1 gave 228 at 170 steps)
 GATE = 200  # Milestone 1's gate: expected informative one-tool-fits groups (H3)
 ALREADY_CALLS = 0.80  # the branch table: the start already calls on our one-tool fits
 

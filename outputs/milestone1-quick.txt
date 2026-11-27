@@ -50,7 +50,7 @@ Setup
                                      model; RL from it is not wired)
   the rehearsal                      gate: C — rehearsal on A, not a pass
   Every part below runs on start A, to check the pipeline and time it;
-  nothing below is a gate pass. Han decides C (plan 3a's branch table).
+  nothing below is a gate pass. The author decides C (the branch table).
 
 --------------------------------------------------------------------------
 2. The KL at lr 1e-9 (3 steps, start A)
@@ -76,8 +76,8 @@ Setup
   1e-05                   0  14
   3e-05                   0  14
   chosen                             tie (0 under 4 dev tasks): 1e-05
-  Rule (plan 3f): the higher mean dev reward wins; under 4 dev tasks apart
-  is a tie, and ties go to 1e-5. 40 steps favours the higher lr.
+  Rule: the higher mean dev reward wins; under 4 dev tasks apart is a tie,
+  and ties go to 1e-5. 40 steps favours the higher lr.
 
 --------------------------------------------------------------------------
 4. The shuffle control (20 steps) and a mini SFT-same
@@ -96,12 +96,12 @@ Setup
   generation vs update (median s)    26.9, 180.3
   one update at the cap              32 rows x 96 tokens (+750-token
                                      prompt, the longest train prompt),
-                                     46.6 s
+                                     48.3 s
   memory (MPS: current, at the end)  2.0 GiB
   start's replies at T=1 (tokens)    median 96, p90 96, p95 96, max 96
   cut off at the cap                 93 of 112
   rewarded replies over 200 tokens   0
-  max new tokens for the runs        256 (plan 3c's rule)
+  max new tokens for the runs        256 (the token-cap rule)
 
 --------------------------------------------------------------------------
 6. Determinism and resume: the chosen run's first steps again
@@ -131,8 +131,9 @@ Setup
   with weights 25 + 15               0
   the gate                           A: SHORT
   the branch                         gate: C — rehearsal on A, not a pass
-  Han re-approves the steps and the estimate (plan T6b) before the seed
-  runs; a gate short on these steps takes the branch table's next row.
+  The author re-approves the steps and the estimate (plan T6b) before the
+  seed runs; a gate short on these steps takes the branch table's next
+  row.
 
 --------------------------------------------------------------------------
 8. Dev scorings, then grpo-report on them

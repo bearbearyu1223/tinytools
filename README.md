@@ -550,7 +550,7 @@ result:
   The exact rule (`src/tinytools/tagfree.py`, printed in the report's Setup): a reply with a
   `<tool_call>` tag is read as strict; any other reply's call is the JSON object at its very
   start, if it has exactly the keys `name` (a string) and `arguments` (an object), else no
-  call. One call at most (Han, 2026-11-23): everything after that first object is ignored,
+  call. One call at most (decided 2026-11-23): everything after that first object is ignored,
   including repeats of the same call, which the untrained base model writes to the cap. The
   call is rewritten into tags and goes through the same checkers as strict. Commands
   (`--from` is read-only; default `outputs/<profile>/`):
@@ -627,7 +627,7 @@ rules and the budget), `rlreport.py` (the report), `milestone1.py`.
   `experiments/post10-seed1-resume.toml`: its own name and cap, max_hours sized to what is
   left, the same commands, which pass what finished with `--skip-done` and continue from the
   checkpoint) or commit an edit to the stopped experiment's `cap_usd` or `max_hours` so its
-  worst case fits what its cap has left. Either is a new launch for Han to approve, and its
+  worst case fits what its cap has left. Either is a new launch for the author to approve, and its
   cost counts against the post's cap too.
 * **Milestone 1's flow** (T3 review F1, F2, F7). The gate's provisional steps come from
   `plan_budget` at the s/step of the three lr-1e-9 steps (run on A before the branch); A

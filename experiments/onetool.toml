@@ -1,4 +1,4 @@
-# Post 9's one-tool rerun (plan 3g, Han 2026-11-24): Qwen2.5-1.5B-Instruct, the main run's
+# Post 9's one-tool rerun (plan 3g, 2026-11-24): Qwen2.5-1.5B-Instruct, the main run's
 # settings exactly, the real arm only, seeds 1-3, on the real set without its 514 "no call,
 # 1 tool" rows (data/sft/real-onetool.jsonl, 7,990 rows); each adapter scored as the main run
 # scored its own; then the comparison with the main run's real arm (its replies are in git,

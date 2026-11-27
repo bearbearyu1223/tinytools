@@ -36,7 +36,7 @@ list: same domain, and the offered tool's operation is one of :data:`STEP_OF`'s 
 the job's operation. A look-up finds the record a change, delete or share acts on
 (get_calendar_event -> cancel); creating a record is a step of changing one (create
 the event at the new time, then remove the old: create_calendar_event -> update).
-Deleting is *not* counted as a step of changing (Han, 2026-11-24: one call can't do
+Deleting is *not* counted as a step of changing (2026-11-24: one call can't do
 the edit, so declining is right): cancel_calendar_event -> update stays. Cross-domain
 pairs drop the two stand-ins post 9 knew (:data:`CROSS_EXCLUDED`).
 

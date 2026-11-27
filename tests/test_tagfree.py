@@ -37,7 +37,7 @@ def test_one_call_then_garbage_is_one_call():
 
 
 def test_a_repeated_call_reads_as_one_call():
-    # Han, 2026-11-23: the first object only; repeats of the same call are ignored
+    # 2026-11-23: the first object only; repeats of the same call are ignored
     assert TF.bare_calls(DEV_0004) == [json.loads(STOCK)]
     assert TF.tagfree_reply(DEV_0004) == f"<tool_call>\n{STOCK}\n</tool_call>"
 

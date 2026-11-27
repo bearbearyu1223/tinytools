@@ -1,4 +1,4 @@
-"""``grpo-kl32-check``: grpo-kl32's validation on the quick start (Han, 2026-11-25), before
+"""``grpo-kl32-check``: grpo-kl32's validation on the quick start (2026-11-25), before
 any seed run. A pipeline and numerics check on Qwen2.5-0.5B, not a result.
 
 It trains (once) a quick GRPO run into ``outputs/kl32check-quick/quick-A-rl-seed1`` (3

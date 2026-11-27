@@ -65,7 +65,7 @@ post = 9
 instance_type = "gpu_1x_a100_sxm4"   # 40 GB; Milestone 0 and the main run ran on it
 max_hours = 6.0                      # 6.0 x $1.99 = $11.94 <= cap_usd
 expected_hours = 4.9                 # 4.83 h above, rounded up
-cap_usd = 14                         # 12, raised by Han 2026-11-23 after attempt 1 was stopped ($1.52; splitlines bug)
+cap_usd = 14                         # 12, raised 2026-11-23 after attempt 1 was stopped ($1.52; splitlines bug)
 commands = [
   "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
   "uv run tinytools toolace-convert",

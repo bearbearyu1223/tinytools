@@ -1817,7 +1817,7 @@ def cmd_disagree_view(args) -> None:
     for lines, tol in groups:
         rep.blank()
         for line in lines:
-            rep.print(line, wide_ok=True)  # Han OK'd tables that scroll in the post
+            rep.print(line, wide_ok=True)  # tables may scroll in the post (decided)
         if tol is not None:
             for line in textwrap.wrap(tol, WIDTH - 6):
                 rep.note("  " + line)
@@ -1914,7 +1914,7 @@ def cmd_bfcl_examples(args) -> None:
 
 def _bfcl_example(rep: Report, bx, cat, label, r, item, v, res, decoded) -> None:
     def wide(line: str) -> None:
-        rep.print(line, wide_ok=len(line) > WIDTH)  # Han OK'd lines that scroll in the post
+        rep.print(line, wide_ok=len(line) > WIDTH)  # lines may scroll in the post (decided)
 
     rep.section(f"{bx.short_category(cat)}, {label}: {r['id']}")
     for m in item.messages:
@@ -2728,7 +2728,7 @@ def build_parser() -> argparse.ArgumentParser:
     grpo_quick = ("Qwen2.5-0.5B + the quick base-arm SFT adapter (outputs/base-quick/"
                   "real-seed1), 4 prompts x 8, 96 tokens, 3 steps; outputs/grpo-quick/ "
                   "(a Mac check; its numbers are not results)")
-    sentence_help = ("SFT-same's decline sentence (H7: Han writes it; default the "
+    sentence_help = ("SFT-same's decline sentence (H7; default the "
                      "placeholder)")
 
     def start_flags(s) -> None:

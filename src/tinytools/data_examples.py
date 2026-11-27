@@ -20,7 +20,7 @@ EVENT_COLUMNS = [("id", "id"), ("date", "date"), ("start_time", "start"),
                  ("attendees", "attendees")]
 DOCUMENT_COLUMNS = [("id", "id"), ("title", "title"), ("updated", "updated")]
 
-# every field is shown (Han, 2026-11-25: the post scrolls sideways, so no field is left
+# every field is shown (2026-11-25: the post scrolls sideways, so no field is left
 # out for width); the block is printed with Report.print(wide_ok=True)
 CONTACT_LEFT_OUT: tuple[str, ...] = ()
 

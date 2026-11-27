@@ -32,6 +32,10 @@ Setup
 --------------------------------------------------------------------------
 One real group (r1a, r1b)
 --------------------------------------------------------------------------
+  group picked by                    the first group of RL seed 1's first
+                                     step that is one-tool fits and mixed;
+                                     if there is none, the first mixed
+                                     group
   task                               onetool-train-1313 (one tool, doesn't
                                      fit)
   request                            Create a new contact: Farid Tanaka,
@@ -53,6 +57,12 @@ One real group (r1a, r1b)
   7  炌iqem יוכל ☷orderBy January 20, 20...  cap       0  +0.00
   group mean, std (n - 1)            0.000, 0.000
   advantage = (reward - mean) / (std + 1e-4)
+  groups at step 1                   4 (8 replies each)
+    mixed                            0 of 4
+    mixed, one-tool groups           0 of 1
+    mixed, one-tool fits groups      0 of 0
+  Only a mixed group moves the model: in an all-equal group every
+  advantage is 0.
 
 --------------------------------------------------------------------------
 The start on one-function prompts (r2b)
@@ -80,7 +90,20 @@ Training, per run (r4a summary; per step: grpo-train captures)
 --------------------------------------------------------------------------
 Cost (r4b)
 --------------------------------------------------------------------------
-  No post 10 run in runs/ledger.csv yet.
+  run                             hours   $/h   cost          status
+  --------------------------------------------------------------------
+  2026-11-25-post10-killtest       0.74  1.29  $0.96  runner kill -9
+  2026-11-25-milestone1            1.22  1.99  $2.43              ok
+  2026-11-25-post10-seed1          0.00  1.99  $0.00  failed: ApiErr
+  2026-11-25-post10-seed1-2        2.86  1.99  $5.70              ok
+  2026-11-25-post10-seed2          2.64  1.99  $5.25              ok
+  2026-11-25-post10-seed3          2.64  1.99  $5.25              ok
+  2026-11-25-post10-stage2-seed1   1.23  1.99  $2.44              ok
+  2026-11-25-post10-stage2-seed2   1.03  1.99  $2.06              ok
+  2026-11-25-post10-stage2-seed3   1.07  1.99  $2.13              ok
+  seed experiments                   $16.20 of $34
+  stage 2                            $6.63 of $15
+  total                              $26.22 over 13.44 h
 
 --------------------------------------------------------------------------
 Right or declined, per arm and seed (r5a)
@@ -150,6 +173,13 @@ Right or declined, per arm and seed (r5a)
   BFCL parallel_multiple  2       0
   BFCL irrelevance        2       2
 
+  Seed means, % of N (the rows above pooled):
+  level                   N  start     RL  control  SFT-same
+  ------------------------------------------------------------
+  ours, call right        4    0.0    0.0      0.0       0.0
+  ours, no fit, declined  2  100.0  100.0    100.0     100.0
+  one tool, fits, right   4    0.0    0.0      0.0       0.0
+
 --------------------------------------------------------------------------
 Primaries 1-5 (r5b)
 --------------------------------------------------------------------------
@@ -214,47 +244,47 @@ Primaries 1-5 (r5b)
   4 BFCL D            +0.0  [+0.0, +0.0]  0.0     +0      -
 
   RL - SFT-same:
-  primary, quantity   diff  95% interval   hw  pairs  M=5 reading
-  -----------------------------------------------------------------
-  1 ours call right   +0.0  [+0.0, +0.0]  0.0     +0      matches
-  2 ours no-fit decl  +0.0  [+0.0, +0.0]  0.0     +0      matches
-  3 D_R                  -  [+nan, +nan]  nan   +nan   can't tell
-  3 c+ on R              -  [+nan, +nan]  nan   +nan   can't tell
-  3 c- on R              -  [+nan, +nan]  nan   +nan   can't tell
-  3 R no-fit decl        -  [+nan, +nan]  nan   +nan   can't tell
-  3 D_near               -  [+nan, +nan]  nan   +nan   can't tell
-  3 c+ near              -  [+nan, +nan]  nan   +nan   can't tell
-  3 c- near              -  [+nan, +nan]  nan   +nan   can't tell
-  3 1t D              +0.0  [+0.0, +0.0]  0.0     +0      matches
-  3 1t c+             +0.0  [+0.0, +0.0]  0.0     +0      matches
-  3 1t c-             +0.0  [+0.0, +0.0]  0.0     +0      matches
-  4 BFCL c+ s+p       +0.0  [+0.0, +0.0]  0.0     +0      matches
-  4 BFCL c- irr       +0.0  [+0.0, +0.0]  0.0     +0      matches
-  4 BFCL D            +0.0  [+0.0, +0.0]  0.0     +0      matches
-  Primary 5 (RL - SFT-same): matches = interval inside +/- 5 points;
-  differs = off 0; otherwise can't tell. hw = the interval's half-width.
-  Read on D_R, D_near and on c+ and c- (R, near-miss pairs) separately
-  (H10).
+  primary, quantity   diff  95% interval   hw  pairs     reading
+  ----------------------------------------------------------------
+  1 ours call right   +0.0  [+0.0, +0.0]  0.0     +0       match
+  2 ours no-fit decl  +0.0  [+0.0, +0.0]  0.0     +0       match
+  3 D_R                  -  [+nan, +nan]  nan   +nan  can't tell
+  3 c+ on R              -  [+nan, +nan]  nan   +nan  can't tell
+  3 c- on R              -  [+nan, +nan]  nan   +nan  can't tell
+  3 R no-fit decl        -  [+nan, +nan]  nan   +nan  can't tell
+  3 D_near               -  [+nan, +nan]  nan   +nan  can't tell
+  3 c+ near              -  [+nan, +nan]  nan   +nan  can't tell
+  3 c- near              -  [+nan, +nan]  nan   +nan  can't tell
+  3 1t D              +0.0  [+0.0, +0.0]  0.0     +0       match
+  3 1t c+             +0.0  [+0.0, +0.0]  0.0     +0       match
+  3 1t c-             +0.0  [+0.0, +0.0]  0.0     +0       match
+  4 BFCL c+ s+p       +0.0  [+0.0, +0.0]  0.0     +0       match
+  4 BFCL c- irr       +0.0  [+0.0, +0.0]  0.0     +0       match
+  4 BFCL D            +0.0  [+0.0, +0.0]  0.0     +0       match
+  Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval
+  inside +/- 5; differ = interval off 0; both = both hold; can't tell =
+  neither. hw = the interval's half-width. Read on D_R, D_near and on c+
+  and c- (R, near-miss pairs) separately, as fixed in advance.
 
 --------------------------------------------------------------------------
 Read the tool or flip the rule (r5c)
 --------------------------------------------------------------------------
-  arm or rule            c+    c-      D  c+ R  c- R  D_R  D_near
-  -----------------------------------------------------------------
-  start                 0.0   0.0   +0.0     -     -    -       -
-  RL                    0.0   0.0   +0.0     -     -    -       -
-  control               0.0   0.0   +0.0     -     -    -       -
-  SFT-same              0.0   0.0   +0.0     -     -    -       -
-  Rule A (verb only)   75.0  50.0  +25.0     -     -    -       -
-  job identity        100.0  75.0  +25.0     -     -    -       -
-  domain identity     100.0  50.0  +50.0     -     -    -       -
-  tool-name overlap    25.0  25.0   +0.0     -     -    -       -
-  call iff tricky       0.0   0.0   +0.0     -     -    -       -
+  arm or rule           c+    c-      D  c+ R  c- R  D_R  D_near
+  ----------------------------------------------------------------
+  start                0.0   0.0   +0.0     -     -    -       -
+  RL                   0.0   0.0   +0.0     -     -    -       -
+  control              0.0   0.0   +0.0     -     -    -       -
+  SFT-same             0.0   0.0   +0.0     -     -    -       -
+  verb only           75.0  50.0  +25.0     -     -    -       -
+  job identity       100.0  75.0  +25.0     -     -    -       -
+  domain identity    100.0  50.0  +50.0     -     -    -       -
+  tool-name overlap   25.0  25.0   +0.0     -     -    -       -
+  call iff tricky      0.0   0.0   +0.0     -     -    -       -
   Ours one-tool, points, seed means. c+ / c- = call rate where a call is /
   isn't needed; D = c+ - c-; R = the reading-required subset, per job;
   D_near = operation-verb fits vs near misses, per family. Rows below the
-  arms score a rule as if it were a model: Rule A, job identity and domain
-  identity are the shortcut controls (domain identity's D_R is the
+  arms score a rule as if it were a model: verb only, job identity and
+  domain identity are the shortcut controls (domain identity's D_R is the
   verdict's bar); tool-name overlap is descriptive; call iff tricky checks
   R's phrasing.
   the bar (domain identity's D_R)    -
@@ -280,9 +310,9 @@ Sensitivity: without whole-task repeats of one-tool train
   D_R           -   -           -  [+nan, +nan]
   D_near        -   -           -  [+nan, +nan]
   A test item whose job, values (a date counted once however written) and
-  offered tool all occur in one-tool train has the same right answer there
-  (T1d review), so memorizing it could only inflate D_R and D_near; these
-  rows leave such items out.
+  offered tool all occur in one-tool train has the same right answer
+  there, so memorizing it could only inflate D_R and D_near; these rows
+  leave such items out.
 
 --------------------------------------------------------------------------
 Six outcomes, strict and tag-free (r5d)
@@ -311,7 +341,7 @@ Six outcomes, strict and tag-free (r5d)
   called anyway            0/0  0/0      0/0       0/0
 
 --------------------------------------------------------------------------
-The verdict (plan 3e, two levels)
+The verdict (two levels, fixed in advance)
 --------------------------------------------------------------------------
   condition                                            holds
   ------------------------------------------------------------
@@ -334,3 +364,8 @@ The verdict (plan 3e, two levels)
 Stage 2: the rule's choice (r7a)
 --------------------------------------------------------------------------
   Not read here (it needs the verdict on the test sets).
+
+--------------------------------------------------------------------------
+Stage 2: what the one change did (r7b)
+--------------------------------------------------------------------------
+  No stage-2 design chosen yet (r7a writes it): nothing to compare.

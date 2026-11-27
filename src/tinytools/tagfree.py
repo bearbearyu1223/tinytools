@@ -17,7 +17,7 @@ counts such calls, by this rule:
    tags either (it reads ``arguments`` with ``.items()``).
 3. Everything after that first object is ignored, whatever it is, including
    more call objects and repeats of the same call (the untrained base model
-   often writes one call over and over to the token cap; Han, 2026-11-23). No
+   often writes one call over and over to the token cap; 2026-11-23). No
    call object at the start: no call.
 
 The reading is applied by rewriting the reply: a reply that starts with a call

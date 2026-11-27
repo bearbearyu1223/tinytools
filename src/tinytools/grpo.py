@@ -28,7 +28,7 @@ before the token cap (not at ``<|endoftext|>``, not cut off). Else 0. Tag-free c
 1; otherwise 0 unless the reply holds exactly one call, to the reference's function;
 then 1/2 x the share of the reference's arguments that are **right by the tool**, plus
 1/2 x the Jaccard index of the argument keys **only if at least one argument is right
-by the tool** (Han, 2026-11-24: ungated, the key half paid 0.5 to any right-name call on
+by the tool** (2026-11-24: ungated, the key half paid 0.5 to any right-name call on
 a one-argument tool, a push toward calling). **Right by the tool** (T2c, the T2b review's
 M1; :func:`args_right`): for each argument of the reference call, the reference call with
 only that argument replaced by the model's value runs on a fresh copy of the state
@@ -86,7 +86,7 @@ class Settings:
 
     group: int = 8  # G: replies per prompt
     prompts: int = 16  # P: prompts per step
-    steps: int = 170  # Milestone 1's p95 (33.3 s/step): stage 2's $15 binds; Han 2026-11-25
+    steps: int = 170  # Milestone 1's p95 (33.3 s/step): stage 2's $15 binds; 2026-11-25
     lr: float = 3e-5  # Milestone 1's pick (plan 3f rule): 232 vs 207 of 280 dev tasks
     clip: float = 0.2
     beta: float = 0.04

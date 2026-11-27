@@ -86,7 +86,7 @@ def test_bare_reference_matches_bare_reply():
     assert calc("--4", "4") == (False, True)
 
 
-# -- the percent rule (Han, 2026-11-21) ------------------------------------------------------
+# -- the percent rule (2026-11-21) -----------------------------------------------------------
 
 PCT = "3438 * 48 / 100"
 

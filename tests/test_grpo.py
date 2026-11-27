@@ -232,7 +232,7 @@ def test_partial_credit_is_name_gated_and_scores_keys_and_values():
     args = dict(ref["arguments"], title="Budget  sync ", start_time="16:00")
     assert G.reward(task, _call("create_calendar_event", **args), G.ENDED_TURN,
                     G.PARTIAL) == pytest.approx(0.5 + 0.5 * 2 / 3)
-    # every value wrong, keys right: the key half is withheld (Han, 2026-11-24)
+    # every value wrong, keys right: the key half is withheld (2026-11-24)
     args = {"title": "Budget", "date": "2026-03-17", "start_time": "16:00"}
     assert G.reward(task, _call("create_calendar_event", **args), G.ENDED_TURN,
                     G.PARTIAL) == 0.0

@@ -98,7 +98,7 @@ ROW_TYPES = (R_CALL, R_NO_CALL_2, R_NO_CALL_1, R_NO_CALL_0, R_OUT)
 # Variants of the real set (``sft-data --variant NAME``): the real set with the training rows
 # of some types left out, everything else (truncation, drops, rendering) unchanged. Written
 # to ``data/sft/real-NAME.jsonl`` beside the four sets, which a variant never touches.
-# onetool (plan 3g, Han 2026-11-24): every one-tool training row is a no-call row (the
+# onetool (plan 3g, 2026-11-24): every one-tool training row is a no-call row (the
 # one-tool rows with a call are R_OUT), so the variant trains no one-tool row at all.
 VARIANTS = {"onetool": (R_NO_CALL_1,)}
 VARIANT_NOTE = {"onetool": "left out"}

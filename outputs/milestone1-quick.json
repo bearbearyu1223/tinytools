@@ -89,7 +89,7 @@
       "rows": 32,
       "reply_tokens": 96,
       "prompt_tokens": 750,
-      "seconds": 46.60348599997815,
+      "seconds": 48.25772454199614,
       "bytes": 2120207872,
       "measure": "memory (MPS: current, at the end)",
       "oom": null
@@ -133,7 +133,7 @@
         20
       ]
     ],
-    "main_cost": 28.790901904963068,
+    "main_cost": 29.98490190496307,
     "stage2_cost": 12.902950952481534
   }
 }

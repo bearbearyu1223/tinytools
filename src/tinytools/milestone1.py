@@ -591,7 +591,7 @@ def _rehearsal(root: Path, quick: bool, batch_size: int | None, deadline: float 
         rep.kv("the gate", f"{start}: {verdict}")
         if br.row == "C":
             rep.kv("the branch", C_LABEL, wrap=True)
-        rep.note("Han re-approves the steps and the estimate (plan T6b) before the seed "
+        rep.note("The author re-approves the steps and the estimate (plan T6b) before the seed "
                  "runs; a gate short on these steps takes the branch table's next row.",
                  wrap=True)
         rec["budget"] = {"steps": b.steps, "limits": [list(x) for x in b.limits],

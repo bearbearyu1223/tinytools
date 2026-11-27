@@ -223,7 +223,7 @@ def test_doesnt_fit_pairs_really_dont_fit(splits):
     assert seen[ot.CROSS] and seen[ot.NEAR]
 
 
-# The pairs plan 3b v3.2 names (Han's narrow reading, 2026-11-24): the offered tool
+# The pairs plan 3b v3.2 names (the narrow reading, 2026-11-24): the offered tool
 # does a direct step of the job.
 NAMED_FIRST_STEP = {
     ("get_calendar_event", "update_calendar_event"), ("get_calendar_event", "cancel_calendar_event"),

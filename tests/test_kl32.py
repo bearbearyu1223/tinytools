@@ -1,6 +1,6 @@
-"""grpo-kl32's float32 KL (T3 review F3, Han 2026-11-25), on a tiny random Qwen2 (CPU).
+"""grpo-kl32's float32 KL (T3 review F3, 2026-11-25), on a tiny random Qwen2 (CPU).
 
-Checks 1-3 and 5 of the validation Han asked for; check 4 (the bf16 contrast) needs the
+Checks 1-3 and 5 of the validation asked for; check 4 (the bf16 contrast) needs the
 quick start and runs in ``tinytools grpo-kl32-check``:
 
 1. B = 0: the KL is exactly 0;

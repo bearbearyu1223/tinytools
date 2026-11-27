@@ -58,7 +58,7 @@ while it terminates, and the whole flow is tested against a fake API.
    nothing started) and `doctor` fails, unless `--share-laptop-key` is given on that very
    command (`run EXP --share-laptop-key`, `doctor --share-laptop-key`); a `Runner` built
    in code refuses the same way unless given `share_laptop_key=True`. **Sharing is a
-   supported choice for any run, attended or unattended** (Han's decision, 2026-11-24):
+   supported choice for any run, attended or unattended** (the author's decision, 2026-11-24):
    the flag stays explicit on every command, so sharing is never a default. The risk: the
    instance then holds the laptop's full-access key in the watchdog's memory for the
    run's life, and it can't be revoked mid-run without breaking the laptop's own calls

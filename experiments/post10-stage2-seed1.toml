@@ -4,7 +4,7 @@
 # result; this run reads that file, so the commit is the recipe. Everything else is the
 # main run's (seed 1 starts from SFT seed 1; compared with main RL seed 1).
 #   cat outputs/grpo/stage2-design.txt, scripts/lambda.sh estimate post10-stage2-seed1,
-#   then scripts/lambda.sh run post10-stage2-seed1 --approve <USD> (Han launches, T7s)
+#   then scripts/lambda.sh run post10-stage2-seed1 --approve <USD> (the author launches, T7s)
 #
 # Hours (tinytools milestone1 --estimate): setup 0.4, one GRPO run steps x s/step x 1.1
 # (G = 16 keeps 128 replies a step, as the main run), one scoring 0.25, wrap-up 0.1:
