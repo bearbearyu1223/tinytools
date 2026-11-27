@@ -113,8 +113,9 @@ Setup
   steps for the seed runs            170
   expected informative fits groups   228 on 170 steps (gate 200)
   the gate                           A: passes
-  Han re-approves the steps and the estimate (plan T6b) before the seed
-  runs; a gate short on these steps takes the branch table's next row.
+  The author re-approves the steps and the estimate (plan T6b) before the
+  seed runs; a gate short on these steps takes the branch table's next
+  row.
 
 --------------------------------------------------------------------------
 8. Dev scorings, then grpo-report on them
