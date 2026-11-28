@@ -286,8 +286,10 @@ def _primary(rep, un, main, one, sets, seeds, main_seeds) -> None:
     rep.note("upward. Paired by task, seed means.")
     rep.blank()
     rep.note(primary_line(p, seeds, main_seeds), wrap=True)
-    rep.note(f"(untrained {E.percent(u)}, main real {E.percent(p.share_b)}, onetool real "
-             f"{E.percent(p.share_a)}; {R.RESAMPLES_TEXT}, over {p.n} items.)", wrap=True)
+    d = E.share_digits([(p.share_a, p.share_b)])
+    rep.note(f"(untrained {E.percent(u, d)}, main real {E.percent(p.share_b, d)}, onetool "
+             f"real {E.percent(p.share_a, d)}; {R.RESAMPLES_TEXT}, over {p.n} items.)",
+             wrap=True)
 
 
 def _beside(rep, main, one, sets) -> None:
@@ -295,6 +297,7 @@ def _beside(rep, main, one, sets) -> None:
 
     rep.section("Beside it (descriptive)")
     rows = []
+    wider = False
     spec = [("one-function", "right", {RIGHT}, True),
             ("one-function", "no call", {NO_CALL}, False),
             ("multi-function", "right", {RIGHT}, False),
@@ -308,11 +311,15 @@ def _beside(rep, main, one, sets) -> None:
             continue
         p = compare([E.indicator(R._outcomes(x, src, ids), wanted) for x in one],
                     [E.indicator(R._outcomes(x, src, ids), wanted) for x in main])
+        d = E.share_digits([(p.share_a, p.share_b)])
+        wider = wider or d > 1
         rows.append([f"{name}, {what}" + (" *" if primary else ""), len(ids),
-                     E.percent(p.share_b), E.percent(p.share_a), E.points(p.diff),
+                     E.percent(p.share_b, d), E.percent(p.share_a, d), E.points(p.diff),
                      E.interval(p.lo, p.hi)])
     rep.table(["set, share", "n", "main", "onetool", "points", "95% interval"], rows)
     rep.note("* the primary comparison, above. points: onetool - main real.")
+    if wider:
+        rep.note("Shares at more than one decimal where one would not give the points.")
     rep.note("one-function: BFCL simple + parallel; multi-function: multiple +")
     rep.note("parallel_multiple; ours, call tasks: the kinds that need a call;")
     rep.note("no fit / irrelevance: declined is right. Predicted before the run:")

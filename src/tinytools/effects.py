@@ -274,5 +274,18 @@ def share_interval(lo: float, hi: float) -> str:
     return f"[{percent(lo)[:-1]}, {percent(hi)[:-1]}]"
 
 
-def percent(x) -> str:
-    return f"{_dec(x).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%"
+def percent(x, digits: int = 1) -> str:
+    """A share in percent, ``digits`` decimals, half up."""
+    return f"{_dec(x).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)}%"
+
+
+def share_digits(pairs, most: int = 3) -> int:
+    """The fewest decimals (1 to ``most``) at which every ``(a, b)`` pair of shares, as
+    printed by :func:`percent`, differs by what :func:`points` prints for ``a - b``:
+    so a printed difference always matches the printed shares beside it."""
+    pairs = list(pairs)
+    for d in range(1, most):
+        if all(points(Fraction(percent(a, d)[:-1]) / 100 - Fraction(percent(b, d)[:-1]) / 100)
+               == points(Fraction(a) - Fraction(b)) for a, b in pairs):
+            return d
+    return most

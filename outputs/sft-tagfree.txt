@@ -147,9 +147,9 @@ Right, per arm and category (r5a)
   simple            90.6%   34.1%    28.9-38.3%  -56.5  [-61.4, -51.4]
   multiple          86.1%   79.6%    78.3-81.1%   -6.5   [-12.4, -0.7]
   parallel          81.1%   33.1%    26.1-39.4%  -48.0  [-54.8, -40.9]
-  par_multi         77.2%   75.4%    72.2-79.4%   -1.9    [-8.5, +5.0]
+  par_multi        77.22%  75.37%    72.2-79.4%   -1.9    [-8.5, +5.0]
   irrelevance       68.1%  100.0%  100.0-100.0%  +31.9  [+25.5, +38.0]
-  BFCL calls        85.1%   51.3%    47.6-53.3%  -33.9  [-37.2, -30.4]
+  BFCL calls       85.11%  51.26%    47.6-53.3%  -33.9  [-37.2, -30.4]
 
   control - untrained, paired by task (control: mean of 3 seeds):
   category      untrained  control   seed range   gain    95% interval
@@ -157,13 +157,14 @@ Right, per arm and category (r5a)
   choose+fill       62.2%     0.2%     0.0-0.3%  -62.0  [-65.9, -58.1]
   tricky args       53.5%     0.0%     0.0-0.0%  -53.5  [-60.5, -46.5]
   no tool fits      53.5%    16.5%    7.5-23.0%  -37.0  [-43.2, -30.8]
-  simple            90.6%     5.6%     4.7-6.7%  -84.9  [-88.3, -81.3]
+  simple           90.56%    5.65%     4.7-6.7%  -84.9  [-88.3, -81.3]
   multiple          86.1%     5.2%     3.9-6.7%  -80.9  [-86.1, -75.4]
   parallel          81.1%     0.2%     0.0-0.6%  -80.9  [-86.5, -75.0]
   par_multi         77.2%     0.7%     0.6-1.1%  -76.5  [-82.4, -70.0]
   irrelevance       68.1%    99.7%  99.5-100.0%  +31.6  [+25.5, +37.7]
   BFCL calls        85.1%     3.5%     3.1-3.9%  -81.6  [-84.1, -79.1]
   gain: percentage points; interval: paired bootstrap over tasks.
+  Shares at more than one decimal where one would not give the gain.
 
 --------------------------------------------------------------------------
 Outcomes per arm, tasks that need a call (r5b)
@@ -239,7 +240,7 @@ The effects: three paired differences each (r5d)
   calling when a tool fits  [primary 1]
     1 = no call or unparseable
     on ours, tasks that need a call, 800 tasks
-    untrained 13.0%   SFT 0.6%   control 0.5%   (seed means)
+    untrained 13.00%   SFT 0.63%   control 0.46%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained       -12.4  [-14.7, -10.1]         yes
@@ -249,7 +250,7 @@ The effects: three paired differences each (r5d)
   calling when a tool fits
     1 = no call or unparseable
     on BFCL call items, pooled, 900 tasks
-    untrained 0.8%   SFT 41.9%   control 41.3%   (seed means)
+    untrained 0.78%   SFT 41.89%   control 41.33%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained       +41.1  [+38.1, +44.1]         yes
@@ -279,7 +280,7 @@ The effects: three paired differences each (r5d)
   right  [primary 4]
     1 = right
     on BFCL call items, pooled, 900 tasks
-    untrained 85.1%   SFT 51.3%   control 3.5%   (seed means)
+    untrained 85.11%   SFT 51.26%   control 3.48%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained       -33.9  [-37.2, -30.4]         yes
@@ -319,7 +320,7 @@ The effects: three paired differences each (r5d)
   choosing (harm check only)
     1 = wrong function or wrong number of calls
     on BFCL call items, pooled, 900 tasks
-    untrained 3.1%   SFT 1.9%   control 27.3%   (seed means)
+    untrained 3.11%   SFT 1.85%   control 27.33%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained        -1.3    [-2.5, -0.1]         yes
@@ -327,6 +328,8 @@ The effects: three paired differences each (r5d)
   SFT - control         -25.5  [-28.2, -22.8]         yes
 
   Intervals: bootstrap, 10,000 resamples, seed 0, 95%, over tasks.
+  Shares at more than one decimal where one would not give the
+  points shown.
 
 --------------------------------------------------------------------------
 Groups of 8 on post 10's training tasks (r6a)

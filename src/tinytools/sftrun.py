@@ -2169,6 +2169,7 @@ def _r5a(rep, un: Scores, sft: list[Scores], ctl: list[Scores], seeds: list[int]
                       for label, src, ids in cats])
     rep.note("no tool fits / irrelevance: right = declined. BFCL calls: simple,")
     rep.note("multiple, parallel and par_multi pooled.")
+    wider = False
     for arm, runs in (("SFT", sft), ("control", ctl)):
         if not runs:
             continue
@@ -2183,10 +2184,14 @@ def _r5a(rep, un: Scores, sft: list[Scores], ctl: list[Scores], seeds: list[int]
             counts = [int(sum(v)) for v in per]
             rng = (f"{share(min(counts), len(ids))[:-1]}-{share(max(counts), len(ids))}"
                    if len(runs) > 1 else "-")
-            rows.append([label, E.percent(p.share_b), E.percent(p.share_a), rng, E.points(p.diff),
-                         E.interval(p.lo, p.hi)])
+            d = E.share_digits([(p.share_a, p.share_b)])
+            wider = wider or d > 1
+            rows.append([label, E.percent(p.share_b, d), E.percent(p.share_a, d), rng,
+                         E.points(p.diff), E.interval(p.lo, p.hi)])
         rep.table(["category", "untrained", arm, "seed range", "gain", "95% interval"], rows)
     rep.note("gain: percentage points; interval: paired bootstrap over tasks.")
+    if wider:
+        rep.note("Shares at more than one decimal where one would not give the gain.")
 
 
 def _mean(counts: list[int]) -> str:
@@ -2277,6 +2282,7 @@ def _r5d(rep, un, sft, ctl, test, items) -> None:
     sets = _sets(test, items)
     blocks = [(eff, key) for eff in E.EFFECTS for key in E.EFFECT_SETS[eff]]
     blocks.insert(4, (E.RIGHT_SHARE, E.BFCL_CALL))
+    wider = False
     for eff, key in blocks:
         src, ids = sets[key]
         if not ids:
@@ -2289,13 +2295,18 @@ def _r5d(rep, un, sft, ctl, test, items) -> None:
         rep.print(f"  {title}" + (f"  [primary {r.primary}]" if r.primary else ""))
         rep.note(f"  1 = {eff.variable}")
         rep.note(f"  on {E.SETS[key]}, {r.n} tasks")
-        rep.note("  " + "   ".join(f"{a} {E.percent(v)}" for a, v in r.shares.items())
+        d = E.share_digits((r.shares[p.a], r.shares[p.b]) for p in r.diffs)
+        wider = wider or d > 1
+        rep.note("  " + "   ".join(f"{a} {E.percent(v, d)}" for a, v in r.shares.items())
                  + "   (seed means)")
         rep.table(["difference", "points", "95% interval", "excludes 0"],
                   [[f"{p.a} - {p.b}", E.points(p.diff), E.interval(p.lo, p.hi),
                     p.excludes_zero] for p in r.diffs])
     rep.blank()
     rep.note(f"Intervals: {RESAMPLES_TEXT}, over tasks.")
+    if wider:
+        rep.note("Shares at more than one decimal where one would not give the")
+        rep.note("points shown.")
 
 
 def _r6a_head(rep, sample) -> tuple[list[str], list[str]]:

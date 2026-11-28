@@ -450,7 +450,8 @@ def test_base_vs_instruct_rows_from_the_captures():
 
 
 def test_base_vs_instruct_checks_r5b_against_r5d():
-    text = BASE_TF_TXT.read_text().replace("untrained 2.9%   SFT 9.4%", "untrained 3.0%   SFT 9.4%")
+    text = BASE_TF_TXT.read_text().replace("untrained 2.88%   SFT 9.42%",
+                                         "untrained 3.00%   SFT 9.42%")
     with pytest.raises(F.CaptureError, match="r5b gives 2.9"):
         F.model_shifts(text)
 
@@ -644,7 +645,8 @@ def test_untrained_accuracy_receipts_must_agree_with_the_counts():
     text = FOLLOWUP_TXT.read_text().replace("480 of 800 (60.0%)", "481 of 800 (60.1%)")
     with pytest.raises(F.CaptureError, match="481 of 800"):
         _accuracy(followup=text)
-    text = SFT_TXT.read_text().replace("untrained 85.1%   SFT 51.3%", "untrained 85.2%   SFT 51.3%")
+    text = SFT_TXT.read_text().replace("untrained 85.11%   SFT 51.26%",
+                                     "untrained 85.21%   SFT 51.26%")
     with pytest.raises(F.CaptureError, match="85.2%"):
         _accuracy(sft=text)
 
@@ -809,13 +811,13 @@ def test_decline_wording_from_the_capture():
     assert (dw.untrained, dw.seeds, dw.items) == (1, 3, 900)
     assert F.decline_wording_alt(dw).startswith(
         "Three stacked bars of ways of not calling. ToolACE's 1,529 no-call rows: 304 "
-        "template, 204 lacks the required, 289 asks outright, 557 no function fits, 175 other.")
+        "\"question lacks\" opener, 204 lacks the required, 289 asks outright, 557 no function fits, 175 other.")
     assert "five ways of declining" in F.decline_wording_caption(dw)
 
 
 def test_decline_wording_columns_must_sum_and_claims_hold():
     text = FOLLOWUP_TXT.read_text()
-    row = "  1 template                304   369      424     0"
+    row = '  1 "question lacks" opener      304   369      424     0'
     assert text.count(row) == 1
     with pytest.raises(F.CaptureError, match="sum to"):
         F.parse_decline_wording(text.replace(row, row.replace("369", "370")))
@@ -854,3 +856,63 @@ def test_missing_capture_stops_with_nonzero_exit(tmp_path, monkeypatch, name):
         F.make_figures(name, out=out)
     assert e.value.code not in (0, None) and "capture missing" in str(e.value.code)
     assert not out.exists()
+
+
+def test_decline_wording_fills_agree_across_themes():
+    # one fill set in both themes; the missing-value pair is not purple (group-shares'
+    # mixed), the darker of it is "lacks the required"
+    from tinytools.plotting import ink_for
+
+    assert F.WORDING_FILLS["light"] == F.WORDING_FILLS["dark"]
+    opener, lacks, asks, nofit, other = F.WORDING_FILLS["light"]
+    assert F.GROUP_MIXED["light"] not in (opener, lacks)
+
+    def lum(c):
+        return sum(int(c[i:i + 2], 16) for i in (1, 3, 5))
+
+    assert lum(lacks) < lum(opener) and lum(asks) < lum(nofit) < lum(other)
+    assert all(ink_for(c) in ("#0b0b0b", "#ffffff") for c in F.WORDING_FILLS["light"])
+
+
+def test_pooled_move_reads_the_base_transition_table():
+    text = BASE_TF_TXT.read_text()
+    e = F.pooled_move(text, "SFT", "all wrong", "all right")
+    assert (e.count, e.total, e.largest, e.share) == (557, 1200, True, "46.4%")
+    assert not F.pooled_move(text, "SFT", "all wrong", "mixed").largest
+    assert F.movements_alt_extra(e, 3).endswith(
+        "SFT 46.4% of task-runs pooled over 3 seeds, no floor shown.")
+    row = "  pooled, need a call  all wrong         57    514        557   1128"
+    assert text.count(row) == 1
+    with pytest.raises(F.CaptureError, match="doesn't sum"):
+        F.pooled_move(text.replace(row, row.replace("557", "558")), "SFT", "all wrong",
+                      "all right")
+
+
+def test_movements_caption_from_both_panels():
+    inst = F.parse_movements(SFT_TXT.read_text())
+    base_text = BASE_TF_TXT.read_text()
+    base = F.parse_movements(base_text)
+    e = F.pooled_move(base_text, "SFT", "all wrong", "all right")
+    cap = F.movements_caption(inst, base, e)
+    assert "SFT sends 42.8% of the tasks from all wrong to mixed" in cap
+    assert "and 46.4% straight to all right" in cap
+    assert "sends 48.8% of the instruct model's tasks" in cap and cap.endswith("on 93.8%.")
+
+
+def test_movements_extra_row_renders_and_is_checked(tmp_path):
+    base_text = BASE_TF_TXT.read_text()
+    panels = [("a", F.parse_movements(SFT_TXT.read_text())),
+              ("b", F.parse_movements(base_text))]
+    e = F.pooled_move(base_text, "SFT", "all wrong", "all right")
+    with F.styled(F.THEMES[0]):
+        F.figure_movements(F.THEMES[0], panels, out=tmp_path, extras={1: e})
+    assert (tmp_path / "group-movements-light.png").exists()
+    small = F.pooled_move(base_text, "SFT", "all wrong", "mixed")
+    with pytest.raises(F.CaptureError, match="largest"):
+        F.figure_movements(F.THEMES[0], panels, out=tmp_path, extras={1: small})
+
+
+def test_r5d_shares_parse_at_more_decimals():
+    # r5d prints shares at two or three decimals where one would not give the points
+    assert F.one_decimal("0.63") == 0.6 and F.one_decimal("3.25") == 3.3
+    assert F.one_decimal("13.0") == 13.0 and F.one_decimal("32.259") == 32.3

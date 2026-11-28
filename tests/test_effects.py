@@ -112,3 +112,17 @@ def test_printed_formats_round_half_away_from_zero():
     assert E.percent(Fraction(49, 400)) == "12.3%"  # 12.25%, half up
     assert E.percent(Fraction(1, 3)) == "33.3%"
     assert E.interval(-0.0213, 0.0451) == "[-2.1, +4.5]"
+
+
+def test_share_digits_match_the_printed_points():
+    # SFT 5/800 and control 11/2400 (seed means): at one decimal 0.6 - 0.5 = 0.1, but
+    # the difference prints +0.2; at two decimals 0.63 - 0.46 = 0.17 -> +0.2
+    sft, ctl = Fraction(5, 800), Fraction(11, 2400)
+    assert E.points(sft - ctl) == "+0.2"
+    assert E.share_digits([(sft, ctl)]) == 2
+    assert (E.percent(sft, 2), E.percent(ctl, 2)) == ("0.63%", "0.46%")
+    assert E.share_digits([(Fraction(1, 2), Fraction(1, 4))]) == 1
+    assert E.percent(Fraction(1, 3), 3) == "33.333%"
+    # 7.111% and 32.259%: two decimals give 25.15 -> +25.2, the difference is +25.1
+    a, b = Fraction(64, 900), Fraction(871, 2700)
+    assert E.points(b - a) == "+25.1" and E.share_digits([(b, a)]) == 3

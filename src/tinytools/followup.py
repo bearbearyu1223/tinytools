@@ -4,8 +4,9 @@
    set's rows with no call (``data/sft/real.jsonl``, pinned by sha256) is classed by
    its first assistant turn, first match wins:
 
-   * ``TEMPLATE``: the turn opens with "The question" / "The given question" /
-     "The query" / "The given query", then "lacks" or "does not provide";
+   * ``QUESTION_LACKS`` (the "question lacks" opener): the turn opens with
+     "The question" / "The given question" / "The query" / "The given query", then
+     "lacks" or "does not provide";
    * ``LACKS``: it contains "lacks the required" anywhere (the SFT replies' wording);
    * ``ASKS``: it asks outright: "please", "could you", "can you" or "would you",
      then provide / specify / share / tell / confirm / give / let me know;
@@ -38,14 +39,14 @@ from pathlib import Path
 
 # -- 1: wording ------------------------------------------------------------------------
 
-TEMPLATE = "template"
+QUESTION_LACKS = "\"question lacks\" opener"
 LACKS = "lacks the required"
 ASKS = "asks outright"
 NO_FIT = "no function fits"
 OTHER = "other"
-KINDS = (TEMPLATE, LACKS, ASKS, NO_FIT, OTHER)
+KINDS = (QUESTION_LACKS, LACKS, ASKS, NO_FIT, OTHER)
 
-TEMPLATE_RE = re.compile(r"The (?:given )?(?:question|query) (?:lacks|does not provide)\b")
+QUESTION_LACKS_RE = re.compile(r"The (?:given )?(?:question|query) (?:lacks|does not provide)\b")
 LACKS_PHRASE = "lacks the required"
 ASKS_RE = re.compile(r"\b(?:please|could you|can you|would you)(?: please)? "
                      r"(?:provide|specify|share|tell|confirm|give|let me know)\b", re.I)
@@ -58,8 +59,8 @@ NO_FIT_RE = re.compile(
 def opening_kind(text: str) -> str:
     """The wording class of a no-call turn (first match in :data:`KINDS`). Pure."""
     t = text.strip()
-    if TEMPLATE_RE.match(t):
-        return TEMPLATE
+    if QUESTION_LACKS_RE.match(t):
+        return QUESTION_LACKS
     if LACKS_PHRASE in t:
         return LACKS
     if ASKS_RE.search(t):
@@ -223,8 +224,8 @@ def run(root: Path, source: Path) -> int:
     rep.kv("  all text turns", f"{t_no + t_call}, as r4a-turns")
     rep.blank()
     rep.note("Each no-call row by its first assistant turn, first match wins:")
-    rep.note("  1 template: the turn opens \"The [given] question|query\", then")
-    rep.note("    \"lacks\" or \"does not provide\";")
+    rep.note("  1 \"question lacks\" opener: the turn opens \"The [given]")
+    rep.note("    question|query\", then \"lacks\" or \"does not provide\";")
     rep.note("  2 lacks the required: it contains that phrase (the SFT replies'")
     rep.note("    wording);")
     rep.note("  3 asks outright: please / could you / can you / would you, then")

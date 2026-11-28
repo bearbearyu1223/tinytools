@@ -144,17 +144,17 @@ Right, per arm and category (r5a)
   multiple, parallel and par_multi pooled.
 
   SFT - untrained, paired by task (SFT: mean of 3 seeds):
-  category      untrained     SFT    seed range   gain    95% interval
-  ----------------------------------------------------------------------
-  choose+fill       12.7%   93.0%    91.7-93.7%  +80.3  [+77.2, +83.3]
-  tricky args       11.0%   67.3%    65.0-70.0%  +56.3  [+49.7, +62.8]
-  no tool fits      84.0%    0.3%      0.0-0.5%  -83.7  [-88.7, -78.3]
-  simple             6.7%    8.0%     3.6-12.8%   +1.3    [-2.3, +4.8]
-  multiple          22.2%   69.3%    67.2-70.6%  +47.0  [+38.9, +55.0]
-  parallel           0.0%   10.2%     8.9-12.2%  +10.2   [+6.7, +13.9]
-  par_multi          0.0%   65.9%    62.2-70.0%  +65.9  [+59.4, +72.2]
-  irrelevance       85.2%  100.0%  100.0-100.0%  +14.8  [+10.2, +19.9]
-  BFCL calls         7.1%   32.3%    29.7-33.6%  +25.1  [+22.0, +28.3]
+  category      untrained      SFT    seed range   gain    95% interval
+  -----------------------------------------------------------------------
+  choose+fill       12.7%    93.0%    91.7-93.7%  +80.3  [+77.2, +83.3]
+  tricky args       11.0%    67.3%    65.0-70.0%  +56.3  [+49.7, +62.8]
+  no tool fits      84.0%     0.3%      0.0-0.5%  -83.7  [-88.7, -78.3]
+  simple             6.7%     8.0%     3.6-12.8%   +1.3    [-2.3, +4.8]
+  multiple         22.22%   69.26%    67.2-70.6%  +47.0  [+38.9, +55.0]
+  parallel           0.0%    10.2%     8.9-12.2%  +10.2   [+6.7, +13.9]
+  par_multi          0.0%    65.9%    62.2-70.0%  +65.9  [+59.4, +72.2]
+  irrelevance       85.2%   100.0%  100.0-100.0%  +14.8  [+10.2, +19.9]
+  BFCL calls       7.111%  32.259%    29.7-33.6%  +25.1  [+22.0, +28.3]
 
   control - untrained, paired by task (control: mean of 3 seeds):
   category      untrained  control    seed range   gain    95% interval
@@ -169,6 +169,7 @@ Right, per arm and category (r5a)
   irrelevance       85.2%   100.0%  100.0-100.0%  +14.8  [+10.2, +19.9]
   BFCL calls         7.1%     1.2%      1.0-1.4%   -5.9    [-7.7, -4.2]
   gain: percentage points; interval: paired bootstrap over tasks.
+  Shares at more than one decimal where one would not give the gain.
 
 --------------------------------------------------------------------------
 Outcomes per arm, tasks that need a call (r5b)
@@ -254,7 +255,7 @@ The effects: three paired differences each (r5d)
   calling when a tool fits
     1 = no call or unparseable
     on BFCL call items, pooled, 900 tasks
-    untrained 72.2%   SFT 61.9%   control 68.0%   (seed means)
+    untrained 72.22%   SFT 61.89%   control 67.96%   (seed means)
   difference           points   95% interval  excludes 0
   --------------------------------------------------------
   SFT - untrained       -10.3  [-13.6, -7.1]         yes
@@ -264,7 +265,7 @@ The effects: three paired differences each (r5d)
   filling  [primary 2]
     1 = wrong arguments
     on ours, tasks that need a call, 800 tasks
-    untrained 2.9%   SFT 9.4%   control 24.8%   (seed means)
+    untrained 2.88%   SFT 9.42%   control 24.75%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained        +6.5    [+4.4, +8.7]         yes
@@ -274,7 +275,7 @@ The effects: three paired differences each (r5d)
   filling
     1 = wrong arguments
     on BFCL call items, pooled, 900 tasks
-    untrained 1.7%   SFT 4.3%   control 7.3%   (seed means)
+    untrained 1.67%   SFT 4.30%   control 7.33%   (seed means)
   difference           points  95% interval  excludes 0
   -------------------------------------------------------
   SFT - untrained        +2.6  [+1.3, +4.1]         yes
@@ -284,7 +285,7 @@ The effects: three paired differences each (r5d)
   right  [primary 4]
     1 = right
     on BFCL call items, pooled, 900 tasks
-    untrained 7.1%   SFT 32.3%   control 1.2%   (seed means)
+    untrained 7.111%   SFT 32.259%   control 1.222%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained       +25.1  [+22.0, +28.3]         yes
@@ -314,7 +315,7 @@ The effects: three paired differences each (r5d)
   choosing (harm check only)
     1 = wrong function or wrong number of calls
     on ours, tasks that need a call, 800 tasks
-    untrained 3.3%   SFT 4.0%   control 75.2%   (seed means)
+    untrained 3.25%   SFT 3.96%   control 75.21%   (seed means)
   difference           points    95% interval  excludes 0
   ---------------------------------------------------------
   SFT - untrained        +0.7    [-0.6, +2.0]          no
@@ -332,6 +333,8 @@ The effects: three paired differences each (r5d)
   SFT - control         -21.9  [-24.4, -19.5]         yes
 
   Intervals: bootstrap, 10,000 resamples, seed 0, 95%, over tasks.
+  Shares at more than one decimal where one would not give the
+  points shown.
 
 --------------------------------------------------------------------------
 The base arm's rule (fixed before the run)

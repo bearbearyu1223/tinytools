@@ -65,8 +65,9 @@ Tasks by kind
   tricky args    200   40   1000           100
   no tool fits   200   40   1000           100
   total         1000  200   5000           500
-  seed 0; train-sample is a seeded sample of train (post 10's
-  ready-for-RL measurement), the same 60/20/20 mix.
+  seed 0; train-sample is a seeded sample of train (§6's
+  ready-for-RL measurement, drawn from post 10's training split), the
+  same 60/20/20 mix.
 
 --------------------------------------------------------------------------
 Tasks by tool

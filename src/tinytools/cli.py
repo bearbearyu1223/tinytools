@@ -681,8 +681,9 @@ def cmd_tasks(args) -> None:
             for k in tasks.KINDS]
     rows.append(["total", *[len(splits[s]) for s in names]])
     rep.table(["kind", *names], rows)
-    rep.note(f"seed {args.seed}; {tasks.SAMPLE_SPLIT} is a seeded sample of train (post 10's")
-    rep.note("ready-for-RL measurement), the same 60/20/20 mix.")
+    rep.note(f"seed {args.seed}; {tasks.SAMPLE_SPLIT} is a seeded sample of train (§6's")
+    rep.note("ready-for-RL measurement, drawn from post 10's training split), the")
+    rep.note("same 60/20/20 mix.")
 
     rep.section("Tasks by tool")
     rows = []

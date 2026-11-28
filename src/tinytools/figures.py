@@ -698,8 +698,8 @@ MONO_ADVANCE = 0.602       # DejaVu Sans Mono's advance width, in ems
 # 1 px mid-grey outline, so its end stays visible). Wrong arguments and wrong
 # number of calls, side by side in BFCL's parallel rows, are 15 L* apart in both.
 # On no-tool-fits tasks "declined" is right and takes right's colour, and "called
-# anyway" (a function where none fits) takes wrong function's: the two never share
-# a bar with the call-needing failures, and F3 keys them apart.
+# anyway" (a function where none fits) takes wrong function's grey, hatched in F3
+# (CALLED_ANYWAY_HATCH) so no fill there means two outcomes.
 _RAMP_ORDER = (RIGHT, WRONG_ARGUMENTS, WRONG_COUNT, WRONG_FUNCTION, UNPARSEABLE, NO_CALL)
 _RAMPS = {
     "light": ("#494137", "#70665d", "#978c82", "#b7aca1", "#d5cabf", "#f2e6db"),
@@ -715,6 +715,7 @@ def outcome_colours(theme: Theme) -> dict[str, str]:
     return out
 
 
+CALLED_ANYWAY_HATCH = "////"
 # Drawn left to right: right first, so every bar's right share starts at 0.
 CALL_ORDER = (RIGHT, WRONG_ARGUMENTS, WRONG_COUNT, WRONG_FUNCTION, UNPARSEABLE, NO_CALL)
 NO_FIT_ORDER = (DECLINED, CALLED_ANYWAY)
@@ -1171,7 +1172,7 @@ def figure_untrained_outcomes(theme: Theme, bfcl: Outcomes, ours: Outcomes,
     groups = outcome_groups(bfcl, ours)
     W = 12.8
     fig, ax = canvas(W, 8.0)
-    x0, x1 = 2.6, 11.4
+    x0, x1 = 2.6, 10.6
     bar_h, row_gap, group_gap = 0.42, 0.2, 0.2
     top = 7.0
     ax.text(0.2, top + 0.75, f"Every greedy reply of the untrained {ours.model.split('/')[-1]}, "
@@ -1182,7 +1183,8 @@ def figure_untrained_outcomes(theme: Theme, bfcl: Outcomes, ours: Outcomes,
         x = x0
         for o, label in items:
             ax.add_patch(Rectangle((x, y - 0.09), 0.26, 0.18, facecolor=colours[o],
-                                   edgecolor=muted, lw=0.6, zorder=3))
+                                   edgecolor=muted, lw=0.6, zorder=3,
+                                   hatch=CALLED_ANYWAY_HATCH if o == CALLED_ANYWAY else None))
             t = ax.text(x + 0.34, y, label, ha="left", va="center", fontsize=10.5, color=sec)
             x += 0.34 + text_width(fig, t) + 0.35
     legend(top + 0.32, [(o, o) for o in CALL_ORDER])
@@ -1200,24 +1202,38 @@ def figure_untrained_outcomes(theme: Theme, bfcl: Outcomes, ours: Outcomes,
             order = CALL_ORDER if r.needs_call else NO_FIT_ORDER
             ax.text(x0 - 0.15, y, label, ha="right", va="center", fontsize=10.5, color=ink)
             x = x0
+            unlabelled = []  # segments too thin for their count: named beside the bar
             for o in order:
                 n = r.counts[o]
                 if n == 0:
                     continue
                 w = (x1 - x0) * n / r.n
                 fill = colours[o]
+                hatched = o == CALLED_ANYWAY
                 ax.add_patch(Rectangle((x, y - bar_h / 2), w, bar_h, facecolor=fill,
-                                       edgecolor=theme.surface, lw=1.0, zorder=3))
+                                       edgecolor=theme.surface, lw=1.0, zorder=3,
+                                       hatch=CALLED_ANYWAY_HATCH if hatched else None))
                 t = f"{n}"
                 if w >= 0.14 * len(t) + 0.1:
                     ax.text(x + w / 2, y, t, ha="center", va="center", fontsize=9.5,
-                            color=ink_for(fill), zorder=5)
+                            color=ink_for(fill), zorder=5,
+                            bbox=dict(boxstyle="round,pad=0.15", facecolor=fill,
+                                      edgecolor="none") if hatched else None)
+                else:
+                    unlabelled.append(f"{n} {o}")
                 x += w
             # the whole bar outlined, so a fill close to the surface keeps its edge
             ax.add_patch(Rectangle((x0, y - bar_h / 2), x1 - x0, bar_h, facecolor="none",
                                    edgecolor=muted, lw=0.72, zorder=4))
-            ax.text(x1 + 0.15, y, f"{_right(r)} of {r.n} right", ha="left", va="center",
-                    fontsize=10, color=sec)
+            right = f"{_right(r)} of {r.n} right"
+            if not unlabelled:
+                ax.text(x1 + 0.15, y, right, ha="left", va="center", fontsize=10, color=sec)
+            else:  # the right count above, the thin segments' counts below, a leader
+                ax.text(x1 + 0.15, y + 0.11, right, ha="left", va="center", fontsize=10,
+                        color=sec)
+                ax.plot([x1 + 0.02, x1 + 0.11], [y - 0.13, y - 0.13], color=muted, lw=0.8)
+                ax.text(x1 + 0.15, y - 0.13, ", ".join(unlabelled), ha="left", va="center",
+                        fontsize=8.8, color=ink)
             y -= bar_h + row_gap
     # share axis under the bars
     y_axis = y + row_gap - 0.05
@@ -1677,6 +1693,14 @@ def signed(cell: str, what: str) -> float:
     return float(match(r"[+-]?\d+\.\d", cell, what).group(0))
 
 
+def one_decimal(printed: str) -> float:
+    """A share r5d printed (``13.0`` or, where its points need it, ``0.63``) at one
+    decimal, half up as ``effects.percent`` rounds: the figures show one decimal."""
+    from decimal import ROUND_HALF_UP, Decimal
+
+    return float(Decimal(printed).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
 def parse_effects(text: str) -> list[EffectBlock]:
     """Every block of r5d, each difference checked: its point inside its interval and
     "excludes 0" agreeing with the interval."""
@@ -1691,8 +1715,8 @@ def parse_effects(text: str) -> list[EffectBlock]:
         name = title.removesuffix(" (harm check only)")
         where = f"r5d, {name}"
         on = match(r"    on (.+), (\d+) tasks", lines[i + 2], f"{where}, on")
-        sh = match(r"    untrained (\d+\.\d)%   SFT (\d+\.\d)%   control (\d+\.\d)%   "
-                   r"\(seed means\)", lines[i + 3], f"{where}, shares")
+        sh = match(r"    untrained (\d+\.\d+)%   SFT (\d+\.\d+)%   "
+                   r"control (\d+\.\d+)%   \(seed means\)", lines[i + 3], f"{where}, shares")
         rows = table(lines, DIFF_HEADERS, where, start=i + 4)
         if [r[0] for r in rows] != list(DIFF_LABELS):
             raise CaptureError(f"{where}: differences {[r[0] for r in rows]}")
@@ -1709,7 +1733,7 @@ def parse_effects(text: str) -> list[EffectBlock]:
         out.append(EffectBlock(name, harm, int(m.group(2)) if m.group(2) else None,
                                lines[i + 1][len("    1 = "):], on.group(1), int(on.group(2)),
                                dict(zip(("untrained", "SFT", "control"),
-                                        map(float, sh.groups()), strict=True)),
+                                        map(one_decimal, sh.groups()), strict=True)),
                                tuple(diffs)))
     if not out:
         raise CaptureError("r5d has no effect blocks")
@@ -1987,6 +2011,81 @@ def parse_movements(text: str) -> Movements:
                  arms["control"][m][1]) for m in MOVEMENTS), seed_count(text), *r6a_sampling(text))
 
 
+@dataclass(frozen=True)
+class PooledMove:
+    """One cell of r6a's pooled transition table on the tasks that need a call: tasks
+    moving ``frm`` -> ``to`` under ``arm``, summed over its seeds, of ``total`` task-runs
+    (the tasks times the seeds). ``largest``: no other cell of the table is bigger."""
+    arm: str
+    frm: str
+    to: str
+    count: int
+    total: int
+    largest: bool
+
+    @property
+    def name(self) -> str:
+        return f"{self.frm} -> {self.to}"
+
+    @property
+    def share(self) -> str:
+        from fractions import Fraction
+
+        from .effects import percent
+
+        return percent(Fraction(self.count, self.total))
+
+
+POOLED_SCOPE = "pooled, need a call"
+
+
+def pooled_move(text: str, arm: str, frm: str, to: str) -> PooledMove:
+    """r6a's ``untrained -> {arm}`` transition table, its pooled rows on the tasks that
+    need a call: the ``frm`` row's ``to`` column, of all the rows' totals."""
+    where = f"r6a {arm}, {POOLED_SCOPE}"
+    lines = section(text, R6A_ARM_TITLE.format(arm=arm))
+    head = [i for i, x in enumerate(lines) if re.split(r"\s{2,}", x.strip())
+            == ["scope", "untrained", "all wrong", "mixed", "all right", "total"]]
+    if len(head) != 1:
+        raise CaptureError(f"{where}: no transition table")
+    groups = ("all wrong", "mixed", "all right")
+    rows = {}
+    for k, line in enumerate(lines[head[0] + 2:head[0] + 2 + len(groups)]):
+        cells = re.split(r"\s{2,}", line.strip())
+        if k == 0:
+            if cells[0] != POOLED_SCOPE:
+                raise CaptureError(f"{where}: the table starts with {cells[0]!r}")
+            cells = cells[1:]
+        if len(cells) != 5 or cells[0] != groups[k]:
+            raise CaptureError(f"{where}: row {line!r}")
+        counts = [to_int(c, where) for c in cells[1:]]
+        if sum(counts[:3]) != counts[3]:
+            raise CaptureError(f"{where}, {cells[0]}: the row doesn't sum to its total")
+        rows[cells[0]] = counts
+    count = rows[frm][groups.index(to)]
+    biggest = max(c for r in rows.values() for c in r[:3])
+    return PooledMove(arm, frm, to, count, sum(r[3] for r in rows.values()),
+                      count == biggest)
+
+
+def movements_caption(instruct: Movements, base: Movements, extra: PooledMove) -> str:
+    """The caption's shares, each from the figure's own rows."""
+    i, b = ({m.name: m for m in mv.rows} for mv in (instruct, base))
+    return ("Beyond what sampling again moves, the instruct model's mixed groups mostly "
+            "become all right. On the base model, SFT sends "
+            f"{b['all wrong -> mixed'].sft:.1f}% of the tasks from all wrong to mixed, new "
+            f"signal for a reward, and {extra.share} straight to all right. The control "
+            f"sends {i['mixed -> all wrong'].control:.1f}% of the instruct model's tasks "
+            "from mixed to all wrong, and leaves the base model's all wrong on "
+            f"{b['all wrong -> all wrong'].control:.1f}%.")
+
+
+def movements_alt_extra(extra: PooledMove, seeds: int) -> str:
+    """The sentence the alt text gains for the extra row."""
+    return (f"A fifth base-model row, {extra.frm} to {extra.to}, not named before the run: "
+            f"{extra.arm} {extra.share} of task-runs pooled over {seeds} seeds, no floor shown.")
+
+
 def largest_beyond(mv: Movements, arm: str = "sft") -> Movement:
     """The movement with the largest gain beyond the floor whose interval excludes 0."""
     key = f"{arm}_beyond"
@@ -2010,10 +2109,18 @@ def panel_title(text: str) -> str:
 
 
 def figure_movements(theme: Theme, panels: list[tuple[str, Movements]],
-                     out: Path | None = None) -> Path:
+                     out: Path | None = None,
+                     extras: dict[int, PooledMove] | None = None) -> Path:
     """One panel per model, stacked on one share axis (0-100%): per movement, three
     bars, the floor (with its interval), SFT and the control; beside them each arm's
-    difference from the floor, the largest beyond the floor in bold."""
+    difference from the floor, the largest beyond the floor in bold. ``extras``: per
+    panel index, one more row under the four, a movement not named before the run
+    (:func:`pooled_move`; the arm's bar only, no floor, no difference)."""
+    extras = extras or {}
+    for k, e in extras.items():
+        if e.arm != "SFT" or not e.largest or e.name in MOVEMENTS:
+            raise CaptureError(f"panel {k}: the extra row is drawn for SFT's largest "
+                               "movement outside the four")
     ink, sec, muted = theme.ink, theme.secondary, theme.muted
     blue, green, grey = theme.series[0], theme.series[2], theme.muted
     ns = {mv.n for _, mv in panels}
@@ -2041,10 +2148,17 @@ def figure_movements(theme: Theme, panels: list[tuple[str, Movements]],
             "all right. "
             "The noise floor is the untrained model sampled again, no training.",
             ha="left", va="center", fontsize=10, color=sec)
+    shift = 0.0
+    if extras:
+        shift = 0.27
+        ax.text(0.2, top - shift, "Rows: the four movements named before the run plus, for "
+                "the base model, its largest; tasks that stay mixed or all right aren't "
+                "shown, so rows don't sum to 100%.", ha="left", va="center", fontsize=10,
+                color=sec)
     bar_h, gap = 0.22, 0.04
     arms = (("noise floor (sampled again)", grey), (f"SFT, mean of {seeds} seeds", blue),
             (f"control, mean of {seeds} seeds", green))
-    lx, ly = x0, top - 0.45
+    lx, ly = x0, top - 0.45 - shift
     for label, c in arms:
         ax.add_patch(Rectangle((lx, ly - 0.09), 0.3, 0.18, facecolor=c, edgecolor="none"))
         t = ax.text(lx + 0.4, ly, label, ha="left", va="center", fontsize=10.5, color=sec)
@@ -2066,7 +2180,7 @@ def figure_movements(theme: Theme, panels: list[tuple[str, Movements]],
                "all wrong -> all wrong": "neither model gets it in 8 tries"}
     row_h = 1.0
     spans = []  # each panel's (top, bottom) for the gridlines
-    for title, mv in panels:
+    for p_i, (title, mv) in enumerate(panels):
         best = largest_beyond(mv)
         ax.text(0.2, y, title, ha="left", va="center", fontsize=12, fontweight="bold",
                 color=ink)
@@ -2097,9 +2211,25 @@ def figure_movements(theme: Theme, panels: list[tuple[str, Movements]],
                         va="center", fontsize=9.6, family=MONO, color=ink if d.excludes_zero
                         else muted, fontweight="bold" if (m is best and c == blue) else "normal")
             y -= row_h
-            if m is not mv.rows[-1]:
+            if m is not mv.rows[-1] or p_i in extras:
                 ax.plot([x0 - 2.8, W - 0.2], [y + row_h / 2, y + row_h / 2], color=theme.grid,
                         lw=0.8, zorder=1)
+        if p_i in extras:  # not named before the run: SFT's bar alone, dashes for the rest
+            e = extras[p_i]
+            ax.text(x0 - 0.15, y + 0.1, f"{e.frm} to {e.to}", ha="right", va="center",
+                    fontsize=11, color=ink)
+            ax.text(x0 - 0.15, y - 0.13, "not one of the four named before the run",
+                    ha="right", va="center", fontsize=9.2, color=muted, fontstyle="italic")
+            v = float(e.share[:-1])
+            ax.add_patch(Rectangle((x0, y - bar_h / 2), max(X(v) - x0, 0.012), bar_h,
+                                   facecolor=blue, edgecolor="none", zorder=3))
+            ax.text(X(v) + 0.08, y, e.share, ha="left", va="center", fontsize=9.2,
+                    color=sec, zorder=5)
+            for cx in (cx_s, cx_c):
+                ax.text(cx, y, "–", ha="left", va="center", fontsize=11, color=muted)
+            ax.text(cx_s + 0.25, y, "no floor printed", ha="left", va="center", fontsize=9,
+                    color=muted)
+            y -= row_h
         spans.append((y_top, y + row_h / 2))
         y -= 0.15
     y_axis = spans[-1][1]
@@ -3101,17 +3231,17 @@ def tied_rows_alt(tr: TiedRows) -> str:
             f"rows. Right: after training, each of the {number_word(len(tr.rows))} rows has its "
             f"own delta added (sizes {_list_and([r.delta for r in tr.rows])} in seed "
             f"{tr.seed}), the pairwise cosines fall to {lo} to {hi}, and the same hidden state "
-            f"gives the two tokens different scores; {tr.params:,} trained numbers, "
+            "gives the two tokens different scores (score bars illustrative); "
+            f"{tr.params:,} trained numbers, "
             f"{len(tr.rows)} rows of {tr.width:,}.")
 
 
 # The rows: other tokens pale, the four special rows one mid warm grey (the same vector),
-# and after training each delta one step of a warm ramp, darkest for the largest. No
-# arm's colour: blue, green and orange mean SFT, the control and GRPO in posts 8-10.
-TIED_FILLS = {"light": {"other": "#e6e3db", "row": "#9f9b91",
-                        "deltas": ("#d5cabf", "#b7aca1", "#8c8176", "#5f564d")},
-              "dark": {"other": "#2f2e2b", "row": "#6f6c66",
-                       "deltas": ("#4e453c", "#7a7066", "#a59a8f", "#d5cabf")}}
+# and after training every delta block one neutral fill, so only its length carries
+# |delta|. No arm's colour: blue, green and orange mean SFT, the control and GRPO in
+# posts 8-10.
+TIED_FILLS = {"light": {"other": "#e6e3db", "row": "#9f9b91", "delta": "#8c8176"},
+              "dark": {"other": "#2f2e2b", "row": "#6f6c66", "delta": "#a59a8f"}}
 DELTA_MAX_W = 0.7  # inches: the largest delta's block
 TABLE_LAYOUT = ("other", "other", 0, 1, "other", "other", 2, 3, "other", "other")
 
@@ -3134,8 +3264,6 @@ def figure_tied_rows(theme: Theme, tr: TiedRows, out: Path | None = None) -> Pat
             "from is also the row it is scored with", ha="left", va="center", fontsize=10,
             color=sec)
     big = max(float(r.delta) for r in tr.rows)
-    order = sorted(range(len(tr.rows)), key=lambda k: float(tr.rows[k].delta))
-    shade = {k: fills["deltas"][j] for j, k in enumerate(order)}
     end_k = [r.token for r in tr.rows].index(END_TURN)
     call_k = [r.token for r in tr.rows].index(START_CALL)
     for p, trained in enumerate((False, True)):
@@ -3171,6 +3299,8 @@ def figure_tied_rows(theme: Theme, tr: TiedRows, out: Path | None = None) -> Pat
                 else "equal rows, equal scores, for any h")
         ax.text(cx0 + cw + cg / 2, y_h - 0.57, note, ha="center", va="center", fontsize=9.8,
                 color=ink, fontweight="bold")
+        ax.text(cx0 + cw + cg / 2, y_h - 0.8, "score bars: illustrative, not measured",
+                ha="center", va="center", fontsize=8.8, color=muted)
         # the table
         row_h = 0.27
         tx0, tw = px + 2.05, 1.75
@@ -3192,7 +3322,7 @@ def figure_tied_rows(theme: Theme, tr: TiedRows, out: Path | None = None) -> Pat
                 ax.text(tx0 + tw + 0.1, y, "+", ha="center", va="center", fontsize=11,
                         color=ink, fontweight="bold")
                 ax.add_patch(Rectangle((tx0 + tw + 0.2, y - row_h / 2 + 0.02), dw,
-                                       row_h - 0.04, facecolor=shade[kind], edgecolor=muted,
+                                       row_h - 0.04, facecolor=fills["delta"], edgecolor=muted,
                                        lw=0.6, zorder=4))
                 ax.text(tx0 + tw + 0.3 + DELTA_MAX_W, y, f"|delta| {r.delta}", ha="left",
                         va="center", fontsize=9, color=sec)
@@ -3256,8 +3386,8 @@ def figure_tied_rows(theme: Theme, tr: TiedRows, out: Path | None = None) -> Pat
 
 WORDING_TITLE = "ToolACE's no-call rows, by wording"
 WORDING_HEADERS = ["wording", "ToolACE", "SFT", "control", "untr"]
-WORDING_CLASSES = ("1 template", "2 lacks the required", "3 asks outright",
-                   "4 no function fits", "5 other")
+WORDING_CLASSES = ('1 "question lacks" opener', "2 lacks the required",
+                   "3 asks outright", "4 no function fits", "5 other")
 MISSING_CLASSES = WORDING_CLASSES[:2]  # the two that say a value is missing
 
 
@@ -3344,21 +3474,25 @@ def decline_wording_alt(dw: DeclineWording) -> str:
     check_wording_claims(dw)
     t, s, c = dw.bars
     return ("Three stacked bars of ways of not calling. "
-            f"ToolACE's {t.total:,} no-call rows: {t.counts[0]} template, {t.counts[1]} lacks "
-            f"the required, {t.counts[2]} asks outright, {t.counts[3]} no function fits, "
-            f"{t.counts[4]} other. SFT's {s.total:,} no-call replies on BFCL: "
+            f"ToolACE's {t.total:,} no-call rows: {t.counts[0]} \"question lacks\" opener, "
+            f"{t.counts[1]} lacks the required, {t.counts[2]} asks outright, "
+            f"{t.counts[3]} no function fits, {t.counts[4]} other. SFT's {s.total:,} no-call replies on BFCL: "
             f"{', '.join(map(str, s.counts))}. The control's {c.total:,}: "
             f"{', '.join(map(str, c.counts))}. The two missing-value wordings are "
             f"{t.share} of ToolACE's rows and {s.share} and {c.share} of the two trained "
             "models' replies.")
 
 
-# Missing-value wordings: two shades of the post's red-purple (group-shares' mixed is
-# that hue too, at its middle step; neither meaning is an arm's). The others: warm greys.
-WORDING_FILLS = {"light": ("#7d3f8a", "#c79bd0", "#8a847a", "#b5afa4", "#dcd8cf"),
-                 "dark": ("#c99ad6", "#7e4f8c", "#9a948a", "#6d6860", "#4a4741")}
-WORDING_LEGEND = ("template", "lacks the required", "asks outright", "says no function fits",
-                  "other")
+# Missing-value wordings: two shades of orange, a hue no other figure of the post uses
+# (blue is SFT, green the control, grey untrained and floors, purple group-shares' mixed);
+# the darker one is "lacks the required", the SFT replies' own phrase. The others: warm
+# greys, darkest "asks outright". The same fills in both themes, so two screenshots agree
+# on which segment is which; label ink from each fill (ink_for).
+WORDING_ORANGES = ("#f2aa80", "#c4541c")  # "question lacks" opener, lacks the required
+WORDING_GREYS = ("#6f6a61", "#9f9a90", "#cfcbc1")  # asks outright, no fit, other
+WORDING_FILLS = {name: (*WORDING_ORANGES, *WORDING_GREYS) for name in ("light", "dark")}
+WORDING_LEGEND = ('"question lacks" opener', "lacks the required", "asks outright",
+                  "says no function fits", "other")
 WORDING_COUNT_MIN = 0.42  # inches: a narrower segment carries no count
 
 
@@ -3488,10 +3622,10 @@ def make_figures(only: str | None = None, *, score: Path | None = None,
     want = [only] if only else list(NAMES)
     written: list[Path] = []
 
-    def render(fn, *args):
+    def render(fn, *args, **kw):
         for theme in THEMES:
             with styled(theme):
-                written.append(fn(theme, *args, out=out))
+                written.append(fn(theme, *args, out=out, **kw))
 
     if "tool-call-round-trip" in want:
         path = score or default_score_capture()
@@ -3543,7 +3677,14 @@ def make_figures(only: str | None = None, *, score: Path | None = None,
                     panels.append((panel_title(b_text), parse_movements(b_text)))
                 else:
                     _say("group-movements: outputs/sft-tagfree-base.txt missing, one panel")
-                render(figure_movements, panels)
+                extras = {}
+                if base.exists():
+                    extras[1] = pooled_move(b_text, "SFT", "all wrong", "all right")
+                    _say("group-movements caption: "
+                         + movements_caption(panels[0][1], panels[1][1], extras[1]))
+                    _say("group-movements alt, appended: "
+                         + movements_alt_extra(extras[1], panels[1][1].seeds))
+                render(figure_movements, panels, extras=extras)
     if "base-vs-instruct" in want:
         base, inst = OUTPUTS / "sft-tagfree-base.txt", OUTPUTS / "sft.txt"
         if not (base.exists() and inst.exists()):

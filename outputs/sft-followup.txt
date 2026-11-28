@@ -29,8 +29,8 @@ ToolACE's no-call rows, by wording
     all text turns                   1596, as r4a-turns
 
   Each no-call row by its first assistant turn, first match wins:
-    1 template: the turn opens "The [given] question|query", then
-      "lacks" or "does not provide";
+    1 "question lacks" opener: the turn opens "The [given]
+      question|query", then "lacks" or "does not provide";
     2 lacks the required: it contains that phrase (the SFT replies'
       wording);
     3 asks outright: please / could you / can you / would you, then
@@ -39,14 +39,14 @@ ToolACE's no-call rows, by wording
       functions", "do not support", "cannot be used", ...);
     5 other. A keyword rule: classes name the wording, not the intent.
 
-  wording               ToolACE   SFT  control  untr
-  ----------------------------------------------------
-  1 template                304   369      424     0
-  2 lacks the required      204   665      617     0
-  3 asks outright           289    36       25     1
-  4 no function fits        557    23       29     0
-  5 other                   175    36       15     0
-  total                    1529  1129     1110     1
+  wording                    ToolACE   SFT  control  untr
+  ---------------------------------------------------------
+  1 "question lacks" opener      304   369      424     0
+  2 lacks the required           204   665      617     0
+  3 asks outright                289    36       25     1
+  4 no function fits             557    23       29     0
+  5 other                        175    36       15     0
+  total                         1529  1129     1110     1
   ToolACE: the no-call rows (both arms train on them). SFT, control:
   their no-call replies on BFCL's 900 call items, seeds pooled;
   untr: the untrained model's. No call: no <tool_call> tag (strict).

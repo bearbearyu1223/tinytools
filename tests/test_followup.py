@@ -6,9 +6,9 @@ from tinytools import followup as F
 
 
 @pytest.mark.parametrize("text, kind", [
-    ("The given question lacks the parameters required by the function.", F.TEMPLATE),
-    ("The query does not provide the required argument \"proxy\".", F.TEMPLATE),
-    ("  The question lacks the required \"x\" parameter.", F.TEMPLATE),  # template wins
+    ("The given question lacks the parameters required by the function.", F.QUESTION_LACKS),
+    ("The query does not provide the required argument \"proxy\".", F.QUESTION_LACKS),
+    ("  The question lacks the required \"x\" parameter.", F.QUESTION_LACKS),  # the opener wins
     ('The function "f" can do it, but it lacks the required "a" parameter.', F.LACKS),
     ("To process the return, could you please provide the reason?", F.ASKS),
     ("None of the provided functions can be used to answer this.", F.NO_FIT),
