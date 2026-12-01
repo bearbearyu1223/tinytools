@@ -881,7 +881,7 @@ def test_group_shares_mixed_is_no_arms_colour():
 
 
 @pytest.mark.parametrize("name", ["untrained-accuracy", "group-shares", "tied-rows",
-                                  "delta-training", "decline-wording"])
+                                  "delta-training", "four-rows", "decline-wording"])
 def test_missing_capture_stops_with_nonzero_exit(tmp_path, monkeypatch, name):
     monkeypatch.setattr(F, "OUTPUTS", tmp_path / "outputs")
     out = tmp_path / "figures"
@@ -949,3 +949,74 @@ def test_r5d_shares_parse_at_more_decimals():
     # r5d prints shares at two or three decimals where one would not give the points
     assert F.one_decimal("0.63") == 0.6 and F.one_decimal("3.25") == 3.3
     assert F.one_decimal("13.0") == 13.0 and F.one_decimal("32.259") == 32.3
+
+
+# -- four-rows: one figure for the tie, LoRA's part and the fix ----------------------
+
+
+def _four():
+    return F.parse_four_rows(CHECK_BASE_TXT.read_text(), PAIR_BASE_TXT.read_text(),
+                             SFT_BASE_TXT.read_text())
+
+
+def test_four_rows_from_the_captures():
+    fr = _four()
+    assert (fr.rank, fr.lora_params, fr.all_params, fr.dtype) == (16, 18464768, 18470912,
+                                                                  "float32")
+    assert fr.tr.params == 6144 and fr.tr.table_rows == 151936
+    report = SFT_BASE_TXT.read_text()
+    with pytest.raises(F.CaptureError, match="not the total"):
+        F.parse_four_rows(CHECK_BASE_TXT.read_text(), PAIR_BASE_TXT.read_text(),
+                          report.replace("trainable parameters, all          18,470,912",
+                                         "trainable parameters, all          18,470,913"))
+    with pytest.raises(F.CaptureError, match="LoRA"):
+        F.parse_four_rows(CHECK_BASE_TXT.read_text(), PAIR_BASE_TXT.read_text(),
+                          report.replace("rank 16, alpha 32", "rank sixteen, alpha 32"))
+
+
+def test_four_rows_renders_both_themes_with_the_parsed_labels(tmp_path, monkeypatch):
+    fr = _four()
+    drawn, save = {}, F.save_both
+
+    def keep(fig, name, theme, out=None):
+        drawn[theme.name] = [t.get_text() for t in fig.axes[0].texts]
+        return save(fig, name, theme, out)
+
+    monkeypatch.setattr(F, "save_both", keep)
+    names = []
+    for theme in F.THEMES:
+        with F.styled(theme):
+            names.append(F.figure_four_rows(theme, fr, out=tmp_path).name)
+    assert names == ["four-rows-light.png", "four-rows-dark.png"]
+    assert drawn["light"] == drawn["dark"]
+    texts = drawn["light"]
+    for label in ("LoRA alone: the tie stays", "LoRA + four trained deltas: the tie breaks",
+                  "nearly identical:", "cosine 1.0000,", "norm 0.414",
+                  "tied: the same E rows at input and output",
+                  "tied: the same E rows and the same delta at input and output",
+                  "LoRA: B A, rank 16", "frozen W", "score, illustrative",
+                  "0.9139 to 0.9269 (seed 1)", "E, all 151,936", "frozen: E and W",
+                  "trained: LoRA's B A and the four deltas", "a delta per row,",
+                  "gradient: only LoRA and the deltas train", "loss",
+                  "delta: 4 rows x 1,536 = 6,144 numbers, float32",
+                  "Trained: LoRA 18,464,768 + deltas 6,144 = 18,470,912 parameters."):
+        assert label in texts, label
+    for r in fr.tr.rows:
+        assert f"{r.token} {r.id}" in texts and r.token in texts
+    assert sorted(t for t in texts if t and t in "12345") == ["1", "2", "3", "4", "5"]
+    assert any("merge_rows" in t and "four changed rows" in t for t in texts)
+    for theme in F.THEMES:  # the trained accent is no arm's colour and not "mixed"
+        assert F.FOUR_ROWS_ACCENT[theme.name] not in theme.series
+        assert F.FOUR_ROWS_ACCENT[theme.name] != F.GROUP_MIXED[theme.name]
+
+
+def test_four_rows_caption_and_alt():
+    fr = _four()
+    cap, alt = F.four_rows_caption(fr), F.four_rows_alt(fr)
+    assert all(c in cap for c in F.CIRCLED) and "nearly identical" in cap
+    assert "<" not in alt and ">" not in alt  # the post embeds it in markdown
+    for needed in ("nearly identical", "tied", "delta", "illustrative", "151657",
+                   "18,464,768 + deltas 6,144 = 18,470,912", "0.9139 to 0.9269 (seed 1)",
+                   "rank 16", "float32", "tool_call", "im_end"):
+        assert needed in alt, needed
+    assert F.bare("<|im_end|>") == "im_end" and F.bare("</tool_call>") == "/tool_call"
