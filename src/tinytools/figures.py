@@ -41,6 +41,11 @@ The figures, in the post's order:
   special rows, identical as released, then each with its trained delta. From
   ``sft-check-base.txt`` (r4e-rows), ``sft-pair-seed1-base.txt`` (r4e-after) and
   ``sft-base.txt`` (r4c-base).
+* ``delta-training`` (section 4, :func:`figure_delta_training`): how the four
+  rows are trained, one step (lora.py's ``DeltaEmbedding``, ``DeltaHead`` and
+  ``merge_rows``): the same delta added at the input and the output, its gradient
+  from both uses. Mechanism only: counts from the tied-rows captures and the
+  delta's dtype from r4c; score bars marked illustrative.
 * ``decline-wording`` (section 5, :func:`figure_decline_wording`): ToolACE's
   no-call rows and the trained models' BFCL no-call replies by wording class,
   from ``sft-followup.txt`` (r5-wording).
@@ -3381,6 +3386,269 @@ def figure_tied_rows(theme: Theme, tr: TiedRows, out: Path | None = None) -> Pat
 
 
 # --------------------------------------------------------------------------
+# Delta training (section 4): how the four rows' deltas are trained, one step
+# --------------------------------------------------------------------------
+
+R4C_DELTA_DTYPE = "dtype: embedding rows delta"
+
+
+def delta_dtype(report: str) -> str:
+    """The delta's dtype as r4c prints it (``float32``)."""
+    return match(r"\w+", kv(section(report, R4C_TITLE), R4C_DELTA_DTYPE, R4C_TITLE),
+                 "r4c, the delta's dtype").group(0)
+
+
+HT = r"h^{\!\!\top}\!"  # mathtext for the post's h^T, without the gap \top leaves
+
+
+def delta_training_caption(tr: TiedRows, dtype: str) -> str:
+    return (f"How the {number_word(len(tr.rows))} rows are trained. A small {dtype} table, "
+            "delta, starts at zero beside the frozen embedding. Because the embedding is tied, "
+            "the same rows are read on the way in and scored on the way out, so delta is added "
+            "in both places and learns from both. After training it is merged into the table.")
+
+
+def delta_training_alt(tr: TiedRows, dtype: str) -> str:
+    k = number_word(len(tr.rows))
+    names = ", ".join(f"{r.token} ({r.id})" for r in tr.rows)
+    call = tr.token(START_CALL)
+    return (f"A mechanism diagram of one training step, left to right. The input token "
+            f"{call.token} (id {call.id}) reads its row of the frozen grey embedding table E "
+            f"({tr.table_rows:,} rows x {tr.width:,}), in which {k} rows are marked: {names}, "
+            f"nearly identical before training (pairwise cosine {tr.cos_before[0]}). Beside those rows sits the "
+            f"trained delta table, {len(tr.rows)} rows x {tr.width:,} = {tr.params:,} numbers, "
+            f"{dtype}, starting at 0; a plus sign joins each marked row to its delta, so the row "
+            "read in is e_t + Delta_t for the four ids and E's row unchanged for every other "
+            "token. The row goes into the model's layers (attention, MLP: frozen weights plus "
+            "LoRA adapters), which produce the hidden state h. On the output side the same table "
+            "E and the same delta are drawn again, joined to the input side by a dashed line "
+            "labelled tied: the same table and the same delta; each token's score is "
+            "s_t = h.e_t + h.Delta_t for the four tokens and h.e_t for the rest, with two score "
+            f"bars, {END_TURN} and {START_CALL}, of different lengths (illustrative). From the "
+            "loss, gradient arrows run back to delta at both places it was used, labelled "
+            "gradient reaches delta from both uses: straight down into the output-side "
+            "delta, and into the layers box and out of it again to the input-side delta "
+            "(labelled back through the layers); a crossed-out arrow into E is labelled no "
+            "update: frozen. A footer says that after training, merge writes e_t + Delta_t "
+            f"into the table, so the saved model is an ordinary model with {k} changed rows "
+            "(merge_rows in lora.py).")
+
+
+def figure_delta_training(theme: Theme, tr: TiedRows, dtype: str,
+                          out: Path | None = None) -> Path:
+    """One training step of the base arm, left to right: the token's row read from the
+    frozen table plus its delta (``DeltaEmbedding``), the layers with LoRA, the hidden
+    state, the same table and delta again scoring the output (``DeltaHead``), and the
+    gradient back to the one delta from both uses. Frozen parts in tied-rows' greys, the
+    delta and LoRA in its delta fill with an ink edge."""
+    if len(tr.rows) != 4:
+        raise CaptureError(f"the layout draws four rows, the captures have {len(tr.rows)}")
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    fills = TIED_FILLS[theme.name]
+    k = len(tr.rows)
+    W = 12.8
+    fig, ax = canvas(W, 8.0)
+    top = 7.6
+    ax.text(0.2, top + 0.35, f"One small trainable table, added to {number_word(k)} frozen "
+            "rows, used on the way in and on the way out", ha="left", va="center", fontsize=13.5,
+            fontweight="bold", color=ink)
+    ax.text(0.2, top, f"{tr.model}, base arm: one training step. The same delta is added where "
+            "a row is read and where it is scored.", ha="left", va="center", fontsize=10,
+            color=sec)
+
+    def trained_patch(x, y, w, h, z=4):
+        ax.add_patch(Rectangle((x, y), w, h, facecolor=fills["delta"], edgecolor=ink,
+                               lw=1.1, zorder=z))
+
+    # legend, right of the subtitle row
+    lx = W - 2.55
+    ax.add_patch(Rectangle((lx, top + 0.27), 0.28, 0.16, facecolor=fills["row"],
+                           edgecolor=theme.surface, lw=1.0, zorder=4))
+    ax.text(lx + 0.36, top + 0.35, "frozen", ha="left", va="center", fontsize=9.6, color=sec)
+    trained_patch(lx + 1.05, top + 0.27, 0.28, 0.16)
+    ax.text(lx + 1.41, top + 0.35, "trained", ha="left", va="center", fontsize=9.6, color=sec)
+
+    # columns (inches)
+    in_x, d_in_x, tw = 2.75, 4.0, 1.0          # input: E, then delta
+    mx0, mx1 = 5.35, 7.0                        # the layers
+    hx0, hx1 = 7.3, 7.55                        # h, a column of cells
+    out_x, d_out_x = 7.9, 9.15                  # output: E, then delta
+    name_x, bar_x, bar_full = 10.27, 11.2, 1.3  # output rows' names and score bars
+    head_y, lane_y = top - 0.6, top - 1.2
+    rh = 0.28
+    t_top = top - 1.75
+    ys = [t_top - (i + 0.5) * rh for i in range(len(TABLE_LAYOUT))]
+    t_bot = ys[-1] - rh / 2
+    row_y = {kind: ys[i] for i, kind in enumerate(TABLE_LAYOUT) if kind != "other"}
+    names = [r.token for r in tr.rows]
+    end_k, call_k = names.index(END_TURN), names.index(START_CALL)
+
+    for x, text in ((0.2, "Input: read the token's row"), (mx0, "The layers"),
+                    (out_x, "Output: score every token")):
+        ax.text(x, head_y, text, ha="left", va="center", fontsize=12, fontweight="bold",
+                color=ink)
+
+    def table(x0, label):
+        for i, kind in enumerate(TABLE_LAYOUT):
+            fill = fills["other"] if kind == "other" else fills["row"]
+            ax.add_patch(Rectangle((x0, ys[i] - rh / 2), tw, rh, facecolor=fill,
+                                   edgecolor=theme.surface, lw=1.0, zorder=3))
+        ax.add_patch(Rectangle((x0, t_bot), tw, len(ys) * rh, facecolor="none",
+                               edgecolor=muted, lw=0.8, zorder=5))
+        ax.text(x0 + tw / 2, ys[0], label, ha="center", va="center", fontsize=9.2,
+                color=ink_for(fills["other"]), zorder=6)
+
+    def deltas(x0):
+        for j in range(k):
+            y = row_y[j]
+            ax.text(x0 - 0.13, y, "+", ha="center", va="center", fontsize=11, color=ink,
+                    fontweight="bold")
+            trained_patch(x0, y - rh / 2 + 0.025, tw, rh - 0.05)
+        ax.text(x0, (ys[0] + ys[1]) / 2, "delta", ha="left", va="center", fontsize=10,
+                color=ink, fontweight="bold")
+
+    # input side
+    table(in_x, "E, frozen")
+    deltas(d_in_x)
+    for j, r in enumerate(tr.rows):
+        ax.text(in_x - 0.1, row_y[j], f"{r.token} {r.id}", ha="right", va="center",
+                fontsize=8.6, family=MONO, color=ink,
+                fontweight="bold" if j == call_k else "normal")
+    # the input token: a chip at the lane's height, an arrow round to its row's label
+    call = tr.rows[call_k]
+    cx0, cx1 = 0.2, 1.35
+    box(ax, cx0, lane_y - 0.27, cx1 - cx0, 0.54, ink, fill=tint(theme), lw=1.1, z=3)
+    ax.text((cx0 + cx1) / 2, lane_y + 0.1, call.token, ha="center", va="center",
+            fontsize=9.4, family=MONO, color=ink_for(tint(theme)), fontweight="bold", zorder=5)
+    ax.text((cx0 + cx1) / 2, lane_y - 0.13, "input token", ha="center", va="center",
+            fontsize=8.8, color=ink_for(tint(theme)), zorder=5)
+    label_left = in_x - 0.1 - len(f"{call.token} {call.id}") * char_width(8.6)
+    ax.plot([0.5, 0.5], [lane_y - 0.27, row_y[call_k]], color=sec, lw=1.2, zorder=2)
+    arrow(ax, 0.5, row_y[call_k], label_left - 0.08, row_y[call_k], sec, lw=1.2)
+    # the summed row into the layers
+    arrow(ax, d_in_x + tw + 0.04, row_y[call_k], mx0 - 0.03, row_y[call_k], sec, lw=1.2)
+
+    # the layers
+    m_top, m_bot = ys[1] + rh / 2, ys[8] - rh / 2
+    mc = (mx0 + mx1) / 2
+    box(ax, mx0, m_bot, mx1 - mx0, m_top - m_bot, muted, fill=theme.surface, lw=1.0, z=3)
+    ax.text(mc, m_top - 0.3, "the model's layers", ha="center", va="center", fontsize=10,
+            color=ink, zorder=5)
+    ax.text(mc, m_top - 0.55, "(attention, MLP)", ha="center", va="center", fontsize=9.4,
+            color=sec, zorder=5)
+    sx = mx0 + 0.2
+    ax.add_patch(Rectangle((sx, m_bot + 0.62), 0.22, 0.14, facecolor=fills["row"],
+                           edgecolor=theme.surface, lw=1.0, zorder=4))
+    ax.text(sx + 0.32, m_bot + 0.69, "frozen weights", ha="left", va="center", fontsize=9.4,
+            color=ink, zorder=5)
+    trained_patch(sx, m_bot + 0.25, 0.22, 0.14)
+    ax.text(sx + 0.32, m_bot + 0.32, "+ LoRA adapters", ha="left", va="center", fontsize=9.4,
+            color=ink, zorder=5)
+
+    # h
+    y_mid = (m_top + m_bot) / 2
+    cells = 7
+    ch = 0.17
+    h_top = y_mid + cells * ch / 2
+    for c in range(cells):
+        ax.add_patch(Rectangle((hx0, h_top - (c + 1) * ch), hx1 - hx0, ch,
+                               facecolor=tint(theme), edgecolor=muted, lw=0.7, zorder=3))
+    ax.text((hx0 + hx1) / 2, h_top + 0.17, "$h$", ha="center", va="center", fontsize=11,
+            color=ink)
+    arrow(ax, mx1 + 0.03, y_mid, hx0 - 0.03, y_mid, sec, lw=1.2)
+    arrow(ax, hx1 + 0.03, y_mid, out_x - 0.03, y_mid, sec, lw=1.2)
+
+    # output side: the same table and delta, then each marked row's score
+    table(out_x, "E, frozen")
+    deltas(d_out_x)
+    for j, r in enumerate(tr.rows):
+        ax.text(name_x, row_y[j], r.token, ha="left", va="center", fontsize=8.6,
+                family=MONO, color=ink)
+    for j, frac in ((end_k, 0.4), (call_k, 1.0)):  # unequal, no values
+        ax.add_patch(Rectangle((bar_x, row_y[j] - 0.07), bar_full * frac, 0.14,
+                               facecolor=sec, edgecolor="none", zorder=4))
+    ax.text(name_x, ys[1], "score, illustrative", ha="left", va="center", fontsize=9.2,
+            color=muted)
+    ax.text(name_x, ys[8], "different deltas,", ha="left", va="center", fontsize=9.2,
+            color=muted)
+    ax.text(name_x, ys[9], "different scores", ha="left", va="center", fontsize=9.2,
+            color=muted)
+
+    # the tie: a dashed bracket under both pairs
+    tie_y = t_bot - 0.3
+    dash = (0, (3, 2))
+    for x in (in_x + tw / 2, out_x + tw / 2):
+        ax.plot([x, x], [t_bot, tie_y], color=sec, lw=1.1, ls=dash, zorder=2)
+    for x in (d_in_x + tw / 2, d_out_x + tw / 2):
+        ax.plot([x, x], [row_y[k - 1] - rh / 2, tie_y], color=sec, lw=1.1, ls=dash, zorder=2)
+    ax.plot([in_x + tw / 2, d_out_x + tw / 2], [tie_y, tie_y], color=sec, lw=1.1, ls=dash,
+            zorder=2)
+    ax.text((mx0 + mx1) / 2 + 0.2, tie_y, "tied: the same table and the same delta",
+            ha="center", va="center", fontsize=9.8, color=ink, fontweight="bold", zorder=6,
+            bbox=dict(boxstyle="square,pad=0.25", facecolor=theme.surface, edgecolor="none"))
+
+    # notes under each side
+    n_y = tie_y - 0.42
+    ax.text(0.2, n_y, f"delta: {k} rows x {tr.width:,} = {tr.params:,} numbers, {dtype}, "
+            "starts at 0", ha="left", va="center", fontsize=9.8, color=ink, fontweight="bold")
+    ax.text(0.2, n_y - 0.27, r"row in: $e_t + \Delta_t$ for the " f"{number_word(k)} ids;", ha="left",
+            va="center", fontsize=9.8, color=sec)
+    ax.text(0.2, n_y - 0.52, r"every other token reads $e_t$ unchanged", ha="left",
+            va="center", fontsize=9.8, color=sec)
+    ax.text(0.2, n_y - 0.77, f"E: {tr.table_rows:,} rows x {tr.width:,}; the {k} marked rows "
+            f"start nearly identical (pairwise cosine {tr.cos_before[0]})", ha="left",
+            va="center", fontsize=9.8, color=sec)
+    ax.text(out_x, n_y, f"score $s_t = {HT}e_t + {HT}\\Delta_t$", ha="left",
+            va="center", fontsize=10.4, color=ink, fontweight="bold")
+    ax.text(out_x, n_y - 0.27, f"for the {number_word(k)} tokens;", ha="left", va="center", fontsize=9.8,
+            color=sec)
+    ax.text(out_x, n_y - 0.52, f"every other token scores ${HT}e_t$", ha="left",
+            va="center", fontsize=9.8, color=sec)
+
+    # backward: from the loss, one lane over the top, down into delta at both uses
+    lb0, lb1 = 11.2, 12.55
+    box(ax, lb0, lane_y - 0.24, lb1 - lb0, 0.48, ink, fill=theme.surface, lw=1.1, z=3)
+    ax.text((lb0 + lb1) / 2, lane_y, "loss", ha="center", va="center", fontsize=10,
+            color=ink, zorder=5)
+    arrow(ax, 12.35, row_y[call_k] + 0.09, 12.35, lane_y - 0.26, sec, lw=1.2)
+    # the output-side delta straight from the loss; the input-side delta through the
+    # layers: into the box's top, out of it again, over to the input delta
+    gx_in, gx_out = d_in_x + 0.72, d_out_x + 0.72
+    g_into, g_out_of = mx1 - 0.3, mx0 + 0.3
+    ax.plot([lb0, g_into], [lane_y, lane_y], color=ink, lw=1.1, zorder=2)
+    arrow(ax, gx_out, lane_y, gx_out, row_y[0] + rh / 2 + 0.03, ink, lw=1.1)
+    arrow(ax, g_into, lane_y, g_into, m_top + 0.03, ink, lw=1.1)
+    y_back = t_top + 0.2
+    ax.plot([g_out_of, g_out_of, gx_in], [m_top, y_back, y_back], color=ink, lw=1.1,
+            zorder=2)
+    arrow(ax, gx_in, y_back, gx_in, row_y[0] + rh / 2 + 0.03, ink, lw=1.1)
+    ax.text(gx_in + 0.1, y_back + 0.14, "back through the layers", ha="left", va="center",
+            fontsize=9.2, color=sec)
+    ax.text((g_into + lb0) / 2, lane_y + 0.2, "gradient reaches delta from both uses",
+            ha="center", va="center", fontsize=9.8, color=ink, fontweight="bold")
+    ex = out_x + 0.5
+    arrow(ax, ex, lane_y, ex, t_top + 0.03, muted, lw=1.0)
+    xm, xs = (lane_y + t_top) / 2, 0.08
+    for s in (1, -1):
+        ax.plot([ex - xs, ex + xs], [xm - s * xs, xm + s * xs], color=ink, lw=1.6, zorder=6)
+    ax.text(ex - 0.16, xm, "no update: frozen", ha="right", va="center", fontsize=9.2,
+            color=sec)
+
+    # footer: the merge
+    f_top = n_y - 1.07
+    fh = 0.42
+    box(ax, 0.2, f_top - fh, W - 0.4, fh, muted, fill=tint(theme), lw=0.8, z=2)
+    ax.text(0.38, f_top - fh / 2, "After training: merge writes $e_t + \\Delta_t$ into the "
+            f"table, so the saved model is an ordinary model with {number_word(k)} changed "
+            "rows (merge_rows in lora.py).", ha="left", va="center", fontsize=9.8,
+            color=ink_for(tint(theme)), zorder=5)
+    bottom = f_top - fh - 0.15
+    ax.set_ylim(bottom, top + 0.6)
+    fig.set_size_inches(W, top + 0.6 - bottom)
+    return save_both(fig, "delta-training", theme, out)
+
+
+# --------------------------------------------------------------------------
 # Decline wording (section 5): ToolACE's no-call rows vs the trained models' replies
 # --------------------------------------------------------------------------
 
@@ -3580,7 +3848,8 @@ def figure_decline_wording(theme: Theme, dw: DeclineWording, out: Path | None = 
 
 NAMES = ("tool-call-round-trip", "two-checks", "untrained-outcomes", "toolace-funnel",
          "what-sft-trains", "sft-effects", "group-movements", "base-vs-instruct",
-         "onetool-rerun", "untrained-accuracy", "group-shares", "tied-rows", "decline-wording")
+         "onetool-rerun", "untrained-accuracy", "group-shares", "tied-rows",
+         "delta-training", "decline-wording")
 
 
 def default_score_capture(model: str = MODEL) -> Path:
@@ -3722,6 +3991,13 @@ def make_figures(only: str | None = None, *, score: Path | None = None,
         render(figure_tied_rows, tr)
         _say(f"tied-rows caption: {tied_rows_caption(tr)}")
         _say(f"tied-rows alt: {tied_rows_alt(tr)}")
+    if "delta-training" in want:
+        paths = need("delta-training", [OUTPUTS / x for x in TIED_ROWS_CAPTURES])
+        texts = [p.read_text() for p in paths]
+        tr, dtype = parse_tied_rows(*texts), delta_dtype(texts[2])
+        render(figure_delta_training, tr, dtype)
+        _say(f"delta-training caption: {delta_training_caption(tr, dtype)}")
+        _say(f"delta-training alt: {delta_training_alt(tr, dtype)}")
     if "decline-wording" in want:
         path, = need("decline-wording", [OUTPUTS / "sft-followup.txt"])
         dw = parse_decline_wording(path.read_text())

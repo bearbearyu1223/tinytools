@@ -801,6 +801,39 @@ def test_tied_rows_captures_must_agree():
                                 "pairwise cosine, after             0.9139 to 0.9999"))
 
 
+def test_delta_training_renders_both_themes_with_the_parsed_labels(tmp_path, monkeypatch):
+    tr, dtype = _tied(), F.delta_dtype(SFT_BASE_TXT.read_text())
+    assert dtype == "float32"
+    drawn, save = {}, F.save_both
+
+    def keep(fig, name, theme, out=None):
+        drawn[theme.name] = [t.get_text() for t in fig.axes[0].texts]
+        return save(fig, name, theme, out)
+
+    monkeypatch.setattr(F, "save_both", keep)
+    names = []
+    for theme in F.THEMES:
+        with F.styled(theme):
+            names.append(F.figure_delta_training(theme, tr, dtype, out=tmp_path).name)
+    assert names == ["delta-training-light.png", "delta-training-dark.png"]
+    assert drawn["light"] == drawn["dark"]
+    texts = drawn["light"]
+    assert "delta: 4 rows x 1,536 = 6,144 numbers, float32, starts at 0" in texts
+    assert "tied: the same table and the same delta" in texts
+    assert "gradient reaches delta from both uses" in texts
+    assert "no update: frozen" in texts and "score, illustrative" in texts
+    assert any("151,936 rows x 1,536" in t and "1.0000" in t for t in texts)
+    for r in tr.rows:
+        assert f"{r.token} {r.id}" in texts and r.token in texts
+    assert any("merge_rows in lora.py" in t and "four changed rows" in t for t in texts)
+    cap, alt = F.delta_training_caption(tr, dtype), F.delta_training_alt(tr, dtype)
+    assert cap.startswith("How the four rows are trained. A small float32 table, delta,")
+    assert "4 rows x 1,536 = 6,144 numbers, float32" in alt and "(illustrative)" in alt
+    with pytest.raises(F.CaptureError):
+        F.delta_dtype(SFT_BASE_TXT.read_text().replace("dtype: embedding rows delta",
+                                                       "dtype: embedding rows"))
+
+
 def test_decline_wording_from_the_capture():
     dw = F.parse_decline_wording(FOLLOWUP_TXT.read_text())
     assert [(b.key, b.counts) for b in dw.bars] == [
@@ -848,7 +881,7 @@ def test_group_shares_mixed_is_no_arms_colour():
 
 
 @pytest.mark.parametrize("name", ["untrained-accuracy", "group-shares", "tied-rows",
-                                  "decline-wording"])
+                                  "delta-training", "decline-wording"])
 def test_missing_capture_stops_with_nonzero_exit(tmp_path, monkeypatch, name):
     monkeypatch.setattr(F, "OUTPUTS", tmp_path / "outputs")
     out = tmp_path / "figures"
