@@ -1719,8 +1719,8 @@ def main_result_alt(rc: RightCounts, diffs, levels) -> str:
              f"control {pts(lv['control'])}%, SFT on the same prompts {pts(lv['sftsame'])}%")
         if key is not None:
             s += "; " + ", ".join(
-                f"{comp} {diffs[comp][key].diff:+.1f} points [{diffs[comp][key].lo:+.1f}, "
-                f"{diffs[comp][key].hi:+.1f}]" for _, comp in F5_LANES)
+                f"{comp} {diffs[comp][key].diff:+.1f} points (95% interval {diffs[comp][key].lo:+.1f} "
+                f"to {diffs[comp][key].hi:+.1f})" for _, comp in F5_LANES)
         parts.append(s)
     return ("Dumbbell rows on a 0 to 100% axis. For each of three measures, three lanes run "
             "from the start's level (blue dot) to RL (orange dot), to the shuffle control "
@@ -2166,7 +2166,7 @@ def _alt_row(st: StageTwo, row: str, label: str, words: str) -> str:
     signed = row.split()[-1] in ("D_R", "D_near", "D")
     f = (lambda v: f"{v:+.1f}") if signed else pts
     return (f"{label}: main RL {f(b.mean)}, {words} {f(a.mean)}, difference "
-            f"{d.diff:+.1f} [{d.lo:+.1f}, {d.hi:+.1f}]" + (", a claim" if d.claim else ""))
+            f"{d.diff:+.1f} (95% interval {d.lo:+.1f} to {d.hi:+.1f})" + (", a claim" if d.claim else ""))
 
 
 def f7_axis(st: StageTwo) -> tuple[float, float]:
