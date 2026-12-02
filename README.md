@@ -4,7 +4,7 @@ Companion project for posts 9-12 of the LLM Architecture Refresh series: teachin
 small model to call tools (SFT on ToolACE, scored on BFCL), then RL with execution
 rewards. Post 9 is published:
 [Teaching a Small Model to Call Tools](https://bearbearyu1223.github.io/posts/llm-architectures-teaching-tool-calls/).
-Post 10 (GRPO on tool calls) is in progress. So far: data, evaluation, the SFT training sets, a
+So far: data, evaluation, the SFT training sets, a
 batched generation engine, Milestone 0 (below) with its Lambda runner, and post 9's SFT trainer,
 merged-adapter scoring and report (`sft-*`, "Post 9's main run" below).
 
@@ -30,7 +30,6 @@ receipts in the posts that each command's output fills.
 | `toolace-stats` | Counts ToolACE; checks the conversion and the loss masking | no |
 | `toolace-convert` | Writes `data/toolace-en-qwen.jsonl` | no |
 | `tasks` | Our tool tasks to `data/tasks/`, with counts (r2a) | no |
-| `tasks --onetool` | Post 10's one-tool kinds to `data/tasks/onetool-*.jsonl` | no |
 | `bfcl-functions` | Functions offered per BFCL item, before and after the dev slice | no |
 | `sft-data --seeds 1,2,3` | The SFT training sets to `data/sft/` (r4a, r4b) | no |
 | `toolace-overlap` | ToolACE (the SFT data) against our test set and BFCL eval: requests found verbatim, our tools by name and by kind, shared names | no |
@@ -112,13 +111,13 @@ Every `sft-*` command takes `--profile base` for the base arm (0.5B base in quic
 
 ### Figures
 
-Both commands draw from the captures and saved files (no model), in light and dark. `--only
-NAME` renders one figure.
+`figures` draws post 9's figures from the captures and saved files (no model), in light and
+dark, to `figures/`. `--only NAME` renders one figure.
 
-| Command | Figures |
-|---|---|
-| `figures` | Post 9's, to `figures/`: tool-call-round-trip, two-checks, untrained-outcomes, toolace-funnel, what-sft-trains, sft-effects, group-movements, base-vs-instruct, onetool-rerun, untrained-accuracy, group-shares, tied-rows, delta-training, four-rows, decline-wording, loss-dumbbell |
-| `figures10` | Post 10's F1-F7 from grpo-report, `tasks --onetool` and the runs' saved files: one-group, same-shape, start-calls, training, main-result, read-or-flip, stage-two. `--out DIR` (default: the post's asset folder in the blog repo) |
+The figures: tool-call-round-trip, two-checks, untrained-outcomes, toolace-funnel,
+what-sft-trains, sft-effects, group-movements, base-vs-instruct, onetool-rerun,
+untrained-accuracy, group-shares, tied-rows, delta-training, four-rows, decline-wording,
+loss-dumbbell.
 
 ### GPU runs on Lambda
 
@@ -160,8 +159,7 @@ mps > cpu); `TINYTOOLS_QUIET=1` silences progress.
 ## Getting the checkpoints
 
 The trained adapters listed in `.gitattributes` are stored in Git LFS: post 9's real-arm
-adapters for the main (Instruct) and base runs, seeds 1-3, and post 10's GRPO adapters (with
-their SFT-same comparisons and stage 2's G = 16 runs). Run `git lfs install` before
+adapters for the main (Instruct) and base runs, seeds 1-3. Run `git lfs install` before
 `git clone`, or `git lfs pull` after cloning. Without Git LFS those files are small pointer
 files, and loading them fails.
 
@@ -412,7 +410,7 @@ arguments from the request), tricky arguments (dates relative to the clock, 12-h
 times and worded durations, unit conversions and percentages, names with a
 confusable neighbour or an unusual spelling), no tool fits (right = no call). Splits,
 disjoint by request text and by (template, slot values): test 600/200/200, dev
-120/40/40 (Milestone 0 only), train 3000/1000/1000 (post 10; the 60/20/20 mix is
+120/40/40 (Milestone 0 only), train 3000/1000/1000 (the 60/20/20 mix is
 frozen), and `train-sample`, a seeded 300/100/100 sample of train for the
 ready-for-RL measurement (named `train-r6a` in earlier captures; same tasks, same
 order, same bytes). Each task offers 3-5 tools. The splits are written to
@@ -520,7 +518,7 @@ with `warn_only` and the run's record says so.
 **Scoring** an adapter merges it: W + (alpha/r) BA in float32, cast to the weights' dtype once,
 then the batched engine (batch 64 on CUDA) runs our 1,000 test tasks greedy, BFCL's 1,116 eval
 items greedy, and the 500 train-sample tasks greedy and 8 at T=1. The unmerged adapter is
-saved beside it (post 10 needs it). `sft-check` merges an untrained adapter (B = 0) and checks
+saved beside it. `sft-check` merges an untrained adapter (B = 0) and checks
 the replies on the 200 dev tasks are the base model's, byte for byte, and merges an adapter
 with random B (0.01 x N(0, 1)) and checks the merged model's logits are the LoRA model's on 6
 dev prompts (float32; relative gap at most 0.01, where a merge 25% off in scale must fail);
@@ -667,86 +665,3 @@ result:
   rule's line ("base-arm rule (fixed before the run): ... -> featured / a paragraph"). Without `--reading`,
   `sft-report` prints the strict report it always did.
 * **The run.** `runs/2026-11-23-base/` (commit 44b5cb6), launched 2026-11-23 16:37.
-
-
-## Post 10: rewarding tool calls with GRPO
-
-Work in progress for an upcoming post: numbers and commands here may still change.
-
-Post 8's GRPO loop pointed at tool calls. The start is post 9's base + SFT (start
-A: Qwen2.5-1.5B with the base arm's SFT adapter and embedding rows merged, checked against
-`runs/2026-11-23-base-2/outputs/base/checkpoints.json` at every load); RL seed N starts from
-SFT seed N. Code: `grpo.py` (reward, advantages, objective, prompt plan), `rlstart.py` (the
-verified start), `rlrun.py` (training), `rlscore.py` (scoring), `rlstats.py` (the reading
-rules and the budget), `rlreport.py` (the report), `milestone1.py`.
-
-* **The reward** (strict): 1 for an execution match on call kinds; on no-fit kinds 1 for a
-  decline (non-empty, no `<tool_call>`, ended at `<|im_end|>` before the cap). Stage 2's
-  partial credit is name-gated and decides "right" **by the tool, per argument**: the
-  reference call with only that argument replaced by the model's value runs as execution
-  match runs it, so a phone with spaces, a title in another case or "15:00:00" counts right
-  and a value that changes what the call does counts wrong (exact match, the evaluation
-  metric, is unchanged).
-* **Commands** (each writes its capture under `outputs/`; `--quick` runs the pipeline on
-  0.5B stand-ins, `outputs/*-quick*`, not results):
-  ```
-  uv run tinytools grpo-check                 # r3a-b: starts, reward truth table, floors,
-                                              # shuffle, plan, SFT-same's set (no model)
-  uv run tinytools milestone1 --estimate      # hours and cost under the caps (no model)
-  uv run tinytools milestone1                 # the dress rehearsal (A100)
-  uv run tinytools grpo-score --seed N --arm start --groups   # the start, test sets + groups
-  uv run tinytools grpo-train --seed N --arm rl               # GRPO; --arm control shuffles
-  uv run tinytools grpo-sft-same --seed N                     # SFT on RL seed N's prompts
-  uv run tinytools grpo-score --seed N --arm rl               # (and control, sftsame)
-  uv run tinytools grpo-report                # r1-r5, the verdict, r7a (no model)
-  ```
-  Stage 2: `grpo-train --ablation partial|g16|beta0` (one switch each, designs fixed before the main runs).
-* **Captures.** `grpo-check.txt` (r3a-b); `milestone1.txt` (r2c: gate, KL floor, lr pick,
-  control, mini SFT-same, s/step p95, memory at the cap, reply lengths, determinism, steps
-  from the p95 and the gate on them) with `milestone1.json` and
-  `grpo-report-milestone1.txt` (the report on Milestone 1's dev scorings);
-  `milestone1-estimate.txt`; per run `grpo-train-<run>.txt` (r3a, r4a), `grpo-sft-same-
-  <run>.txt`, `grpo-score-<run>-test.txt`; `grpo-report.txt` (r1a-b, r2b's start rows, r4a
-  summary, r4b, r5a-d, the two-level verdict, the sensitivity row without the 73 whole-task
-  repeats, r7a). Runs live in `outputs/grpo/<run>/` (`steps.jsonl`, `rollouts.jsonl`,
-  `adapter.safetensors`, `run.json`, `score-test/`).
-* **Checkpoints, the deadline, resuming.** `grpo-train` writes
-  `checkpoint/` every 10 steps (adapter, optimizer, step, RNG; into a temporary directory,
-  then renamed into place) and prints `TINYTOOLS_FETCH_NOW` so the Lambda runner copies it.
-  With `--deadline-epoch` it stops before the next step that might not fit (the slowest step
-  so far x 1.5 plus 2 minutes), saved, exit 75. Running the same command again resumes from
-  the checkpoint (traces cut back to it) and gives the uninterrupted run's steps, replies and
-  adapter (checked in quick mode); `--skip-done` lets an experiment run again pass what
-  finished. If deterministic CUDA has no kernel for an op, the update is redone warn-only and
-  the capture says where (as post 9's trainer). A finished run removes its checkpoint.
-* **A stopped experiment can't simply be rerun under the same name.**
-  `lambda_run` charges `cap_usd` cumulatively per experiment name, and refuses a launch
-  whose worst case (max_hours x price) is more than that cap has left: post10-seed1 stopped
-  at its deadline has been charged ~$11.6 of its $12, so launching it again ($11.94 worst
-  case) is refused. To resume one: commit the fetched `outputs/grpo/<run>/` (checkpoint
-  included), then either add a separate resume experiment (e.g.
-  `experiments/post10-seed1-resume.toml`: its own name and cap, max_hours sized to what is
-  left, the same commands, which pass what finished with `--skip-done` and continue from the
-  checkpoint) or commit an edit to the stopped experiment's `cap_usd` or `max_hours` so its
-  worst case fits what its cap has left. Either is a new launch for the author to approve, and its
-  cost counts against the post's cap too.
-* **Milestone 1's flow.** The gate's provisional steps come from
-  `plan_budget` at the s/step of the three lr-1e-9 steps (run on A before the branch); A
-  already calling on our one-tool fits (>= 80% greedy) runs A anyway without measuring B;
-  A and B both short is C, and the rest of the rehearsal runs on A, labelled "gate: C —
-  rehearsal on A, not a pass". A part starts if its steps x the p95 s/step x 1.2, plus its
-  fixed extra, fit before the deadline. `milestone1.json` is rewritten after every part;
-  SIGTERM keeps what was written and exits 143; an out-of-memory error in the memory probe
-  (the longest train prompt + 128 x 512 tokens) reads "OOM at the cap" and the rehearsal
-  goes on. Part 6 repeats the chosen run's first 10 steps as a stop after 5 and a resume to
-  10, so its comparison with the run's step-10 checkpoint checks determinism and resume.
-  The lr-1e-9 KL is not a rounding floor (the update is below a bf16 ulp); stage 2's rule
-  4 was fixed before the main runs.
-* **Experiments** (`experiments/`): `milestone1.toml` (cap $6, max 3 h),
-  `post10-seed{1,2,3}.toml` (one per seed: the start scored, RL, SFT-same, control, each
-  scored; cap $12, max 6 h), `post10-stage2-seed{1,2,3}.toml` (the design `grpo-report`
-  wrote to `outputs/grpo/stage2-design.txt`; cap $6, max 3 h) and `post10-killtest.toml`
-  (the first real run's kill test). Steps are set from Milestone 1's p95 so no experiment
-  passes max_hours 6, the main run fits $34 and stage 2 $15 (`milestone1 --estimate`: 160
-  steps at 35 s/step, 90 at 58). Stage 2 needs the runner's $50 post cap raised to $65 for
-  post 10.
