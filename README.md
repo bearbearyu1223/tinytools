@@ -8,63 +8,101 @@ Post 10 (GRPO on tool calls) is in progress. So far: data, evaluation, the SFT t
 batched generation engine, Milestone 0 (below) with its Lambda runner, and post 9's SFT trainer,
 merged-adapter scoring and report (`sft-*`, "Post 9's main run" below).
 
-```
+## Quick start
+
+```sh
 uv sync
-uv run tinytools info               # device, versions, pinned bfcl-eval
-uv run tinytools toolace-stats      # count ToolACE; check the conversion and masking
-uv run tinytools toolace-convert    # write data/toolace-en-qwen.jsonl
+uv run tinytools info                               # device, versions, pinned bfcl-eval
+uv run pytest -q && uvx ruff check --select F,E9,B  # tests and lint
+```
+
+Every command is `uv run tinytools <command>`; `--help` on any of them lists its options. The
+tables below group them by stage. **Model** says whether a command loads a model (the rest
+read saved files and run in seconds on a laptop). The ids in brackets, like (r2a), are the
+receipts in the posts that each command's output fills.
+
+## Commands
+
+### Data
+
+| Command | What it does | Model |
+|---|---|---|
+| `toolace-stats` | Counts ToolACE; checks the conversion and the loss masking | no |
+| `toolace-convert` | Writes `data/toolace-en-qwen.jsonl` | no |
+| `tasks` | Our tool tasks to `data/tasks/`, with counts (r2a) | no |
+| `tasks --onetool` | Post 10's one-tool kinds to `data/tasks/onetool-*.jsonl` | no |
+| `bfcl-functions` | Functions offered per BFCL item, before and after the dev slice | no |
+| `sft-data --seeds 1,2,3` | The SFT training sets to `data/sft/` (r4a, r4b) | no |
+| `toolace-overlap` | ToolACE (the SFT data) against our test set and BFCL eval: requests found verbatim, our tools by name and by kind, shared names | no |
+
+### Scoring
+
+| Command | What it does | Model |
+|---|---|---|
+| `bfcl-score` | Scores a model on BFCL categories; writes every reply | yes |
+| `bfcl-rescore --replies FILE` | Re-scores saved BFCL replies | no |
+| `score` | Scores a model on our tool tasks; writes every reply | yes |
+| `rescore --replies FILE` | Re-scores saved replies on our tasks | no |
+| `check-demo` | Three calls checked both ways (r2b) | no |
+
+```sh
 uv run tinytools bfcl-score --model Qwen/Qwen2.5-0.5B-Instruct \
     --categories simple,multiple,parallel,parallel_multiple,irrelevance --limit 20
 uv run tinytools bfcl-score --split dev --samples 8 --temperature 1.0
-uv run tinytools bfcl-rescore --replies outputs/bfcl-<...>-replies.jsonl  # no model
-uv run tinytools tasks              # our tool tasks -> data/tasks/, counts (r2a)
-uv run tinytools tasks --onetool    # post 10's one-tool kinds -> data/tasks/onetool-*.jsonl
-uv run tinytools bfcl-functions     # functions offered per BFCL item, before/after dev slice
-uv run tinytools check-demo         # three calls checked both ways (r2b)
-uv run tinytools score --split test --limit 30              # greedy, 30 per kind
+uv run tinytools bfcl-rescore --replies outputs/bfcl-<...>-replies.jsonl
+uv run tinytools score --split test --limit 30                  # greedy, 30 per kind
 uv run tinytools score --split test --limit 10 --samples 8 --temperature 1.0
-uv run tinytools rescore --replies outputs/score-<...>-replies.jsonl      # no model
-uv run tinytools prompt-view        # r1's prompt laid out: parts, tokens by part, its tool (no model)
-uv run tinytools reply-view         # r1b from the saved reply: the call beside the reference,
-                                    # the next turn (no model)
-uv run tinytools disagree-view      # r2c and r2c-exact from the saved replies: the arguments
-                                    # that differ, by tool (no model)
-uv run tinytools bfcl-examples      # a right and a wrong saved BFCL reply per call category,
-                                    # by a fixed rule (no model)
-uv run tinytools sft-data --seeds 1,2,3  # SFT sets -> data/sft/ (r4a, r4b)
-uv run tinytools figures            # post 9's figures from the captures -> figures/; --only NAME
-                                    # for one: tool-call-round-trip, two-checks,
-                                    # untrained-outcomes, toolace-funnel, what-sft-trains,
-                                    # sft-effects, group-movements, base-vs-instruct,
-                                    # onetool-rerun, untrained-accuracy, group-shares, tied-rows,
-                                    # delta-training, four-rows, decline-wording, loss-dumbbell
-uv run tinytools figures10          # post 10's figures F1-F7 from grpo-report, tasks --onetool
-                                    # and the runs' saved files (no model); --only NAME for one:
-                                    # one-group, same-shape, start-calls, training, main-result,
-                                    # read-or-flip, stage-two; --out DIR (default: the post's
-                                    # asset folder in the blog repo)
-uv run tinytools milestone0 --quick      # Milestone 0 end to end, 0.5B, a few items (Mac check)
-uv run tinytools milestone0 --base-when-needed  # instruct models, base only if the rule needs it (A100)
-uv run tinytools sft-check --quick      # template, sha256, lengths, memory, merge checks (0.5B)
-uv run tinytools sft-score --untrained --quick
-uv run tinytools sft-score --untrained --noise-floor --quick  # r6a's baseline (seed 1)
-uv run tinytools sft-pair --seed 1 --quick   # train real, score, train control, score
-uv run tinytools sft-train --arm real --seed 1 --repeat --quick  # determinism check
-uv run tinytools sft-report --quick     # r4c-r6a from outputs/main-quick/ (no model)
-uv run tinytools sft-followup           # post 9 section 5's follow-ups: ToolACE's no-call wording,
-                                        # BFCL no-call replies and the parameters they ask for,
-                                        # right pooled (no model)
-uv run tinytools toolace-overlap        # ToolACE (the SFT data) vs our test set and BFCL eval:
-                                        # requests found verbatim, our tools by name and by kind,
-                                        # shared names (no model)
-uv run tinytools sft-check --profile base --quick  # the base arm: every sft-* command
-                                         # takes --profile base (0.5B base in quick mode)
-scripts/lambda.sh doctor                 # Lambda settings, SSH key, API base URL; launches nothing
-scripts/lambda.sh estimate milestone0    # price x hours against the experiment's and the post's cap
-scripts/lambda.sh run milestone0 --approve 8  # up -> setup -> run -> fetch -> down (docs/lambda-playbook.md)
-scripts/lambda.sh list                   # after every run: no tinytools instance may be left
-uv run pytest -q && uvx ruff check --select F,E9,B
+uv run tinytools rescore --replies outputs/score-<...>-replies.jsonl
 ```
+
+### Looking at saved replies
+
+All of these read files already in `outputs/`; none loads a model.
+
+| Command | What it shows |
+|---|---|
+| `prompt-view` | r1's prompt laid out: its parts, tokens by part, its tool |
+| `reply-view` | r1b from the saved reply: the call beside the reference, then the next turn |
+| `disagree-view` | r2c and r2c-exact: the arguments that differ, by tool |
+| `bfcl-examples` | A right and a wrong saved BFCL reply per call category, picked by a fixed rule |
+| `sft-followup` | Post 9 section 5's follow-ups: ToolACE's no-call wording, BFCL no-call replies and the parameters they ask for, right pooled |
+
+### Post 9's SFT run
+
+| Command | What it does | Model |
+|---|---|---|
+| `milestone0 --quick` | Milestone 0 end to end, 0.5B, a few items (a Mac check) | yes |
+| `milestone0 --base-when-needed` | Instruct models, the base model only if the rule needs it (A100) | yes |
+| `sft-check --quick` | Template, sha256, lengths, memory and merge checks (0.5B) | yes |
+| `sft-score --untrained --quick` | Scores the untrained model | yes |
+| `sft-score --untrained --noise-floor --quick` | r6a's baseline (seed 1) | yes |
+| `sft-pair --seed 1 --quick` | Trains the real arm, scores it, trains the control, scores it | yes |
+| `sft-train --arm real --seed 1 --repeat --quick` | Determinism check | yes |
+| `sft-report --quick` | r4c to r6a from `outputs/main-quick/` | no |
+
+Every `sft-*` command takes `--profile base` for the base arm (0.5B base in quick mode), e.g.
+`uv run tinytools sft-check --profile base --quick`.
+
+### Figures
+
+Both commands draw from the captures and saved files (no model), in light and dark. `--only
+NAME` renders one figure.
+
+| Command | Figures |
+|---|---|
+| `figures` | Post 9's, to `figures/`: tool-call-round-trip, two-checks, untrained-outcomes, toolace-funnel, what-sft-trains, sft-effects, group-movements, base-vs-instruct, onetool-rerun, untrained-accuracy, group-shares, tied-rows, delta-training, four-rows, decline-wording, loss-dumbbell |
+| `figures10` | Post 10's F1-F7 from grpo-report, `tasks --onetool` and the runs' saved files: one-group, same-shape, start-calls, training, main-result, read-or-flip, stage-two. `--out DIR` (default: the post's asset folder in the blog repo) |
+
+### GPU runs on Lambda
+
+| Command | What it does |
+|---|---|
+| `scripts/lambda.sh doctor` | Checks Lambda settings, the SSH key and the API base URL; launches nothing |
+| `scripts/lambda.sh estimate milestone0` | Price x hours against the experiment's cap and the post's |
+| `scripts/lambda.sh run milestone0 --approve 8` | up, setup, run, fetch, down (`docs/lambda-playbook.md`) |
+| `scripts/lambda.sh list` | Run after every run: no tinytools instance may be left |
+
+## How it works
 
 Every command prints a 74-column report on stdout (progress on stderr only) and
 writes the same report to `outputs/`. `bfcl-score` also writes every reply, its
