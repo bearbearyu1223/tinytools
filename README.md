@@ -37,22 +37,49 @@ receipts in the posts that each command's output fills.
 
 ### Scoring
 
+Two test sets score a model's tool calls: **BFCL** (the Berkeley Function Calling Leaderboard,
+the public benchmark) and **our tool tasks** (from `tasks`, built for these posts). Each has a
+command that runs the model and one that re-judges replies already saved.
+
 | Command | What it does | Model |
 |---|---|---|
-| `bfcl-score` | Scores a model on BFCL categories; writes every reply | yes |
-| `bfcl-rescore --replies FILE` | Re-scores saved BFCL replies | no |
-| `score` | Scores a model on our tool tasks; writes every reply | yes |
-| `rescore --replies FILE` | Re-scores saved replies on our tasks | no |
+| `bfcl-score` | Runs a model on BFCL, judges every reply, writes the report and every reply to `outputs/` | yes |
+| `bfcl-rescore --replies FILE` | Re-judges a saved BFCL replies file with the current checker and rewrites the report | no |
+| `score` | The same on our tool tasks | yes |
+| `rescore --replies FILE` | Re-judges a saved replies file on our tasks | no |
 | `check-demo` | Three calls checked both ways (r2b) | no |
 
+The options they share:
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--model` | Hugging Face model id | `Qwen/Qwen2.5-0.5B-Instruct` |
+| `--split` | Which items. BFCL: `eval` (the published numbers), `dev` (a held-out slice used to choose the model) or `all`. Ours: `test`, `dev` or `train-sample` | `eval` / `test` |
+| `--categories` | BFCL only: which call categories | all five: `simple,multiple,parallel,parallel_multiple,irrelevance` |
+| `--limit N` | Only the first N items per category (BFCL) or per kind of task (ours), for a quick run | every item |
+| `--samples N` | 1 = one greedy reply per item; more = a group of N sampled replies per item | 1 |
+| `--temperature T` | Sampling temperature; use 1.0 with `--samples` above 1 | 0 |
+
+Examples:
+
 ```sh
-uv run tinytools bfcl-score --model Qwen/Qwen2.5-0.5B-Instruct \
-    --categories simple,multiple,parallel,parallel_multiple,irrelevance --limit 20
+# BFCL, greedy, the first 20 items of each category (a quick check)
+uv run tinytools bfcl-score --limit 20
+
+# BFCL's dev slice, 8 sampled replies per item at temperature 1:
+# how often a group holds both right and wrong replies, which RL needs
 uv run tinytools bfcl-score --split dev --samples 8 --temperature 1.0
-uv run tinytools bfcl-rescore --replies outputs/bfcl-<...>-replies.jsonl
-uv run tinytools score --split test --limit 30                  # greedy, 30 per kind
+
+# Our tasks' test set, greedy, 30 tasks of each kind
+uv run tinytools score --split test --limit 30
+
+# Our test set, 8 sampled replies for each of 10 tasks per kind (the same mixed-group table, by kind)
 uv run tinytools score --split test --limit 10 --samples 8 --temperature 1.0
-uv run tinytools rescore --replies outputs/score-<...>-replies.jsonl
+
+# Re-judge saved replies without loading the model (after a checker change, say).
+# Pass the replies file a scoring run wrote; its name records the model, split and limit.
+uv run tinytools bfcl-rescore --replies outputs/bfcl-Qwen2.5-0.5B-Instruct-eval-greedy-limit20-replies.jsonl
+uv run tinytools rescore --replies outputs/score-Qwen2.5-0.5B-Instruct-test-greedy-limit30-replies.jsonl
 ```
 
 ### Looking at saved replies
