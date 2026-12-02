@@ -994,8 +994,11 @@ def test_four_rows_renders_both_themes_with_the_parsed_labels(tmp_path, monkeypa
                   "nearly identical:", "cosine 1.0000,", "norm 0.414",
                   "tied: the same E rows at input and output",
                   "tied: the same E rows and the same delta at input and output",
-                  "LoRA: B A, rank 16", "frozen W", "score, illustrative",
-                  "0.9139 to 0.9269 (seed 1)", "E, all 151,936", "frozen: E and W",
+                  "LoRA: B A, rank 16", "frozen weights", "score, illustrative",
+                  "0.9139 to 0.9269 (seed 1)", "E, all 151,936",
+                  "frozen: E and the model's weights", "pairwise cosine after training:",
+                  "Qwen2.5-1.5B, base arm. Score bars are illustrative, not measured.",
+                  "still score almost the same",
                   "trained: LoRA's B A and the four deltas", "a delta per row,",
                   "gradient: only LoRA and the deltas train", "loss",
                   "delta: 4 rows x 1,536 = 6,144 numbers, float32",
@@ -1004,7 +1007,21 @@ def test_four_rows_renders_both_themes_with_the_parsed_labels(tmp_path, monkeypa
     for r in fr.tr.rows:
         assert f"{r.token} {r.id}" in texts and r.token in texts
     assert sorted(t for t in texts if t and t in "12345") == ["1", "2", "3", "4", "5"]
-    assert any("merge_rows" in t and "four changed rows" in t for t in texts)
+    assert any("each delta is merged into its row" in t and "four changed rows" in t
+               for t in texts)
+    for gone in ("merge_rows", "W x", "Wx", "BAx", "one training step", "frozen W"):
+        assert not any(gone in t for t in texts), gone
+    assert "still score the same" not in texts
+
+
+def test_four_rows_bars_all_differ_with_the_pair_at_the_ends():
+    names = [r.token for r in _four().tr.rows]
+    fracs = F.four_rows_bars(names)
+    assert len(set(fracs)) == 4
+    end, call = fracs[names.index(F.END_TURN)], fracs[names.index(F.START_CALL)]
+    assert end == min(fracs) and call == max(fracs)
+    with pytest.raises(F.CaptureError):
+        F.four_rows_bars(names[:3] + ["<|endoftext|>"])
     for theme in F.THEMES:  # the trained accent is no arm's colour and not "mixed"
         assert F.FOUR_ROWS_ACCENT[theme.name] not in theme.series
         assert F.FOUR_ROWS_ACCENT[theme.name] != F.GROUP_MIXED[theme.name]
@@ -1017,6 +1034,12 @@ def test_four_rows_caption_and_alt():
     assert "<" not in alt and ">" not in alt  # the post embeds it in markdown
     for needed in ("nearly identical", "tied", "delta", "illustrative", "151657",
                    "18,464,768 + deltas 6,144 = 18,470,912", "0.9139 to 0.9269 (seed 1)",
-                   "rank 16", "float32", "tool_call", "im_end"):
+                   "rank 16", "float32", "tool_call", "im_end",
+                   "the four tokens' score bars are equal (illustrative)",
+                   "the four score bars now differ (illustrative)",
+                   "pairwise cosine after training 0.9139 to 0.9269 (seed 1)",
+                   "still score almost the same", "E and the model's weights get none"):
         assert needed in alt, needed
+    for gone in ("W x", "B A x", "merge_rows", "weights W"):
+        assert gone not in alt, gone
     assert F.bare("<|im_end|>") == "im_end" and F.bare("</tool_call>") == "/tool_call"

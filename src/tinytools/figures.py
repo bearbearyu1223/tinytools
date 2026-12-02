@@ -3735,32 +3735,41 @@ def four_rows_alt(fr: FourRows) -> str:
     tr = fr.tr
     k = number_word(len(tr.rows))
     names = ", ".join(f"{bare(r.token)} ({r.id})" for r in tr.rows)
-    end, call = bare(END_TURN), bare(START_CALL)
+    call = bare(START_CALL)
     lo, hi = tr.cos_after
     return (f"Two stacked panels with the same left-to-right pipeline, numbered 1 to 5. In "
             f"each, the input token {call} reads its row of the embedding table E, all "
             f"{tr.table_rows:,} rows frozen and drawn in one grey, in which {k} rows are "
             f"outlined and labelled: {names}. The row goes into the model's "
-            f"layers, where the frozen weights W are grey and LoRA's B A (rank {fr.rank}) is "
-            f"trained ({FOUR_ROWS_ACCENT_NAME}), computing W x + B A x; the layers give the "
-            f"hidden state h, which the same table E scores at the output; a dashed line "
+            f"layers, where the frozen weights are grey and LoRA's B A (rank {fr.rank}) is "
+            f"trained ({FOUR_ROWS_ACCENT_NAME}); the layers give the hidden state h, which the same table E scores at the output; a dashed line "
             f"labelled tied joins the input and output tables. Top panel, LoRA alone: the "
             f"tie stays. 1: the {k} rows are nearly identical, pairwise cosine "
             f"{tr.cos_before[0]}, norm {tr.rows[0].norm}. 2: tied, the same E rows at input "
-            f"and output. 3: score s_t = h^T e_t; the {end} and {call} score bars are equal "
+            f"and output. 3: score s_t = h^T e_t; the {k} tokens' score bars are equal "
             f"(illustrative), because LoRA changes h but nearly identical rows still score "
-            f"the same. Bottom panel, LoRA plus {k} trained deltas: the tie breaks. 4: a "
+            f"almost the same. Bottom panel, LoRA plus {k} trained deltas: the tie breaks. 4: a "
             f"trained delta ({FOUR_ROWS_ACCENT_NAME}) sits beside each of the {k} rows at the "
             f"input and at the output, the same delta at both ends (tied), {len(tr.rows)} "
             f"rows x {tr.width:,} = {tr.params:,} numbers, {fr.dtype}, starting at 0; the row "
             f"read in is e_t + Delta_t and the score is s_t = h^T e_t + h^T Delta_t, so the "
-            f"{end} and {call} score bars now differ (illustrative); pairwise cosine after "
+            f"{k} score bars now differ (illustrative); pairwise cosine after "
             f"training {lo} to {hi} (seed {tr.seed}). 5: gradient arrows run from the loss to "
             f"the output-side deltas, and back through the layers to LoRA and the input-side "
-            f"deltas; E and W get none. A footer: trained, LoRA {fr.lora_params:,} + deltas "
+            f"deltas; E and the model's weights get none. A footer: trained, LoRA {fr.lora_params:,} + deltas "
             f"{tr.params:,} = {fr.all_params:,} parameters; after training each delta is "
-            f"merged into its row (merge_rows), so the saved model is an ordinary model with "
+            f"merged into its row, so the saved model is an ordinary model with "
             f"{k} changed rows.")
+
+
+def four_rows_bars(names: list[str]) -> list[float]:
+    """The bottom panel's illustrative bar lengths (fractions of the full bar), one per
+    token: all four differ, END_TURN the shortest and START_CALL the longest."""
+    fracs = [0.55, 0.3, 1.0, 0.75]  # in TABLE order: im_start, im_end, tool_call, /tool_call
+    order = ["<|im_start|>", END_TURN, START_CALL, "</tool_call>"]
+    if sorted(names) != sorted(order):
+        raise CaptureError(f"four-rows: unexpected tokens {names}")
+    return [fracs[order.index(n)] for n in names]
 
 
 def figure_four_rows(theme: Theme, fr: FourRows, out: Path | None = None) -> Path:
@@ -3812,11 +3821,11 @@ def figure_four_rows(theme: Theme, fr: FourRows, out: Path | None = None) -> Pat
     top = 11.7
     say(0.2, top, f"{number_word(k).capitalize()} nearly identical rows in a tied table, and "
         "how a delta per row separates them", size=13.5, bold=True)
-    say(0.2, top - 0.34, f"{tr.model}, base arm, one training step. Score bars are "
-        "illustrative, not measured.", size=10, color=sec)
+    say(0.2, top - 0.34, f"{tr.model}, base arm. Score bars are illustrative, not measured.",
+        size=10, color=sec)
     lx = W - 3.55
     frozen_patch(lx, top - 0.08, 0.3, 0.17)
-    say(lx + 0.4, top, "frozen: E and W", color=sec)
+    say(lx + 0.4, top, "frozen: E and the model's weights", color=sec)
     trained_patch(lx, top - 0.42, 0.3, 0.17)
     say(lx + 0.4, top - 0.34, f"trained: LoRA's B A and the {number_word(k)} deltas",
         color=sec)
@@ -3888,12 +3897,11 @@ def figure_four_rows(theme: Theme, fr: FourRows, out: Path | None = None) -> Pat
         box(ax, lay0, m_bot, lay1 - lay0, m_top - m_bot, muted, fill=theme.surface, lw=1.0, z=3)
         say(mc, m_top - 0.22, "the model's layers", size=10, ha="center", zorder=5)
         say(mc, m_top - 0.44, "(attention, MLP)", size=small, ha="center", color=sec, zorder=5)
-        say(mc, m_top - 0.82, r"$W x + B A x$", size=10.4, ha="center", zorder=5)
-        cx = lay0 + 0.18
-        frozen_patch(cx, m_bot + 0.66, 0.22, 0.14, z=5)
-        say(cx + 0.3, m_bot + 0.73, "frozen W", zorder=5)
-        trained_patch(cx, m_bot + 0.29, 0.22, 0.14, z=5)
-        lora_t = ax.text(cx + 0.3, m_bot + 0.36, f"LoRA: B A, rank {fr.rank}", ha="left",
+        cx, y_lora = lay0 + 0.18, m_bot + 0.5  # the chips, centred under the title
+        frozen_patch(cx, y_lora + 0.3, 0.22, 0.14, z=5)
+        say(cx + 0.3, y_lora + 0.37, "frozen weights", zorder=5)
+        trained_patch(cx, y_lora - 0.07, 0.22, 0.14, z=5)
+        lora_t = ax.text(cx + 0.3, y_lora, f"LoRA: B A, rank {fr.rank}", ha="left",
                          va="center", fontsize=body, color=ink, zorder=5)
 
         # h, then the output table
@@ -3912,12 +3920,17 @@ def figure_four_rows(theme: Theme, fr: FourRows, out: Path | None = None) -> Pat
         for j, r in enumerate(tr.rows):
             say(name_x, row_y[j], r.token, size=small, family=MONO)
         say(name_x, ys[1], "score, illustrative", size=small, color=muted)
-        fracs = {end_k: 0.6, call_k: 0.6} if not trained else {end_k: 0.3, call_k: 1.0}
-        for j, frac in fracs.items():
+        # a bar for every token: equal in the top panel; in the bottom all four differ, with
+        # im_end and tool_call (the pair that matters) the shortest and longest, the other
+        # two between them in the lighter grey
+        fracs = four_rows_bars(names) if trained else [0.6] * k
+        for j, frac in enumerate(fracs):
             ax.add_patch(Rectangle((bar_x, row_y[j] - 0.07), bar_full * frac, 0.14,
-                                   facecolor=sec, edgecolor="none", zorder=4))
+                                   facecolor=sec if j in (end_k, call_k) else muted,
+                                   edgecolor="none", zorder=4))
         lo, hi = tr.cos_after if trained else tr.cos_before
-        say(name_x, ys[8], "pairwise cosine" + (" after:" if trained else ":"), color=sec)
+        say(name_x, ys[8], "pairwise cosine" + (" after training:" if trained else ":"),
+            color=sec)
         say(name_x, ys[9], f"{lo} to {hi} (seed {tr.seed})" if trained else lo,
             bold=trained, color=ink if trained else sec)
         yc = (row_y[end_k] + row_y[call_k]) / 2
@@ -3925,10 +3938,13 @@ def figure_four_rows(theme: Theme, fr: FourRows, out: Path | None = None) -> Pat
             say(right, yc + 0.11, "different deltas,", bold=True)
             say(right, yc - 0.11, "different scores", bold=True)
         else:
-            badge(right + 0.1, yc + 0.24, 3)
-            say(right + 0.28, yc + 0.24, "LoRA changes h;", bold=True)
-            say(right + 0.28, yc + 0.02, "nearly identical rows", bold=True)
-            say(right + 0.28, yc - 0.2, "still score the same", bold=True)
+            # left of the trained panel's column (the equal bars end at 10.45), so the
+            # longest line ends inside the canvas
+            c3 = right - 0.35
+            badge(c3 + 0.1, yc + 0.24, 3)
+            say(c3 + 0.28, yc + 0.24, "LoRA changes h;", bold=True)
+            say(c3 + 0.28, yc + 0.02, "nearly identical rows", bold=True)
+            say(c3 + 0.28, yc - 0.2, "still score almost the same", bold=True)
 
         # the tie: one dashed line over the top, from each input part to its output twin
         dash = (0, (3, 2))
@@ -3962,8 +3978,8 @@ def figure_four_rows(theme: Theme, fr: FourRows, out: Path | None = None) -> Pat
             gx_in = d_in + dw / 2
             ax.plot([lb0, g_into], [y_g, y_g], color=accent, lw=1.4, zorder=2)
             arrow(ax, g_out, y_g, g_out, row_y[k - 1] - rh / 2 + 0.02, accent, lw=1.4)
-            ax.plot([g_into, g_into], [y_g, m_bot + 0.36], color=accent, lw=1.4, zorder=6)
-            arrow(ax, g_into, m_bot + 0.36, lora_end + 0.06, m_bot + 0.36, accent, lw=1.4)
+            ax.plot([g_into, g_into], [y_g, y_lora], color=accent, lw=1.4, zorder=6)
+            arrow(ax, g_into, y_lora, lora_end + 0.06, y_lora, accent, lw=1.4)
             ax.plot([g_from, g_from, gx_in], [m_bot, y_g, y_g], color=accent, lw=1.4, zorder=2)
             arrow(ax, gx_in, y_g, gx_in, row_y[k - 1] - rh / 2 + 0.02, accent, lw=1.4)
             say((gx_in + g_from) / 2, y_g - 0.2, "back through the layers", size=small,
@@ -3992,7 +4008,7 @@ def figure_four_rows(theme: Theme, fr: FourRows, out: Path | None = None) -> Pat
     fi = ink_for(tint(theme))
     say(0.38, f_top - 0.19, f"Trained: LoRA {fr.lora_params:,} + deltas {tr.params:,} = "
         f"{fr.all_params:,} parameters.", bold=True, color=fi, zorder=5)
-    say(0.38, f_top - 0.43, "After training, each delta is merged into its row (merge_rows), "
+    say(0.38, f_top - 0.43, "After training, each delta is merged into its row, "
         f"so the saved model is an ordinary model with {number_word(k)} changed rows.",
         color=fi, zorder=5)
     bottom = f_top - fh - 0.12
