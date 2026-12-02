@@ -54,6 +54,9 @@ The figures, in the post's order:
 * ``decline-wording`` (section 5, :func:`figure_decline_wording`): ToolACE's
   no-call rows and the trained models' BFCL no-call replies by wording class,
   from ``sft-followup.txt`` (r5-wording).
+* ``loss-dumbbell`` (section 4, :func:`figure_loss_dumbbell`): every run's training
+  loss at its first and last step, real arm and control, both models (the "real
+  again" repeat left out). From r4d of ``sft.txt`` and of ``sft-base.txt``.
 
 None of them runs a model. Every number and every name they draw is parsed
 from a capture under ``outputs/``, the same text the post's receipts are pasted
@@ -4212,13 +4215,255 @@ def figure_decline_wording(theme: Theme, dw: DeclineWording, out: Path | None = 
 
 
 # --------------------------------------------------------------------------
+# Loss dumbbell (section 4, the base model): first- and last-step loss, every run
+# --------------------------------------------------------------------------
+
+R4D_TITLE = "Training runs (r4d)"
+R4D_HEADERS = ["arm", "seed", "steps", "loss, first", "loss, last", "minutes"]
+R4D_ARMS = ("real", "control")
+R4D_REPEAT = "real again"  # seed 1's real run trained twice; left out of the chart
+LOSS_MAX = 2.0             # the x axis: 0 to this
+
+
+@dataclass(frozen=True)
+class LossRun:
+    arm: str     # "real" or "control"
+    seed: int
+    first: str   # as printed (four decimals), so the alt text quotes the receipt
+    last: str
+
+    @property
+    def first_f(self) -> float:
+        return float(self.first)
+
+    @property
+    def last_f(self) -> float:
+        return float(self.last)
+
+
+@dataclass(frozen=True)
+class LossModel:
+    model: str                    # the report's model, without the org prefix
+    base: bool                    # the base model (not an -Instruct one)
+    steps: int                    # optimizer steps, the same for every run
+    seeds: tuple[int, ...]
+    runs: tuple[LossRun, ...]     # real seeds in order, then control seeds in order
+
+    def arm(self, arm: str) -> list[LossRun]:
+        return [r for r in self.runs if r.arm == arm]
+
+    @property
+    def label(self) -> str:
+        return f"{self.model} (base)" if self.base else self.model
+
+
+def parse_loss_runs(text: str) -> LossModel:
+    """r4d's table: one row per arm and seed (the seeds of the Setup's ``seeds with a whole
+    pair``), every run the same step count, every loss printed to four decimals. The
+    ``real again`` row must repeat real seed 1's losses (it is left out on that ground)."""
+    body = section(text, R4D_TITLE)
+    rows = table(body, R4D_HEADERS, R4D_TITLE)
+    seeds = seed_list(kv(section(text, "Setup"), "seeds with a whole pair", "Setup"),
+                      "Setup, seeds with a whole pair")
+    runs, repeats, steps = {}, [], []
+    for r in rows:
+        arm, seed = r[0], to_int(r[1], f"{R4D_TITLE}, seed")
+        steps.append(to_int(r[2], f"{R4D_TITLE}, {arm} {seed}, steps"))
+        first, last = (match(r"\d+\.\d{4}", c, f"{R4D_TITLE}, {arm} {seed}, {h}").group(0)
+                       for c, h in ((r[3], "loss, first"), (r[4], "loss, last")))
+        if arm == R4D_REPEAT:
+            repeats.append((seed, first, last))
+        elif arm in R4D_ARMS:
+            if (arm, seed) in runs:
+                raise CaptureError(f"{R4D_TITLE}: {arm} seed {seed} twice")
+            runs[arm, seed] = LossRun(arm, seed, first, last)
+        else:
+            raise CaptureError(f"{R4D_TITLE}: unknown arm {arm!r}")
+    for arm in R4D_ARMS:
+        got = sorted(s for a, s in runs if a == arm)
+        if got != sorted(seeds):
+            raise CaptureError(f"{R4D_TITLE}: {arm} seeds {got}, Setup says {seeds}")
+    for seed, first, last in repeats:
+        r = runs["real", seed]
+        if (first, last) != (r.first, r.last):
+            raise CaptureError(f"{R4D_TITLE}: real again {seed} differs from real {seed}")
+    model = report_model(text)
+    return LossModel(model, not model.endswith("-Instruct"),
+                     same(steps, f"{R4D_TITLE}, steps"), tuple(seeds),
+                     tuple(runs[a, s] for a in R4D_ARMS for s in seeds))
+
+
+def check_loss_claims(inst: LossModel, base: LossModel) -> None:
+    """What the caption says. The base model starts far higher (its lowest first-step loss
+    over twice the instruct model's highest, real arm); it ends almost level (the gap
+    between the two real arms' mean last losses under a tenth of the gap between their
+    mean first losses); the control can't fit its rows (on each model, every control run
+    ends over four times as high as every real run)."""
+    if inst.base or not base.base:
+        raise CaptureError("loss-dumbbell: expected the instruct report, then the base one")
+    if inst.steps != base.steps:
+        raise CaptureError(f"loss-dumbbell: {inst.steps} steps against {base.steps}")
+    ir, br = inst.arm("real"), base.arm("real")
+    if not min(r.first_f for r in br) > 2 * max(r.first_f for r in ir):
+        raise CaptureError("loss-dumbbell: the base model does not start far higher")
+
+    def mean(xs):
+        return sum(xs) / len(xs)
+
+    gap_first = mean([r.first_f for r in br]) - mean([r.first_f for r in ir])
+    gap_last = abs(mean([r.last_f for r in br]) - mean([r.last_f for r in ir]))
+    if not gap_last < gap_first / 10:
+        raise CaptureError("loss-dumbbell: the base model does not end almost level")
+    for m in (inst, base):
+        if not min(r.last_f for r in m.arm("control")) > 4 * max(r.last_f for r in m.arm("real")):
+            raise CaptureError(f"loss-dumbbell: {m.label}'s control ends near its real arm")
+
+
+def loss_range(runs: list[LossRun], which: str, places: int) -> str:
+    """``lo-hi`` of the runs' printed first or last losses, rounded half up to ``places``."""
+    from decimal import ROUND_HALF_UP, Decimal
+
+    q = Decimal(1).scaleb(-places)
+    vals = sorted(Decimal(getattr(r, which)) for r in runs)
+    lo, hi = (v.quantize(q, rounding=ROUND_HALF_UP) for v in (vals[0], vals[-1]))
+    return f"{lo}-{hi}"
+
+
+def loss_annotation(base: LossModel) -> str:
+    """The one note on the chart, on the base model's real arm."""
+    real = base.arm("real")
+    return f"starts {loss_range(real, 'first', 2)}, ends {loss_range(real, 'last', 3)}"
+
+
+def seed_span(seeds: tuple[int, ...]) -> str:
+    if list(seeds) == list(range(seeds[0], seeds[0] + len(seeds))) and len(seeds) > 1:
+        return f"{seeds[0]}-{seeds[-1]}"
+    return ", ".join(map(str, seeds))
+
+
+def loss_dumbbell_caption(inst: LossModel, base: LossModel) -> str:
+    check_loss_claims(inst, base)
+    return (f"Training loss at the first and last of {inst.steps:,} steps, every run. The base "
+            "model starts far higher than the instruct model and ends almost level with it; "
+            "the random-call control can't fit its rows on either model.")
+
+
+def loss_dumbbell_alt(inst: LossModel, base: LossModel) -> str:
+    check_loss_claims(inst, base)
+    n = len(inst.runs) + len(base.runs)
+
+    def pairs(m: LossModel, arm: str) -> str:
+        return ", ".join(f"{r.first} to {r.last}" for r in m.arm(arm))
+
+    return (f"A dumbbell chart of training loss, first step to last, for {n} runs. "
+            f"Instruct real arm, seeds {seed_span(inst.seeds)}: {pairs(inst, 'real')}. "
+            f"Instruct control: {pairs(inst, 'control')}. "
+            f"Base real arm: {pairs(base, 'real')}. Base control: {pairs(base, 'control')}.")
+
+
+LOSS_ARM_LABELS = {"real": "real arm", "control": "control"}
+
+
+def figure_loss_dumbbell(theme: Theme, inst: LossModel, base: LossModel,
+                         out: Path | None = None) -> Path:
+    """One row per run, grouped by model then arm: a hollow circle at the first step's loss,
+    an arrow to a filled circle at the last step's. Real arm blue, control green."""
+    check_loss_claims(inst, base)
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    colour = {"real": theme.series[0], "control": theme.series[2]}
+    W = 12.8
+    fig, ax = canvas(W, 7.0)
+    x0, x1 = 3.75, 12.3
+    scale = (x1 - x0) / LOSS_MAX
+
+    def X(loss: float) -> float:
+        return x0 + scale * loss
+
+    top = 6.6
+    ax.text(0.2, top + 0.35, "Training loss, first step to last, every run",
+            ha="left", va="center", fontsize=13.5, fontweight="bold", color=ink)
+    ax.text(0.2, top, f"{inst.label} and {base.label}, seeds {seed_span(inst.seeds)}, "
+            f"{inst.steps:,} steps per run", ha="left", va="center", fontsize=10, color=sec)
+    # the legend: the two markers, then the two arms
+    ly, lx = top - 0.5, 0.2
+    for filled, label in ((False, "first step"), (True, f"last step ({inst.steps:,})")):
+        ax.plot([lx + 0.08], [ly], marker="o", markersize=8.5, linestyle="none",
+                markerfacecolor=sec if filled else theme.surface, markeredgecolor=sec,
+                markeredgewidth=1.6)
+        t = ax.text(lx + 0.25, ly, label, ha="left", va="center", fontsize=10.3, color=sec)
+        lx += 0.25 + text_width(fig, t) + 0.5
+    for arm, label in (("real", "real arm: ToolACE's calls"), ("control", "control: random calls")):
+        ax.plot([lx, lx + 0.4], [ly, ly], color=colour[arm], lw=2.4, solid_capstyle="butt")
+        t = ax.text(lx + 0.52, ly, label, ha="left", va="center", fontsize=10.3, color=sec)
+        lx += 0.52 + text_width(fig, t) + 0.5
+    pitch, arm_gap, model_gap = 0.3, 0.22, 0.42
+    y = ly - 0.62
+    rows = []  # (model, arm, run, y)
+    for k, m in enumerate((inst, base)):
+        if k:
+            y -= model_gap
+        for j, arm in enumerate(R4D_ARMS):
+            if j:
+                y -= arm_gap
+            for r in m.arm(arm):
+                rows.append((m, arm, r, y))
+                y -= pitch
+    y_top = rows[0][3] + pitch / 2 + 0.1
+    y_axis = rows[-1][3] - pitch / 2 - 0.1
+    for g in range(0, 5):
+        loss = LOSS_MAX * g / 4
+        ax.plot([X(loss)] * 2, [y_axis, y_top], color=theme.grid, lw=0.7, zorder=0)
+    # group labels: the model, then its two arms, then each run's seed
+    for m in (inst, base):
+        ys = [yy for mm, _, _, yy in rows if mm is m]
+        ax.text(0.2, (ys[0] + ys[-1]) / 2, m.label, ha="left", va="center", fontsize=11,
+                fontweight="bold", color=ink)
+        for arm in R4D_ARMS:
+            ya = [yy for mm, a, _, yy in rows if mm is m and a == arm]
+            ax.text(2.35, (ya[0] + ya[-1]) / 2, LOSS_ARM_LABELS[arm], ha="left",
+                    va="center", fontsize=10.5, fontweight="bold", color=colour[arm])
+            ax.plot([2.25, 2.25], [ya[-1] - pitch * 0.35, ya[0] + pitch * 0.35],
+                    color=colour[arm], lw=1.6)
+    for _m, arm, r, yy in rows:
+        c = colour[arm]
+        ax.text(x0 - 0.15, yy, f"seed {r.seed}", ha="right", va="center", fontsize=9.6,
+                color=sec)
+        ax.annotate("", xy=(X(r.last_f), yy), xytext=(X(r.first_f), yy),
+                    arrowprops=dict(arrowstyle="-|>", color=c, linewidth=1.6,
+                                    shrinkA=5.5, shrinkB=5.5, mutation_scale=11), zorder=3)
+        ax.plot([X(r.first_f)], [yy], marker="o", markersize=8.5, linestyle="none",
+                markerfacecolor=theme.surface, markeredgecolor=c, markeredgewidth=1.8,
+                zorder=4)
+        ax.plot([X(r.last_f)], [yy], marker="o", markersize=8.5, linestyle="none",
+                markerfacecolor=c, markeredgecolor=c, markeredgewidth=1.8, zorder=4)
+    # the one annotation: the base model's real arm, right of its first-step circles
+    yb = [yy for m, a, _, yy in rows if m is base and a == "real"]
+    right = max(r.first_f for r in base.arm("real"))
+    ax.text(X(right) + 0.3, (yb[0] + yb[-1]) / 2, loss_annotation(base), ha="left",
+            va="center", fontsize=10.3, color=ink, zorder=5,  # the box hides the grid
+            bbox=dict(boxstyle="square,pad=0.25", facecolor=theme.surface, edgecolor="none"))
+    ax.plot([x0, x1], [y_axis, y_axis], color=theme.axis, lw=0.8)
+    for g in range(0, 5):
+        loss = LOSS_MAX * g / 4
+        ax.plot([X(loss)] * 2, [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
+        ax.text(X(loss), y_axis - 0.2, f"{loss:.1f}", ha="center", va="center",
+                fontsize=9.5, color=muted)
+    ax.text((x0 + x1) / 2, y_axis - 0.45, "training loss (mean over scored tokens)",
+            ha="center", va="center", fontsize=10, color=sec)
+    bottom = y_axis - 0.65
+    ax.set_ylim(bottom, top + 0.6)
+    fig.set_size_inches(W, top + 0.6 - bottom)
+    return save_both(fig, "loss-dumbbell", theme, out)
+
+
+# --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
 
 NAMES = ("tool-call-round-trip", "two-checks", "untrained-outcomes", "toolace-funnel",
          "what-sft-trains", "sft-effects", "group-movements", "base-vs-instruct",
          "onetool-rerun", "untrained-accuracy", "group-shares", "tied-rows",
-         "delta-training", "four-rows", "decline-wording")
+         "delta-training", "four-rows", "decline-wording", "loss-dumbbell")
 
 
 def default_score_capture(model: str = MODEL) -> Path:
@@ -4379,6 +4624,12 @@ def make_figures(only: str | None = None, *, score: Path | None = None,
         render(figure_decline_wording, dw)
         _say(f"decline-wording caption: {decline_wording_caption(dw)}")
         _say(f"decline-wording alt: {decline_wording_alt(dw)}")
+    if "loss-dumbbell" in want:
+        paths = need("loss-dumbbell", [OUTPUTS / "sft.txt", OUTPUTS / "sft-base.txt"])
+        inst, base = (parse_loss_runs(p.read_text()) for p in paths)
+        render(figure_loss_dumbbell, inst, base)
+        _say(f"loss-dumbbell caption: {loss_dumbbell_caption(inst, base)}")
+        _say(f"loss-dumbbell alt: {loss_dumbbell_alt(inst, base)}")
     for p in written:
         _say(f"wrote {p.relative_to(ROOT) if p.is_relative_to(ROOT) else p}")
     return written

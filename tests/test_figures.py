@@ -1043,3 +1043,67 @@ def test_four_rows_caption_and_alt():
     for gone in ("W x", "B A x", "merge_rows", "weights W"):
         assert gone not in alt, gone
     assert F.bare("<|im_end|>") == "im_end" and F.bare("</tool_call>") == "/tool_call"
+
+
+# -- loss dumbbell ----------------------------------------------------------------------
+
+
+def _losses():
+    return F.parse_loss_runs(SFT_TXT.read_text()), F.parse_loss_runs(SFT_BASE_TXT.read_text())
+
+
+def test_loss_runs_from_r4d_of_both_reports():
+    inst, base = _losses()
+    assert (inst.label, base.label) == ("Qwen2.5-1.5B-Instruct", "Qwen2.5-1.5B (base)")
+    assert inst.steps == base.steps == 1064 and inst.seeds == base.seeds == (1, 2, 3)
+    assert [(r.arm, r.seed, r.first, r.last) for r in base.runs] == [
+        ("real", 1, "1.2314", "0.0723"), ("real", 2, "1.0752", "0.0765"),
+        ("real", 3, "1.1372", "0.0783"), ("control", 1, "1.8764", "0.4122"),
+        ("control", 2, "1.8968", "0.5212"), ("control", 3, "1.7750", "0.4614")]
+    assert len(inst.runs) == 6 and inst.arm("real")[0].first == "0.4691"
+    assert F.loss_annotation(base) == "starts 1.08-1.23, ends 0.072-0.078"
+
+
+def test_loss_runs_parser_is_strict():
+    text = SFT_BASE_TXT.read_text()
+    row = "  real again     1   1064       1.2314      0.0723"
+    assert row in text
+    with pytest.raises(F.CaptureError, match="real again"):
+        F.parse_loss_runs(text.replace(row, row.replace("0.0723", "0.0724")))
+    with pytest.raises(F.CaptureError, match="not in the printed format"):
+        F.parse_loss_runs(text.replace("1.0752", "1.075"))
+    with pytest.raises(F.CaptureError, match="Training runs"):
+        F.parse_loss_runs(text.replace("Training runs (r4d)", "Training runs"))
+
+
+def test_loss_claims_and_alt():
+    inst, base = _losses()
+    alt = F.loss_dumbbell_alt(inst, base)
+    assert "<" not in alt and ">" not in alt
+    assert alt.startswith("A dumbbell chart of training loss, first step to last, for 12 runs.")
+    assert "Base control: 1.8764 to 0.4122, 1.8968 to 0.5212, 1.7750 to 0.4614." in alt
+    assert "real again" not in alt
+    assert "of 1,064 steps" in F.loss_dumbbell_caption(inst, base)
+    with pytest.raises(F.CaptureError, match="instruct report, then the base"):
+        F.check_loss_claims(base, inst)
+
+
+def test_loss_dumbbell_renders_both_themes(tmp_path, monkeypatch):
+    inst, base = _losses()
+    drawn, save = {}, F.save_both
+
+    def keep(fig, name, theme, out=None):
+        drawn[theme.name] = [t.get_text() for t in fig.axes[0].texts]
+        return save(fig, name, theme, out)
+
+    monkeypatch.setattr(F, "save_both", keep)
+    names = []
+    for theme in F.THEMES:
+        with F.styled(theme):
+            names.append(F.figure_loss_dumbbell(theme, inst, base, out=tmp_path).name)
+    assert names == ["loss-dumbbell-light.png", "loss-dumbbell-dark.png"]
+    assert drawn["light"] == drawn["dark"]
+    for label in ("training loss (mean over scored tokens)", "Qwen2.5-1.5B-Instruct",
+                  "Qwen2.5-1.5B (base)", "starts 1.08-1.23, ends 0.072-0.078", "0.0", "2.0"):
+        assert label in drawn["light"], label
+    assert drawn["light"].count("real arm") == 2 and drawn["light"].count("control") == 2
