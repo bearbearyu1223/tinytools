@@ -1,17 +1,17 @@
-# Post 10's stage 2, seed 2 (plan 3h): one ablation, chosen after the main result by the
+# Post 10's stage 2, seed 2: one ablation, chosen after the main result by the
 # rule written before it. grpo-report prints the rule (r7a) and writes the design to
 # outputs/grpo/stage2-design.txt (partial, g16 or beta0), committed with the main
 # result; this run reads that file, so the commit is the recipe. Everything else is the
 # main run's (seed 2 starts from SFT seed 2; compared with main RL seed 2).
 #   cat outputs/grpo/stage2-design.txt, scripts/lambda.sh estimate post10-stage2-seed2,
-#   then scripts/lambda.sh run post10-stage2-seed2 --approve <USD> (the author launches, T7s)
+#   then scripts/lambda.sh run post10-stage2-seed2 --approve <USD> (the author launches)
 #
 # Hours (tinytools milestone1 --estimate): setup 0.4, one GRPO run steps x s/step x 1.1
 # (G = 16 keeps 128 replies a step, as the main run), one scoring 0.25, wrap-up 0.1:
 # 35 s/step 2.46 h ($4.90); 58 s/step 2.34 h ($4.67, fewer steps). Three seeds $14-15
 # against stage 2's $15. Checkpoints, deadline and resume as post10-seed2.
 # Worst case: 3.0 h x $1.99 = $5.97 <= cap_usd. NOTE: the runner's post cap is $50
-# (lambda_run.POST_CAP_USD); stage 2 brings post 10 to $65 (H5), so that cap must be
+# (lambda_run.POST_CAP_USD); stage 2 brings post 10 to $65 (the post's budget), so that cap must be
 # raised for post 10 before these launch.
 name = "post10-stage2-seed2"
 post = 10

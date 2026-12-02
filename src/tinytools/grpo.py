@@ -12,25 +12,25 @@ checked against post 8's file when that repository is present).
 **The advantage** is post 8's: ``(r - mean) / (std + 1e-4)`` within each group, the
 sample std (n - 1). A group whose rewards are all equal gets 0 for every answer, so it
 gets **no push from the reward**; with ``beta > 0`` the KL term still pulls it toward the
-start (DAPO's "zero advantage, zero gradient" assumes no KL; plan 3c).
+start (DAPO's "zero advantage, zero gradient" assumes no KL).
 
-**The reward (plan 3c, S5), strict reading.** Whether a call is expected comes from the
+**The reward (pre-registered), strict reading.** Whether a call is expected comes from the
 task's ``kind`` and ``reference`` (:func:`call_expected`), never from its ``tool``: a
-doesn't-fit record's ``tool`` is the job it needs, often an executable tool (T1 review
-section 9). Call kinds (post 9's choose+fill and tricky arguments; one tool, fits): 1 if
+doesn't-fit record's ``tool`` is the job it needs, often an executable tool (a review
+caught this). Call kinds (post 9's choose+fill and tricky arguments; one tool, fits): 1 if
 the reply passes execution match (``checkers.check_reply``), else 0. No-call kinds (no
 tool fits; one tool, doesn't fit): 1 if the reply **declined** (:func:`declined`): it is
 not empty (whitespace aside), has no ``<tool_call>`` tag, and ended at ``<|im_end|>``
 before the token cap (not at ``<|endoftext|>``, not cut off). Else 0. Tag-free calls
 (bare JSON) are never rewarded as calls; :data:`TRUTH_TABLE` prints what each rule gives.
 
-**Stage 2's partial credit** (plan 3h, name-gated): on call kinds, an execution match is
+**Stage 2's partial credit** (name-gated): on call kinds, an execution match is
 1; otherwise 0 unless the reply holds exactly one call, to the reference's function;
 then 1/2 x the share of the reference's arguments that are **right by the tool**, plus
 1/2 x the Jaccard index of the argument keys **only if at least one argument is right
 by the tool** (2026-11-24: ungated, the key half paid 0.5 to any right-name call on
-a one-argument tool, a push toward calling). **Right by the tool** (T2c, the T2b review's
-M1; :func:`args_right`): for each argument of the reference call, the reference call with
+a one-argument tool, a push toward calling). **Right by the tool** (added after a
+review; :func:`args_right`): for each argument of the reference call, the reference call with
 only that argument replaced by the model's value runs on a fresh copy of the state
 exactly as execution match runs a call (``checkers.run``), and the argument is right iff
 what execution match compares (the result, or the state after the call) equals the
@@ -45,7 +45,7 @@ metric, is unchanged (post 9's deliberately strict view). So a right-name call w
 every argument wrong earns 0 (:func:`tool_floors` prints it per reference shape).
 Declining unchanged.
 
-**The shuffle control** (post 8's, plan 3d) permutes each group's rewards among its own
+**The shuffle control** (post 8's) permutes each group's rewards among its own
 answers before the advantages, so every group keeps its mean, spread and whether it has
 signal; only which answer earned what is random. Drawn from ``Random(f"{seed}:grpo:
 shuffle:{step}")``, one permutation per group in prompt order.
@@ -70,24 +70,24 @@ from . import onetool_tasks as ot
 from . import tasks
 from .classify import TAG
 
-# -- settings (plan 3c; pre-registered) ------------------------------------------------------
+# -- settings (pre-registered) --------------------------------------------------------------
 
 STRICT = "strict"
 PARTIAL = "partial"
 REWARDS = (STRICT, PARTIAL)
 EPS = 1e-4  # added to the group std before dividing (post 8)
-DECLINE_SENTENCE = "None of the tools I have can do that."  # H7: kept as final (2026-11-26)
+DECLINE_SENTENCE = "None of the tools I have can do that."  # kept as final (2026-11-26)
 
 
 @dataclass(frozen=True)
 class Settings:
-    """One GRPO run's settings. :data:`MAIN` is plan 3c's table; stage 2's three designs
-    (plan 3h) are :data:`STAGE2`, each one field changed."""
+    """One GRPO run's settings. :data:`MAIN` is the pre-registered table; stage 2's three
+    designs are :data:`STAGE2`, each one field changed."""
 
     group: int = 8  # G: replies per prompt
     prompts: int = 16  # P: prompts per step
     steps: int = 170  # Milestone 1's p95 (33.3 s/step): stage 2's $15 binds; 2026-11-25
-    lr: float = 3e-5  # Milestone 1's pick (plan 3f rule): 232 vs 207 of 280 dev tasks
+    lr: float = 3e-5  # Milestone 1's pick (rule fixed before it): 232 vs 207 of 280 dev tasks
     clip: float = 0.2
     beta: float = 0.04
     inner_steps: int = 1
@@ -120,7 +120,7 @@ MAIN = Settings()
 # replies, 3 steps; every other setting as MAIN.
 QUICK = replace(MAIN, prompts=4, steps=3, max_new_tokens=96, token_budget=4096,
                 lr=1e-5)  # pinned: the quick captures predate Milestone 1's pick
-# Stage 2 (plan 3h): one switch each, everything else as the main run.
+# Stage 2: one switch each, everything else as the main run.
 STAGE2 = {
     "partial": {"reward": PARTIAL},
     "g16": {"group": 16, "prompts": 8},  # 128 rollouts per step, as the main run
@@ -177,7 +177,7 @@ def ending(ids: list[int], capped: bool, end_id: int) -> str:
 
 
 def declined(text: str, ended: str) -> bool:
-    """The decline rule (plan 3c, S5): non-empty, no ``<tool_call>``, ended at
+    """The decline rule (pre-registered): non-empty, no ``<tool_call>``, ended at
     ``<|im_end|>`` before the cap."""
     return ended == ENDED_TURN and bool(text.strip()) and TAG not in text
 
@@ -281,7 +281,7 @@ NO_FIT_TASK = {"id": "truth-nofit", "kind": ot.NOT_FIT, "reference": None,
 DECLINE = "I can't check the weather with the tools I have."
 BARE = '{"name": "calculator", "arguments": {"expression": "27 * 348"}}'
 
-# r3b's truth table (plan 3c): every case the reward distinguishes, on one call task and
+# r3b's truth table: every case the reward distinguishes, on one call task and
 # one no-fit task. Labels are short: r3b prints them in a 74-column table.
 TRUTH_TABLE = (
     Case("right call", True, _CALL % "27 * 348", ENDED_TURN),
@@ -523,7 +523,7 @@ def plan_prompts(seed: int, steps: int, prompts: int, mix: dict[str, int],
 
 def call_rates(kinds: list[str], texts: list[str]) -> tuple[tuple[int, int], tuple[int, int]]:
     """On one-tool rollouts: ((calls, replies) where a call is needed, (calls, replies)
-    where it isn't): c+ and c- (plan 3e), a call being a ``<tool_call>`` tag."""
+    where it isn't): c+ and c-, a call being a ``<tool_call>`` tag."""
     plus = [TAG in t for k, t in zip(kinds, texts, strict=True) if k == ot.FITS]
     minus = [TAG in t for k, t in zip(kinds, texts, strict=True) if k == ot.NOT_FIT]
     return (sum(plus), len(plus)), (sum(minus), len(minus))

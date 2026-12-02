@@ -130,7 +130,7 @@ def test_call_expected_comes_from_kind_and_reference_not_tool():
 
 def test_kinds_never_merge_with_sub_kinds_or_phrasings():
     """The plan and the reward group by ``kind``; no one-tool sub-kind or phrasing is a
-    post 9 kind name (T1 review: "choose+fill" was once both)."""
+    post 9 kind name (a review found "choose+fill" was once both)."""
     names = {s for subs in ot.SUBKINDS.values() for s in subs} | {ot.EXPLICIT, ot.TRICKY}
     assert not names & set(tasks.KINDS)
     assert len(set(G.ALL_KINDS)) == 5
@@ -358,7 +358,7 @@ def test_gated_credit_withholds_the_key_half_until_a_value_is_right():
 
 
 def test_a_reference_with_no_arguments_is_refused():
-    """T2b review L2: none exists; partial credit refuses rather than pay the key half."""
+    """None exists; partial credit refuses rather than pay the key half."""
     ref = {"name": "calculator", "arguments": {}}
     with pytest.raises(ValueError):
         G.partial_credit(_call("calculator", expression="1 + 1"), ref)
@@ -372,7 +372,7 @@ def test_no_train_reference_has_zero_arguments():
 
 
 def test_the_reviewers_update_contact_example():
-    """T2b review M1: the phone the tool accepts is right; the misspelt name is not."""
+    """The phone the tool accepts is right; the misspelt name is not."""
     ref = {"name": "update_contact", "arguments": {"name": "David Chen",
                                                    "phone": "+1-555-820-1742"}}
     task = {"id": "t", "kind": tasks.CHOOSE, "reference": ref}
@@ -411,7 +411,7 @@ def test_every_reference_shapes_floor_is_zero_and_one_right_value_pays():
 
 
 def test_floors_are_per_reference_shape():
-    """T2b review L1: cancel has 1- and 2-argument references; each shape is its own row."""
+    """Cancel has 1- and 2-argument references; each shape is its own row."""
     refs = [r for r in _train_refs() if r["name"] in ("cancel_calendar_event",
                                                        "create_calendar_event")]
     floors = G.tool_floors(refs)
@@ -421,7 +421,7 @@ def test_floors_are_per_reference_shape():
     assert sum(f.refs for f in floors) == len(refs)
 
 
-# -- the guard: "right" is the tool's rule, per argument (T2c, the T2b review's M1) --------
+# -- the guard: "right" is the tool's rule, per argument (a review's fix) -----------------
 
 
 def _train_refs() -> list[dict]:

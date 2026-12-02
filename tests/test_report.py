@@ -1,4 +1,4 @@
-"""The 74-column rule (T8 review S1): Report.print refuses a wider line; kv and note wrap
+"""The 74-column rule: Report.print refuses a wider line; kv and note wrap
 on request."""
 
 import pytest

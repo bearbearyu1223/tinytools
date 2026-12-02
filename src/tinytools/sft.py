@@ -2,7 +2,7 @@
 
 Both arms start from the converted English ToolACE (``data/toolace-en-qwen.jsonl``).
 
-**Which rows train (plan 3d, fixes after T3).** Every row with 2+ tools in its list
+**Which rows train (with fixes after review).** Every row with 2+ tools in its list
 and a call, and every row with no call at all, whatever its tool list (one tool, or
 an empty list): those are the declining and asking examples, and they go into both
 arms unchanged and identical. Rows with one tool and a call stay out (the control
@@ -63,7 +63,7 @@ CONVERTED = "data/toolace-en-qwen.jsonl"
 CONVERTED_SHA256 = "beaa841596a4f4279b0d3982308bf3dd0f0182f7f62c380040f91e7ba64512d1"
 # sha256 of the four SFT sets as sft-data made them on the Mac (outputs/sft-data.txt; r4a,
 # r4b and the post's example come from these bytes). The main run rebuilds data/ on the
-# instance; sft-check fails unless every set is byte for byte these (T8 review S4).
+# instance; sft-check fails unless every set is byte for byte these.
 SET_SHA256 = {
     "real.jsonl": "2cf7f25a4545d4d01dfa3c2f5d678c5d9194e20724ca417d2464b31cbdf1cdb8",
     "control-seed1.jsonl": "1a8b98c21361edc3dcc3d0e37e238b74c97e43d2dfc37c7a4f58ea83f1ec5f7f",
@@ -98,7 +98,7 @@ ROW_TYPES = (R_CALL, R_NO_CALL_2, R_NO_CALL_1, R_NO_CALL_0, R_OUT)
 # Variants of the real set (``sft-data --variant NAME``): the real set with the training rows
 # of some types left out, everything else (truncation, drops, rendering) unchanged. Written
 # to ``data/sft/real-NAME.jsonl`` beside the four sets, which a variant never touches.
-# onetool (plan 3g, 2026-11-24): every one-tool training row is a no-call row (the
+# onetool (2026-11-24): every one-tool training row is a no-call row (the
 # one-tool rows with a call are R_OUT), so the variant trains no one-tool row at all.
 VARIANTS = {"onetool": (R_NO_CALL_1,)}
 VARIANT_NOTE = {"onetool": "left out"}
@@ -155,7 +155,7 @@ def row_type(n_tools: int, messages: list[dict]) -> str:
     return R_NO_CALL_2 if n_tools >= 2 else R_NO_CALL_1 if n_tools == 1 else R_NO_CALL_0
 
 
-# Training rows dropped from both arms (review round 1, fd99c4190), by reason.
+# Training rows dropped from both arms (after a review, fd99c4190), by reason.
 D_EMPTY = "an empty assistant turn"
 D_BRACKET = "a bracket-syntax call in a text turn"
 DROP_REASONS = (D_EMPTY, D_BRACKET)

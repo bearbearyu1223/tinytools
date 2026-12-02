@@ -1,4 +1,4 @@
-"""T3's model-free parts: checkpoints and the deadline (rlrun), scoring helpers (rlscore),
+"""Post 10's run-flow, model-free parts: checkpoints and the deadline (rlrun), scoring helpers (rlscore),
 the report's quantities (rlreport), Milestone 1's helpers, and the experiment files."""
 
 import json
@@ -130,7 +130,7 @@ def test_an_arm_adapter_is_checked_by_tensor_digest_never_file_sha():
 
 
 def test_no_rl_code_pins_an_adapter_files_sha256():
-    """T2b review L6: RL adapters are compared by their tensors only."""
+    """RL adapters are compared by their tensors only."""
     for name in ("rlrun.py", "rlscore.py", "rlreport.py", "milestone1.py"):
         text = (ROOT / "src" / "tinytools" / name).read_text()
         assert "file_sha256(" not in text, name
@@ -160,7 +160,7 @@ def test_report_quantities_agree_with_the_shortcut_module():
         assert got == pytest.approx(want), key
 
 
-def test_the_repeats_are_the_t1d_reviews_73():
+def test_the_repeats_are_73():
     one = _one_tool_tasks()
     f = ROOT / "data" / "tasks" / "onetool-train.jsonl"
     train = [json.loads(x) for x in f.read_text().split("\n") if x]
@@ -231,11 +231,11 @@ def test_seed_experiments_fit_max_hours_at_the_slow_end():
             assert S.run_hours(e, b.steps, sps) + S.RESERVE_H <= S.MAX_HOURS
 
 
-# -- T3b: the review's run-flow fixes (F1, F2, F7, F9) ---------------------------------------
+# -- the review's run-flow fixes -------------------------------------------------------------
 
 
 def test_clock_starts_a_part_that_fits_twice_over():
-    """F1 with the review's numbers: 4,756 s left, ~2,378 s needed -> it starts."""
+    """With the review's numbers: 4,756 s left, ~2,378 s needed -> it starts."""
     c = M.Clock(time.time() + 4756)
     c.step_s = [50.0] * 40 + [62.5]
     assert c.s_per_step() == pytest.approx(50.0)  # the p95, not the slowest
@@ -299,7 +299,7 @@ def test_the_probe_prompt_is_the_longest_real_one():
     assert got == [0, 1, 2, 3, 4]
 
 
-# -- T3b: Milestone 1's flow on fakes (no model) -----------------------------------------------
+# -- Milestone 1's flow on fakes (no model) ----------------------------------------------------
 
 
 def _fake_milestone1(monkeypatch, tmp_path, *, a_mixed: bool, a_calls: bool,
@@ -358,7 +358,7 @@ def test_milestone1_c_carries_on_on_a_labelled(monkeypatch, tmp_path):
     assert rec["parts"]["1. the gate"] == "done" and rec["parts"]["2. the KL at lr 1e-9"] == "done"
     assert code == 143 and rec["stopped"] == "SIGTERM during 3. the lr pick"
     assert "Stopped by SIGTERM" in text
-    assert "not a rounding floor (update below a" in text  # F3 interim, beside the number
+    assert "not a rounding floor (update below a" in text  # interim, beside the number
     assert rec["kl_floor"]["note"].startswith("not a rounding floor")
     assert rec["kl_floor"]["floor"] == pytest.approx(1e-9)  # rlreport's r7a reads this key
 

@@ -1,4 +1,4 @@
-"""A GRPO run stopped and resumed equals the uninterrupted run (T2 review F3; T3).
+"""A GRPO run stopped and resumed equals the uninterrupted run.
 
 Slow (two quick runs of 3 steps on 0.5B, ~10-25 min on a Mac): runs only with
 ``TINYTOOLS_SLOW=1``. Last run 2026-11-24 on the Mac (MPS): steps, rollouts and the adapter's

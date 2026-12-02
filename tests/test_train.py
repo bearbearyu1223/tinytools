@@ -274,7 +274,7 @@ def test_a_tiny_run_trained_twice_matches_and_pairs_with_its_control(tmp_path):
         T.train(s, "control", 1, shuffled, tmp_path / "e", dev, real_path=real, on_step=quiet)
 
 
-# -- the attention mask and the nondeterminism fallback (T8 review S5) ----------------------
+# -- the attention mask and the nondeterminism fallback -------------------------------------
 
 
 def test_the_4d_mask_is_causal_and_stops_at_each_rows_end():

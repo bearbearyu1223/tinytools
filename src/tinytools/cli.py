@@ -41,7 +41,7 @@ Commands (``tinytools <command> --help`` for each one's flags):
     grpo-report     post 10: r1-r5 and stage 2's rule, from saved replies
     grpo-kl32       post 10: rule 4's KL, a finished run vs its start in float32
     grpo-kl32-check post 10: grpo-kl32's validation on the quick start
-    milestone1      post 10: the dress rehearsal (plan 3f); --estimate: hours and cost
+    milestone1      post 10: the dress rehearsal; --estimate: hours and cost
 
 Every command prints a report on stdout (progress goes to stderr) and saves the
 same report under outputs/, so ``tinytools bfcl-score > x.txt`` captures only
@@ -2729,7 +2729,7 @@ def build_parser() -> argparse.ArgumentParser:
     grpo_quick = ("Qwen2.5-0.5B + the quick base-arm SFT adapter (outputs/base-quick/"
                   "real-seed1), 4 prompts x 8, 96 tokens, 3 steps; outputs/grpo-quick/ "
                   "(a Mac check; its numbers are not results)")
-    sentence_help = ("SFT-same's decline sentence (H7; default the "
+    sentence_help = ("SFT-same's decline sentence (default the "
                      "placeholder)")
 
     def start_flags(s) -> None:
@@ -2769,7 +2769,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="update micro-batches, rows x longest row (default 8192; --quick 4096)")
     s.add_argument("--batch-size", type=int, default=None, help=BATCH_HELP)
     s.add_argument("--ablation", choices=["partial", "g16", "beta0"], default=None,
-                   help="a stage-2 design (plan 3h): partial = --reward partial; g16 = "
+                   help="a stage-2 design: partial = --reward partial; g16 = "
                         "--group 16 --prompts 8; beta0 = --beta 0")
     s.add_argument("--deadline-epoch", type=float, default=None,
                    help="Unix time: stop cleanly before it, checkpoint saved (exit 75); "
@@ -2835,7 +2835,7 @@ def build_parser() -> argparse.ArgumentParser:
                        "(B = 0, float64, s^2, the bf16 contrast, the reference digest)")
     s.set_defaults(fn=cmd_grpo_kl32_check)
 
-    s = sub.add_parser("milestone1", help="post 10's dress rehearsal (plan 3f); "
+    s = sub.add_parser("milestone1", help="post 10's dress rehearsal; "
                        "--estimate: hours and cost, no model")
     s.add_argument("--quick", action="store_true", help="0.5B stand-ins, tiny sizes")
     s.add_argument("--estimate", action="store_true",

@@ -13,7 +13,7 @@ report can be pasted into a Markdown code fence and read on a phone. With
 ``out``, every line also goes to that file, so a run on a remote GPU leaves
 its report next to its checkpoints.
 
-**Nothing wider than WIDTH is printed** (T8 review S1): :meth:`Report.print` raises
+**Nothing wider than WIDTH is printed** (added after a review): :meth:`Report.print` raises
 ``ValueError`` on a wider line, before it reaches stdout or the file, so a value that
 only the GPU prints (a CUDA flag, a full-size count) fails where it is made instead of
 landing in a capture. Values that can be long are printed with ``kv(..., wrap=True)``

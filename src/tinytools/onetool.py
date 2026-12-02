@@ -1,4 +1,4 @@
-"""The one-tool rerun's report (plan 3g): ``sft-report --profile onetool``.
+"""The one-tool rerun's report: ``sft-report --profile onetool``.
 
 The onetool profile trains the Instruct arm's real set without its 514 "no call, 1 tool"
 rows (``data/sft/real-onetool.jsonl``), seeds 1-3, settings exactly the main run's, and

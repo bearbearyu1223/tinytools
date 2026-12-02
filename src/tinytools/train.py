@@ -1,4 +1,4 @@
-"""The SFT trainer for post 9 (plan 3e, "T8 spec"; pre-registered, the same for both arms).
+"""The SFT trainer for post 9 (pre-registered, the same for both arms).
 
 One run trains a LoRA adapter on one SFT set (``data/sft/real.jsonl``, or a seed's
 ``control-seed<N>.jsonl``) and saves it unmerged, with its loss log and a record.
@@ -22,7 +22,7 @@ The settings (:data:`MAIN`) are fixed before any result and printed in r4c:
 * max length 3,072 tokens, no truncation: a longer row stops the run (0 are
   longer; the longest SFT row is 2,975);
 * attention always gets an explicit 4-D mask (causal and padding), so every
-  micro-batch runs the same attention op, padded or not (T8 review S5);
+  micro-batch runs the same attention op, padded or not;
 * on CUDA, deterministic algorithms are on; if an op has none (in any micro-batch),
   the step is redone from its first micro-batch with ``warn_only`` and the run's
   record says so (``Result.note``); the setting is restored when training ends.
@@ -41,7 +41,7 @@ the base template differs only in its default system line), and four embedding r
 (``<|im_start|>``, ``<|im_end|>``, ``<tool_call>``, ``</tool_call>``) get a trainable
 float32 delta (``lora.inject_rows``) in the same AdamW group as LoRA's A and B, so the
 same lr, schedule, betas and weight decay (0, as LoRA's). Quick mode runs it on
-Qwen2.5-0.5B (base), whose four rows have the same defect. ``onetool`` (plan 3g) is
+Qwen2.5-0.5B (base), whose four rows have the same defect. ``onetool`` is
 ``main`` exactly, real arm only, on ``data/sft/real-onetool.jsonl`` (the real set without
 its "no call, 1 tool" rows); seed N sets the init and shuffle as for main, but the
 shuffle permutes a different set, so its order is not main's.
@@ -98,7 +98,7 @@ QUICK = replace(MAIN, model=QUICK_MODEL, rows=32, token_budget=4096)
 
 BASE_MODEL = "Qwen/Qwen2.5-1.5B"
 QUICK_BASE_MODEL = "Qwen/Qwen2.5-0.5B"
-# The four rows Qwen2.5 base leaves identical (plan 3f): the turn markers and the call tags.
+# The four rows Qwen2.5 base leaves identical: the turn markers and the call tags.
 EMBED_ROWS = ("<|im_start|>", "<|im_end|>", "<tool_call>", "</tool_call>")
 # What generation stops at in the base arm, set explicitly on the loaded model: the base
 # model's own generation_config stops only at <|endoftext|> (the Instruct model's lists both).
@@ -107,7 +107,7 @@ STOP_TOKENS = ("<|im_end|>", "<|endoftext|>")
 
 @dataclass(frozen=True)
 class Profile:
-    """Which model an SFT command runs on, and how (plan 3f). ``main``: the Instruct arm, as
+    """Which model an SFT command runs on, and how. ``main``: the Instruct arm, as
     it ran. ``base``: the base model, prompts in the Instruct tokenizer's chat template,
     four embedding rows trained beside LoRA, outputs under ``outputs/base/``."""
 
@@ -163,7 +163,7 @@ PROFILES = {
     "base": Profile("base", replace(MAIN, model=BASE_MODEL), replace(QUICK, model=QUICK_BASE_MODEL),
                     tokenizer=MAIN.model, quick_tokenizer=QUICK.model, embed_rows=EMBED_ROWS,
                     stop_tokens=STOP_TOKENS),
-    # plan 3g: the Instruct arm's real training, settings exactly main's, on the real set
+    # onetool: the Instruct arm's real training, settings exactly main's, on the real set
     # without its 514 "no call, 1 tool" rows; compared with the main run's real arm.
     "onetool": Profile("onetool", MAIN, QUICK, variant="onetool", arms=("real",)),
 }
@@ -354,7 +354,7 @@ def attention_mask_4d(lengths: list[int], width: int):
     Passed to the model as is, so every micro-batch calls attention with an explicit
     mask: Hugging Face drops a 2-D mask with no padding and calls SDPA with is_causal
     instead, a different kernel on CUDA (flash vs memory-efficient), so a micro-batch
-    with no padding and one with padding would run different ops (T8 review S5). This
+    with no padding and one with padding would run different ops. This
     is the mask Hugging Face builds for a padded micro-batch; no query row is empty."""
     import torch
 
@@ -417,7 +417,7 @@ def accumulate_or_relax(model, opt, enc: Encoded, mbs: list[list[int]], n_scored
                         pad: int, device, where: str) -> tuple[float, str]:
     """:func:`accumulate`; if an op has no deterministic kernel (in any micro-batch),
     switch to ``warn_only``, zero the gradients and redo the step from its first
-    micro-batch (T8 review S5). Returns (summed loss, note): the note says where and why
+    micro-batch. Returns (summed loss, note): the note says where and why
     it switched, "" if it didn't. The caller restores the setting (in ``finally``)."""
     import torch
 

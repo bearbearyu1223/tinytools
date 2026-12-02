@@ -529,7 +529,7 @@ def _keypair(tmp_path, name):
 def test_doctor_passes_and_shows_no_values(tmp_path, capsys):
     key, pub = _keypair(tmp_path, "id_test")
     (tmp_path / "lambda.env").write_text("not read by this test\n")
-    instance_key = "sk-test-INSTANCE-0123456789"  # T-SD review R7: doctor needs one
+    instance_key = "sk-test-INSTANCE-0123456789"  # doctor needs one
     with FakeLambda(KEY, ssh_keys=[{"id": "k", "name": KEY_NAME, "public_key": pub}]) as f:
         f.also_accept.add(instance_key)
         env = {"LAMBDA_API_KEY": KEY, "LAMBDA_SSH_KEY_NAME": KEY_NAME,
@@ -673,7 +673,7 @@ def test_the_ssh_remote_checkpoint_and_skip_through_a_fake_ssh(repo, fake, tmp_p
 
 
 def test_a_same_size_rewrite_after_a_checkpoint_is_fetched_again(repo, fake, tmp_path, shim):
-    """T8 review S6: the final fetch copies a file a checkpoint has if it changed after
+    """The final fetch copies a file a checkpoint has if it changed after
     that checkpoint's marker (.run/fetch-N, find -cnewer), whatever its size; files that
     did not change are not copied again. Through the real SSHRemote and a fake ssh."""
     home = tmp_path / "home"

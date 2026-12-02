@@ -1,10 +1,10 @@
-"""Post 10's Milestone 1 (plan 3f): a dress rehearsal on the A100 before any seed run, and
+"""Post 10's Milestone 1: a dress rehearsal on the A100 before any seed run, and
 the estimate that sizes the runs after it.
 
 **In order** (``tinytools milestone1``; each part's runs in ``outputs/milestone1/``, the
 capture ``outputs/milestone1.txt``, the record ``outputs/milestone1.json``):
 
-1. **The gate** (plan 3a): start A, SFT seed 1, scored on dev (greedy) with its
+1. **The gate** (fixed before the run): start A, SFT seed 1, scored on dev (greedy) with its
    train-sample groups (all five kinds, 8 at T = 1): the mixed share per kind, the
    greedy call rate on dev one-tool fits and doesn't-fit, and the provisional figure,
    expected informative one-tool-fits groups = mixed share x weight share x P x steps,
@@ -15,8 +15,9 @@ capture ``outputs/milestone1.txt``, the record ``outputs/milestone1.json``):
    go to 25 + 15 and it is recomputed; still under, start B is measured; both short is
    C (RL from the cold Instruct model is not wired), and the rest of the rehearsal runs
    on A, labelled "gate: C - rehearsal on A, not a pass".
-2. **The KL at lr 1e-9** (T2 review F1): 3 GRPO steps on A. Not a rounding floor (the
-   update is below a bf16 ulp, T3 review F3); stage 2's rule 4 is set at T-PR.
+2. **The KL at lr 1e-9** (added after a review): 3 GRPO steps on A. Not a rounding floor
+   (the update is below a bf16 ulp); stage 2's rule 4 is set in the pre-registration
+   commit.
 3. **The lr pick**: 40 steps at 1e-5 and at 3e-5, seed 1, each scored on dev (the 200
    + 80 tasks of all five kinds): the higher dev reward wins, a difference under 4 dev
    tasks is a tie, and a tie goes to 1e-5 (``rlstats.lr_pick``).
@@ -64,7 +65,7 @@ CONTROL_STEPS = 20
 MINI_SFT_ROWS = 100
 DETERMINISM_STEPS = 10
 WORKING_STEPS = 200
-SHORT_CAP = 256  # plan 3c: 256 new tokens if no right reply is over RIGHT_UNDER tokens
+SHORT_CAP = 256  # pre-registered: 256 new tokens if no right reply is over RIGHT_UNDER tokens
 RIGHT_UNDER = 200
 PRIOR_S_PER_STEP = 60.0  # before any step is measured (the slow end, rounded up)
 FITS_MARGIN = 1.2  # Clock.fits: steps x p95 s/step x this, plus the part's fixed extra
@@ -72,7 +73,7 @@ RAISED_FITS_WEIGHT = 25  # the branch table's raised one-tool weights, 25 + 15
 C_LABEL = "gate: C \u2014 rehearsal on A, not a pass"
 QUICK = {"lr_steps": 2, "control_steps": 1, "determinism_steps": 2, "mini_rows": 6}
 
-# Milestone 1's own estimate (hours; plan 3f; the prices and the GRPO margin are rlstats')
+# Milestone 1's own estimate (hours; the prices and the GRPO margin are rlstats')
 M1_SETUP_H = S.SETUP_H
 M1_DEV_SCORING_H = 0.08  # ours dev 200 + one-tool dev 80 + BFCL dev slice, greedy
 M1_LOADS_H = 0.15  # ~9 model loads
@@ -104,7 +105,7 @@ def mixed_shares(groups: list[dict]) -> dict[str, tuple[int, int]]:
 
 def gate_figure(shares: dict[str, tuple[int, int]], fits_weight: int, not_fit_weight: int,
                 prompts: int, steps: int) -> float:
-    """Expected informative one-tool-fits groups (plan 3a) under that mix. Pure."""
+    """Expected informative one-tool-fits groups under that mix. Pure."""
     m, n = shares[ot.FITS]
     mix = ot.step_mix(fits_weight, not_fit_weight)
     return S.expected_groups(m / n if n else 0.0, mix[ot.FITS], sum(mix.values()), prompts,
@@ -139,7 +140,7 @@ def step_differences(a: list[dict], b: list[dict]) -> list[str]:
 
 @dataclass(frozen=True)
 class Branch:
-    """The branch table's row (plan 3a): which start the rehearsal runs on, with which
+    """The branch table's row: which start the rehearsal runs on, with which
     one-tool fits weight, and what the capture says."""
 
     row: str  # "A passes", "A with 25 + 15", "A already calls", "B passes", "B with 25 + 15", "C"
@@ -153,7 +154,7 @@ def branch_on_a(fig: float, fig25: float, call_rate: float,
     """A's row, or None (A short at both mixes and not already calling: measure B).
     ``fig``, ``fig25``: the provisional figure at the default and the raised weights;
     ``call_rate``: A's greedy call rate on dev one-tool fits. ALREADY_CALLS is read first
-    (plan 3a's last row: run A anyway, never B), with the raised weights if the default
+    (the branch table's last row: run A anyway, never B), with the raised weights if the default
     is short. Pure."""
     if call_rate >= S.ALREADY_CALLS:
         w = fits_weight if fig >= S.GATE else RAISED_FITS_WEIGHT
@@ -201,7 +202,7 @@ class Clock:
 
     def need(self, steps: int, extra_s: float = 300.0) -> float:
         """Seconds a part is allowed: steps x p95 x :data:`FITS_MARGIN` + its fixed extra
-        (T3 review F1: no factor on the whole; a run that starts stops at the deadline)."""
+        (no factor on the whole; a run that starts stops at the deadline)."""
         return steps * self.s_per_step() * FITS_MARGIN + extra_s
 
     def fits(self, steps: int, extra_s: float = 300.0) -> bool:

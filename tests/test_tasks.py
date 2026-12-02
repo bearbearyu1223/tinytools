@@ -17,7 +17,7 @@ def splits():
 
 # Pinned: regenerating the splits with seed 0 must give these bytes. A change to a
 # template, the data or the generator shows up here first; update deliberately.
-# (train-sample was train-r6a until review round 1; the file name is not part of the
+# (train-sample was train-r6a until a review renamed it; the file name is not part of the
 # hash input, so its hash did not change with the rename.)
 PINNED_SHA256 = {
     "test": "ef5f1ae004e76b72d10ff6f87053f93360d92c6d22c06fa98f8723b629a45cd4",

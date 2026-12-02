@@ -1,13 +1,13 @@
-# Post 10's Milestone 1 (plan 3f): a dress rehearsal on the A100 before any seed run.
+# Post 10's Milestone 1: a dress rehearsal on the A100 before any seed run.
 #   scripts/lambda.sh estimate milestone1, then scripts/lambda.sh run milestone1 --approve <USD>
-#   (attended under H8 (a) if the first-real-run checklist has not been done yet)
+#   (attended if the first-real-run checklist has not been done yet)
 #
-# One command, tinytools milestone1, in plan 3f's order (src/tinytools/milestone1.py):
+# One command, tinytools milestone1, in the order fixed before the run (src/tinytools/milestone1.py):
 #   1. the gate: start A (SFT seed 1) scored on dev and its train-sample groups (all five
 #      kinds, 8 at T=1); the steps from part 2's s/step; the branch table (A already
 #      calling runs A; weights 25 + 15, then start B; C: the rest runs on A, labelled
 #      "gate: C - rehearsal on A, not a pass")
-#   2. the KL at lr 1e-9: 3 GRPO steps on A (not a rounding floor, T3 review F3)
+#   2. the KL at lr 1e-9: 3 GRPO steps on A (not a rounding floor: the update is below a bf16 ulp)
 #   3. the lr pick: 40 steps at 1e-5 and at 3e-5, each scored on dev (280 tasks)
 #   4. 20 shuffle-control steps; a mini SFT-same (100 rows)
 #   5. s/step median and p95, generation vs update; memory of one update at the cap; the
@@ -25,8 +25,8 @@
 # the groups 0.35, four dev scorings 0.08 each, ~9 model loads 0.15, probe and mini
 # SFT-same 0.05, wrap-up 0.1, plus 113 GRPO steps x s/step x 1.1:
 #   35 s/step 2.58 h ($5.13), 45 s/step 2.92 h ($5.82), 58 s/step 3.37 h ($6.71).
-# Worst case: max_hours x price, 3.5 h x $1.99 = $6.97 <= the $7 cap (plan 3g, H5). Raised
-# from 3.0 h / $6 after the T3b re-review: the estimate above counts one start and four dev
+# Worst case: max_hours x price, 3.5 h x $1.99 = $6.97 <= the $7 cap (the post's budget). Raised
+# from 3.0 h / $6 after a re-review: the estimate above counts one start and four dev
 # scorings, but a gate that measures start B adds ~0.43 h and the flow has 5-6 scorings, so
 # at 3.0 h the lr 3e-5 run, the control or the determinism part could be cut at 45-58
 # s/step. At the slow end parts that don't fit still don't start and say so.
@@ -35,7 +35,7 @@ post = 10
 instance_type = "gpu_1x_a100_sxm4"   # 40 GB; post 9's runs ran on it
 max_hours = 3.5                      # 3.5 x $1.99 = $6.97 <= cap_usd
 expected_hours = 2.9                 # 45 s/step; 3.4 h at 58 s/step, plus ~0.4 h if B is measured
-cap_usd = 7                          # plan 3f / 3g (H5); $6 -> $7 after the T3b re-review
+cap_usd = 7                          # the post's budget; $6 -> $7 after a re-review
 commands = [
   "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
   "uv run tinytools tasks",

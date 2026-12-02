@@ -15,7 +15,7 @@ it end to end, and then:
 3. **s^2**: the trained adapter's B scaled by 1, 1/2, 1/4: the KL's ratios ~4;
 4. **the review's contrast**: the quick-B start merged in **bf16** (as on CUDA), a new
    LoRA (seed 1) with |B| ~ 1e-5 set three ways: by hand, every entry +/-1e-5 with a
-   random sign (the T3 review's setup); by one GRPO step at lr 1e-5 on quick-B RL seed
+   random sign (the review's setup); by one GRPO step at lr 1e-5 on quick-B RL seed
    1's step-1 groups with their advantages (one group of four mixed); and by the same
    step with the advantages zeroed (the KL term's gradient alone). For each, the KL
    training would log (bf16 passes, k3, its aggregation) against the same estimator in

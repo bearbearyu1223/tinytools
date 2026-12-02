@@ -1,4 +1,4 @@
-# Post 9's base arm (plan 3f): the main run's pipeline on Qwen2.5-1.5B (base), a model with no
+# Post 9's base arm (designed before the run): the main run's pipeline on Qwen2.5-1.5B (base), a model with no
 # tool calling: untrained, then three seed pairs of LoRA SFT (real ToolACE vs the random-call
 # control), each model scored the same way, then the report. Everything as experiments/main.toml
 # (the same SFT sets, settings, seeds, scoring, noise floor, repeat check and report), except:
@@ -52,7 +52,7 @@
 # scoring takes ~0.78 h like the untrained one's, and seeds 2-3 don't fit: sft-pair estimates
 # each pair from what seed 1's pair measured and doesn't start one that can't finish before
 # the deadline (pairs stay whole; the report says which seeds it has).
-# Known case, accepted (T9e review S3): seed 1's pair is estimated with the 0.25 h scoring
+# Known case, accepted after review: seed 1's pair is estimated with the 0.25 h scoring
 # prior (no trained model is measured yet), so a seed-1 pair admitted late can overrun the
 # deadline if its trained models still score at the untrained pace. That happens only if the
 # stages before the pairs take ~2x their expected time (~2 h, the pair starting ~3.85 h in);

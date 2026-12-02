@@ -1,27 +1,27 @@
 """The post's comparisons, model-free: per-task shares, paired bootstrap intervals, the
-effects table and the Q6 transition table (plan 3c and 3d, as fixed before the main run).
+effects table and the group transition table (as fixed before the main run).
 
 **Arms.** ``untrained`` is one greedy pass (one value per task); ``SFT`` and
 ``control`` have one pass per training seed. An arm's per-task value is the mean of
-its seeds' 0/1 values (plan 3c), so every comparison is paired by task.
+its seeds' 0/1 values, so every comparison is paired by task.
 
-**Paired bootstrap (plan 3c).** For two arms' per-task values ``a`` and ``b`` on the
+**Paired bootstrap.** For two arms' per-task values ``a`` and ``b`` on the
 same tasks: ``d = a - b`` per task; resample the tasks with replacement 10,000 times
 (numpy ``default_rng(0)``, created afresh for each comparison, so adding a comparison
 changes no other); the 95% interval is the 2.5th and 97.5th percentiles of the
 resampled means (numpy's default linear interpolation). An interval "excludes 0" when
 both ends are on the same side of it.
 
-**Effects (plan 3d, critique 2 B1).** Each is an unconditional per-task share: on
+**Effects.** Each is an unconditional per-task share: on
 each task a reply has exactly one outcome, and the effect's variable is 1 when the
 outcome is in the effect's set. Each gets three paired differences: SFT - untrained
 (the only one a claim of what SFT taught comes from), control - untrained, and
 SFT - control (the gap between the arms).
 
-**Groups of 8 (plan 3d, "Reading Q6").** A task's group is all wrong (0 of 8 right),
+**Groups of 8.** A task's group is all wrong (0 of 8 right),
 mixed, or all right (8 of 8). The transition table counts, per seed, each task's
-untrained group (rows) against the arm's group (columns). **Noise floor** (T8 review
-B2): the untrained model's 8 drawn again with another generation seed moves tasks
+untrained group (rows) against the arm's group (columns). **Noise floor** (added after
+a review): the untrained model's 8 drawn again with another generation seed moves tasks
 between groups with no training at all; a movement is read beyond that baseline
 (:func:`movement_values` with ``floor``).
 
@@ -146,7 +146,7 @@ SETS = {OURS_CALL: "ours, tasks that need a call", OURS_NOFIT: "ours, no tool fi
 # Which effect is read on which sets (declining only where no tool fits).
 EFFECT_SETS = {CALLING: (OURS_CALL, BFCL_CALL), FILLING: (OURS_CALL, BFCL_CALL),
                DECLINING: (OURS_NOFIT, BFCL_IRR), CHOOSING: (OURS_CALL, BFCL_CALL)}
-# The five primary comparisons (critique 2 S1), each SFT - untrained on the test splits.
+# The five primary comparisons (fixed before the run), each SFT - untrained on the test splits.
 PRIMARY = {(CALLING, OURS_CALL): 1, (FILLING, OURS_CALL): 2, (DECLINING, OURS_NOFIT): 3,
            (RIGHT_SHARE, BFCL_CALL): 4, (DECLINING, BFCL_IRR): 5}
 
@@ -218,7 +218,7 @@ def add_tables(tables: list[dict]) -> dict:
     return {k: sum(t[k] for t in tables) for k in tables[0]}
 
 
-# Named movements (plan 3d, "Reading Q6"): (from untrained, to arm) -> reading.
+# Named movements, as fixed before the run: (from untrained, to arm) -> reading.
 # "{arm}" is filled with the arm's name when printed.
 MOVEMENTS = (
     ((MIXED, ALL_RIGHT), "{arm} taught it; RL has less left to do there"),
@@ -235,7 +235,7 @@ def movement_values(untrained: list[int], per_seed: list[list[int]], samples: in
     ``floor``: the untrained model's right answers drawn a second time (another
     generation seed, no training). Then each task's value is the arm's share minus
     1 if the redraw alone made the same movement (else 0): the movement beyond what
-    drawing 8 samples again does (plan 3d, "Noise floor"; T8 review B2). Its mean is
+    drawing 8 samples again does. Its mean is
     the arm's share minus the floor's, paired by task."""
     arm = seed_mean([[1.0 if (group(u, samples), group(x, samples)) == move else 0.0
                       for u, x in zip(untrained, seed, strict=True)] for seed in per_seed])

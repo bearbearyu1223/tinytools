@@ -5,10 +5,10 @@ sets, greedy; and the start's train-sample groups.
 embedding rows merged). ``--arm rl | control | sftsame``: the same start with the arm's
 new LoRA merged on top (float32 sum, cast once: ``lora.merge_into``), the adapter checked
 first **by its tensor digest** against the run's own record (run.json or train.json;
-never by the file's sha256, which safetensors' metadata order makes unstable: T2b review
-L6) and its recorded start against the loaded start's digest.
+never by the file's sha256, which safetensors' metadata order makes unstable)
+and its recorded start against the loaded start's digest.
 
-**Sets** (plan 3e; ``--sets test``): our test (1,000: 600 choose+fill, 200 tricky, 200
+**Sets** (``--sets test``): our test (1,000: 600 choose+fill, 200 tricky, 200
 no tool fits), our one-tool test (1,000: fits plain / operation verb, doesn't fit
 cross-domain / near miss) and BFCL eval (1,116 items, the dev slice out). ``--sets
 dev`` (Milestone 1): our dev (200), one-tool dev (80) and BFCL's dev slice. All greedy,
@@ -111,7 +111,7 @@ def bfcl_items(sets: str, quick: bool) -> dict[str, list]:
 def adapter_problems(record: dict, adapter_digest: str, start_digest: str,
                      meta: dict) -> list[str]:
     """An arm's adapter against its run's record: the tensor digest it recorded and the
-    start it trained from (never the file's sha256, T2b review L6). Pure."""
+    start it trained from (never the file's sha256). Pure."""
     out = []
     if record.get("adapter_sha256") != adapter_digest:
         out.append(f"its tensors' digest {adapter_digest[:16]} is not the recorded "

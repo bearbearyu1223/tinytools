@@ -1,4 +1,4 @@
-"""The one-tool rerun (plan 3g): the sft-data variant, the onetool profile, its report's
+"""The one-tool rerun: the sft-data variant, the onetool profile, its report's
 arithmetic, and experiments/onetool.toml."""
 
 from __future__ import annotations
@@ -219,7 +219,7 @@ def test_the_rule_reads_the_interval_upward_only():
 
 
 def test_the_verdict_is_withheld_unless_both_sides_have_seeds_1_to_3():
-    # T9h review S2: a deadline-skipped seed must not yield a verdict
+    # a deadline-skipped seed must not yield a verdict
     p = E.Paired("onetool real", "main real", 540, E.Fraction(1, 2), E.Fraction(1, 3),
                  0.1234, 0.2104)
     for seeds, main_seeds in (([1, 2], [1, 2, 3]), ([1, 2, 3], [1, 3]), ([2, 3], [2, 3])):
@@ -231,7 +231,7 @@ def test_the_verdict_is_withheld_unless_both_sides_have_seeds_1_to_3():
 
 
 def test_check_inputs_names_every_run_off_its_pin():
-    # T9h review S1: the report stops unless every run trained on its side's pinned set
+    # the report stops unless every run trained on its side's pinned set
     one, main = "a" * 64, "b" * 64
     assert O.check_inputs({"real-seed1": one}, {"real-seed1": main}, one, main) == []
     swapped = O.check_inputs({"real-seed1": main, "real-seed2": main},
@@ -243,7 +243,7 @@ def test_check_inputs_names_every_run_off_its_pin():
 
 
 def test_the_report_refuses_main_runs_as_onetool_runs(monkeypatch, tmp_path):
-    # T9h review S1: --from pointed at the main run's tree prints nothing and exits
+    # --from pointed at the main run's tree prints nothing and exits
     main = ROOT / O.MAIN_FROM
     if not (main / "real-seed1" / "train.json").exists():
         pytest.skip("the main run's tree is not here")

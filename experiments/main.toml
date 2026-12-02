@@ -1,10 +1,10 @@
-# Post 9's main run (plan 3e, "T8 spec"): Qwen2.5-1.5B-Instruct untrained, then three seed
+# Post 9's main run (as pre-registered): Qwen2.5-1.5B-Instruct untrained, then three seed
 # pairs of LoRA SFT (real ToolACE vs the random-call control), each model scored the same
 # way, then the report. Generation: the batched engine, 64 sequences per batch.
 #   scripts/lambda.sh estimate main, then scripts/lambda.sh run main --approve <USD>
 #
 # Stages, in order (each command stops the run if it fails):
-#   0. PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True for every command (T8 review B1)
+#   0. PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True for every command (a review found the memory step needs it)
 #   1. data: toolace-convert, sft-data --seeds 1,2,3 (data/ is not in git)
 #   2. sft-check: the four SFT sets' sha256 are the Mac's (pinned in sft.py); the 1.5B
 #      template renders the 8,504 rows (and the control sets) byte for byte as sft-data's
@@ -17,7 +17,7 @@
 #   3. engine-check --quick: the batched engine on CUDA bf16, as Milestone 0 ran it
 #   4. the untrained model scored: our 1,000 test tasks greedy, BFCL's 1,116 eval items
 #      greedy, the 500 train-sample tasks greedy + 8 at T=1; then the 500 train-sample
-#      tasks' 8 at T=1 again with generation seed 1 (r6a's noise floor, T8 review B2)
+#      tasks' 8 at T=1 again with generation seed 1 (r6a's noise floor, added after a review)
 #   5. per seed 1, 2, 3: sft-pair = train real, score it, train control, score it. A pair
 #      that can't finish before the deadline is not started (pairs stay whole); after each
 #      the job prints TINYTOOLS_FETCH_NOW and the runner fetches what exists so far
@@ -27,8 +27,8 @@
 #      the r1-r3b captures (rescore, bfcl-rescore; no model)
 #
 # Hours (the arithmetic, redone from Milestone 0's A100 measurements, 2026-11-22; token
-# slots as the trainer counts them, T8 review S2):
-#   setup (boot, uv sync, downloads)                         0.4 h  (plan 3e)
+# slots as the trainer counts them, as a review asked):
+#   setup (boot, uv sync, downloads)                         0.4 h
 #   data + sft-check + engine-check                          0.2 h
 #   scoring, 7 models x ~0.25 h                              1.75 h (1,000 x 0.08 s + 1,116 x
 #                                                                    0.33 s + 500 x 0.79 s, +
@@ -53,7 +53,7 @@ post = 9
 instance_type = "gpu_1x_a100_sxm4"   # 40 GB; Milestone 0 ran on it
 max_hours = 7.5                      # 8 h, less the failed first attempt ($0.87), so experiment cap $16 holds (2026-11-22)
 expected_hours = 5.9
-cap_usd = 16                         # the plan's 8 h at $1.99/h
+cap_usd = 16                         # the budgeted 8 h at $1.99/h
 commands = [
   "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
   "uv run tinytools toolace-convert",

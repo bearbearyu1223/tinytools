@@ -1,6 +1,6 @@
 # ruff: noqa: F811  (pytest fixtures imported from test_lambda_spend)
-"""The runner after the second spend-safety review (tinytools-runner-review-1, round 2,
-R2-1..R2-7). Fake API and local processes only; nothing talks to Lambda."""
+"""The runner after the second spend-safety review: its seven findings, one section each.
+Fake API and local processes only; nothing talks to Lambda."""
 
 import time
 
@@ -11,7 +11,7 @@ from test_lambda_spend import (  # noqa: F401  (fixtures)
 
 from tinytools import lambda_run as lr
 
-# -- R2-1. polls that keep failing end the run ---------------------------------------------
+# -- polls that keep failing end the run ---------------------------------------------------
 
 
 class SilentAfterStart(LocalRemote):
@@ -49,7 +49,7 @@ def test_a_poll_that_recovers_resets_the_clock(repo, tmp_path):
         assert runner.run() == lr.EXIT_OK, out.getvalue()[-600:]
 
 
-# -- R2-3. a launch interrupted mid-request ----------------------------------------------------
+# -- a launch interrupted mid-request ----------------------------------------------------------
 
 
 @pytest.mark.parametrize("exc", [KeyboardInterrupt(), lr.Interrupted("SIGTERM"),
@@ -96,7 +96,7 @@ def test_a_successful_launch_clears_the_uncertainty(repo, tmp_path):
         assert not runner.state.launch_uncertain
 
 
-# -- R2-4. exit 137 ------------------------------------------------------------------------
+# -- exit 137 ------------------------------------------------------------------------------
 
 
 def test_exit_status():
@@ -119,7 +119,7 @@ def test_a_sigkilled_command_is_recorded_as_killed(repo, tmp_path):
     assert rj["status"] == lr.KILLED_STATUS and rj["remote_exit_code"] == 137
 
 
-# -- R2-5 (runner side). the commands are told the deadline ------------------------------------
+# -- (runner side) the commands are told the deadline ------------------------------------------
 
 
 def test_the_commands_see_when_the_remote_limit_fires(repo, tmp_path):
@@ -136,7 +136,7 @@ def test_the_commands_see_when_the_remote_limit_fires(repo, tmp_path):
     assert epoch <= runner.deadline
 
 
-# -- R2-6. a fetch pattern that matched nothing -------------------------------------------------
+# -- a fetch pattern that matched nothing -------------------------------------------------------
 
 
 def test_commands_that_wrote_nothing_fetched_exit_1(repo, tmp_path):
@@ -149,7 +149,7 @@ def test_commands_that_wrote_nothing_fetched_exit_1(repo, tmp_path):
     assert run_json(repo)["not_found"] == ["outputs/demo.txt", "outputs/demo-*.jsonl"]
 
 
-# -- R2-7. setup's own limit; the tag refusal ---------------------------------------------------
+# -- setup's own limit; the tag refusal ---------------------------------------------------------
 
 
 def test_setup_has_its_own_time_limit(repo, tmp_path):

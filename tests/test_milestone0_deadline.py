@@ -1,4 +1,4 @@
-"""Milestone 0's deadline (review round 2, R2-5): the estimate that decides whether a model
+"""Milestone 0's deadline (added after a review): the estimate that decides whether a model
 can start, and the run loop stopping at the deadline or on SIGTERM with the rule printed
 from what was measured. Scoring is stubbed: no model loads."""
 

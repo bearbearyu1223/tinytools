@@ -1,4 +1,4 @@
-"""Post 9's base arm (plan 3f): the profiles, the four embedding rows (trained through both
+"""Post 9's base arm: the profiles, the four embedding rows (trained through both
 the input embedding and the tied output head, saved, merged), the base arm's checks, the
 deadline estimate, base.toml, and that the main profile and the main run's adapters are as
 they were."""
@@ -43,7 +43,7 @@ def test_the_main_profile_is_the_main_run():
 def test_the_base_profile():
     p = T.PROFILES["base"]
     assert (p.full.model, p.quick.model) == ("Qwen/Qwen2.5-1.5B", "Qwen/Qwen2.5-0.5B")
-    # every other setting is main's: the pre-registered T8 spec
+    # every other setting is main's: the pre-registered SFT settings
     for f in T.PAIRED:
         if f != "model":
             assert getattr(p.full, f) == getattr(T.MAIN, f)
@@ -297,7 +297,7 @@ def test_the_memory_step_runs_with_the_rows(tmp_path):
                    token_budget=2 * max(r["n_tokens"] for r in recs))
     mem = R.memory_probe(s, recs, torch.device("cpu"), None, T.EMBED_ROWS)
     assert mem["fits"] and [a["ran"] for a in mem["attempts"]] == [True]
-    # T9e review M1: the micro-batch with the most scored tokens is probed too
+    # a review's fix: the micro-batch with the most scored tokens is probed too
     lengths, scored = [r["n_tokens"] for r in recs], [r["n_trained"] for r in recs]
     top = R.most_scored_micro_batch(lengths, scored, s)
     j = mem["most_scored"]

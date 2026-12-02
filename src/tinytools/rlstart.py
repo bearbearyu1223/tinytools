@@ -1,6 +1,6 @@
 """Where post 10's RL starts: a post 9 SFT adapter merged into its base model, verified first.
 
-**Starts (plan 3a).** ``A`` (chosen, subject to Milestone 1's gate): Qwen2.5-1.5B (base)
+**Starts.** ``A`` (chosen, subject to Milestone 1's gate): Qwen2.5-1.5B (base)
 + post 9's base-arm SFT, real seeds 1-3 (``runs/2026-11-23-base-2``, LoRA r16 and the four
 embedding rows), prompts in the Instruct tokenizer's chat template. ``B`` (fallback):
 Qwen2.5-1.5B-Instruct + post 9's main-run SFT, real seeds 1-3 (``runs/2026-11-23-main``).

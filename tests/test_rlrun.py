@@ -332,7 +332,7 @@ def test_the_settings_block_fits_74_columns(tmp_path):
     rep.close()
 
 
-# -- review round 1 (F2, F4, F6) ------------------------------------------------------------
+# -- review fixes ---------------------------------------------------------------------------
 
 
 def test_a_dead_run_is_never_overwritten(tmp_path):
@@ -408,7 +408,7 @@ def test_sft_same_checks_the_start_rl_used():
 
 def test_memory_is_labelled_for_what_each_backend_measures():
     assert "peak" in rlrun.memory_label("cuda")
-    assert "current, at the end" in rlrun.memory_label("mps")  # T2b review L7
+    assert "current, at the end" in rlrun.memory_label("mps")  # a review's fix
     assert all(len(rlrun.memory_label(d)) <= 34 for d in ("cuda", "mps", "cpu"))  # kv column
 
 
@@ -433,7 +433,7 @@ def test_pinned_tokenizer_records_its_commit():
 
 
 def test_a_wrong_full_hash_pin_refuses(monkeypatch, tmp_path):
-    """T2b review L4: a pinned revision that resolves to another commit is refused."""
+    """A pinned revision that resolves to another commit is refused."""
     import huggingface_hub
 
     real = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
@@ -447,7 +447,7 @@ def test_a_wrong_full_hash_pin_refuses(monkeypatch, tmp_path):
 
 
 def test_the_stage_2_design_is_rederived_from_settings():
-    """T2b review L5: run.json's ``ablation`` field is never trusted on its own."""
+    """run.json's ``ablation`` field is never trusted on its own."""
     ok = dict(seed=1, start="A", train_files={"a": "1"}, checks={})
     main = _rl()
     assert rlrun.run_ablation(main) == ""

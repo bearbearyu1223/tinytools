@@ -2,7 +2,7 @@
 
 Six models (Qwen2.5 0.5B / 1.5B / 3B, base and instruct) are scored on the dev
 split only: our 200 dev tasks greedy, the same tasks with 8 samples at T=1, and
-the BFCL dev slice greedy. The rule (plan 3a, thresholds adopted by the author):
+the BFCL dev slice greedy. The rule (thresholds adopted by the author before the run):
 
     a candidate qualifies when, all four,
     (a) greedy right by execution match on our dev tasks      <= 70%

@@ -33,7 +33,7 @@ def test_parse_refuses(text):
                                   "( x^2 - x - 6 ) = 0", "f(x) = (x^2 - x - 6)",
                                   "x^2 + -x - 6"])
 def test_parse_reads_what_a_model_might_write(text):
-    """T1b review 5: '= 0', one pair of outer brackets and '+ -6' are the same polynomial."""
+    """'= 0', one pair of outer brackets and '+ -6' are the same polynomial."""
     assert poly.parse(text) == {2: 1, 1: -1, 0: -6}
 
 
@@ -42,7 +42,7 @@ def test_parse_reads_what_a_model_might_write(text):
                                   "((x^2 - x - 6))", "(x + 2)(x - 3)", "x^2 - - 6", "x^2 -+ 6",
                                   "(x^2 - x) - 6"])
 def test_parse_still_refuses(text):
-    """T1b review 5: the forms that stay wrong."""
+    """The forms that stay wrong."""
     with pytest.raises(poly.PolyError):
         poly.parse(text)
 

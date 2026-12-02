@@ -1,4 +1,4 @@
-"""Stage 2 rule 4's KL, recomputed in float32 (``grpo-kl32``; T3 review F3, 2026-11-25).
+"""Stage 2 rule 4's KL, recomputed in float32 (``grpo-kl32``; added after a review, 2026-11-25).
 
 **Why.** The KL ``grpo-train`` logs is computed in the run's dtype, bf16 on the GPU. With
 |B| ~ 1e-5 the bf16 logged KL reads about the same whatever the movement (MPS bf16,

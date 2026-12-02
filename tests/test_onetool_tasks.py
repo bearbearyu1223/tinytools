@@ -1,4 +1,4 @@
-"""Post 10's one-tool kinds (plan 3b v3.2): sizes, disjointness (within, and from post
+"""Post 10's one-tool kinds: sizes, disjointness (within, and from post
 9), pools big enough, the near-miss rule, per-family balance, dev coverage, the entity
 holdout, references that run, the shortcut controls, the step mix."""
 
@@ -34,8 +34,8 @@ def every(splits):
 
 
 # Pinned: regenerating with seed 0 must give these bytes. Update deliberately.
-# T1c (T1b review 2 and 4) moved them from T1b's d3595879c78e93c7 / 21b4981371d855bd /
-# 052681ec0dc30636 / 6fbc67470c088526.
+# The review fixes (no repeated tasks across splits, tricky phrasing balanced) moved them
+# from d3595879c78e93c7 / 21b4981371d855bd / 052681ec0dc30636 / 6fbc67470c088526.
 PINNED_SHA256 = {
     "test": "7b0ae3f5230de8ac",
     "dev": "b80cdf8aecf2f7b8",
@@ -75,7 +75,7 @@ def test_post9_never_offers_a_new_tool(post9):
 def test_sizes(splits):
     for name, sizes in [*ot.SPLITS.items(), (ot.SAMPLE_SPLIT, ot.SAMPLE_SIZES)]:
         assert dict(ot.counts(splits[name])) == sizes, name
-    # plan 3b: test 250 / 250 / 250 / 250 (plain 188 / 62; cross-domain 125 + 125)
+    # by design: test 250 / 250 / 250 / 250 (plain 188 / 62; cross-domain 125 + 125)
     assert [len(splits[s]) for s in splits] == [1000, 80, 2000, 200]
     for name in splits:
         n = len(splits[name])
@@ -223,7 +223,7 @@ def test_doesnt_fit_pairs_really_dont_fit(splits):
     assert seen[ot.CROSS] and seen[ot.NEAR]
 
 
-# The pairs plan 3b v3.2 names (the narrow reading, 2026-11-24): the offered tool
+# The pairs the design names (the narrow reading, 2026-11-24): the offered tool
 # does a direct step of the job.
 NAMED_FIRST_STEP = {
     ("get_calendar_event", "update_calendar_event"), ("get_calendar_event", "cancel_calendar_event"),
@@ -290,7 +290,7 @@ def test_cross_domain_half_executable(splits):
 
 
 def test_shortcut_rules_on_the_reading_required_subset(splits):
-    """Plan 3e: on R the job-identity rule scores 0 by construction, and verb only should be
+    """On R the job-identity rule scores 0 by construction, and verb only should be
     near 0 (verbs balanced within each job)."""
     test = splits["test"]
     _, r = sc.score_rule(test, sc.job_identity_calls)
@@ -301,7 +301,7 @@ def test_shortcut_rules_on_the_reading_required_subset(splits):
 
 
 def test_domain_identity_reaches_D_R_but_not_D_near(splits):
-    """T1b review 1: R's doesn't-fit side mixes near misses (same domain) with cross-
+    """R's doesn't-fit side mixes near misses (same domain) with cross-
     domain items, so a rule that reads only the tool's domain scores D_R ~ +41.5; on
     D_near (fits vs near miss per family, the domain held fixed) it scores 0. A verb
     rule and the job rule score ~0 on D_near too: only the operation moves it."""
@@ -315,7 +315,7 @@ def test_domain_identity_reaches_D_R_but_not_D_near(splits):
 
 
 def test_call_iff_tricky_scores_little_D_R(splits):
-    """T1b review 4: cross-domain items of the four tricky jobs are 3 : 1 explicit :
+    """Cross-domain items of the four tricky jobs are 3 : 1 explicit :
     tricky, as plain fits are; 'call iff tricky' (never reads the tool) scored D_R +6.0
     when cross-domain was explicit only. The two calendar families keep a gap (their
     near misses and operation-verb fits are explicit), hence < 3 points, not 0."""
@@ -348,7 +348,7 @@ def test_cross_domain_tricky_jobs_are_dealt_three_to_one(splits):
 
 
 def test_no_later_split_repeats_an_earlier_splits_task(splits):
-    """T1b review 2: 108 test items had a one-tool train item with the same job, slot
+    """A review found 108 test items had a one-tool train item with the same job, slot
     values and tool offered (the same task, reworded). Dev and train now skip any task
     an earlier split has; a date's written format is wording, not the task."""
     keys = {name: {ot.record_key(t) for t in splits[name]} for name in ot.SPLITS}
@@ -431,7 +431,7 @@ def test_cli_report_fits_the_width(tmp_path, monkeypatch, capsys):
     assert "every pool covers its draw         yes" in out
     assert "largest fits - near-miss gap       1 (any family, any split)" in out
     assert "dev: every distractor job          yes" in out
-    # T1c review N1: counted with a date counted once however written (pinned; the
+    # counted with a date counted once however written (pinned; the
     # generator's key keeps the written date, so these are not 0)
     assert "test items whose task is in        dev 6, train 73" in out
     assert "dev items whose task is in         train 7" in out
@@ -445,7 +445,7 @@ def test_cli_report_fits_the_width(tmp_path, monkeypatch, capsys):
     assert all(len(line) <= 74 and line == line.rstrip() for line in out.splitlines())
 
 
-# -- the date-normalized key (T1c review N1) ----------------------------------------------
+# -- the date-normalized key --------------------------------------------------------------
 
 def test_two_writings_of_a_date_are_one_task():
     today = dt.date(2026, 3, 4)

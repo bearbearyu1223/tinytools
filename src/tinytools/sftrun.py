@@ -27,7 +27,7 @@ file is written whole and renamed into place, so a fetch mid-run never sees half
 the current checkers; ``sft-score --adapter`` re-scores a saved adapter. Retraining is
 needed only if the trainer changes.
 
-**Profiles** (``--profile``, ``train.PROFILES``; plan 3f). ``main`` (the default) is the
+**Profiles** (``--profile``, ``train.PROFILES``). ``main`` (the default) is the
 Instruct arm, unchanged. ``base`` runs every command above on Qwen2.5-1.5B (base) into
 ``outputs/base/`` (``outputs/base-quick/``, on Qwen2.5-0.5B, with ``--quick``), with
 captures named ``sft*-base.txt``: prompts and training rows in the Instruct tokenizer's
@@ -35,7 +35,7 @@ chat template, generation stopping at ``<|im_end|>`` or ``<|endoftext|>`` (set o
 loaded model, whatever its generation_config says), and four embedding rows trained
 beside LoRA. ``sft-check`` adds the checks the base arm needs: its prompts are the
 Instruct arm's byte for byte, the stop tokens, and the four rows' identity in the base
-model (the reason for the delta). ``onetool`` (plan 3g) is main's settings and model,
+model (the reason for the delta). ``onetool`` is main's settings and model,
 the real arm only, on ``data/sft/real-onetool.jsonl`` (``sft-data --variant onetool``)
 into ``outputs/onetool/``, captures ``sft*-onetool.txt``: ``sft-check`` pins and checks
 that one set, ``sft-pair`` trains and scores the real arm alone (the pair's code over
@@ -63,7 +63,7 @@ BFCL_FILE = "bfcl-eval-greedy-replies.jsonl"
 SAMPLE_MODE = f"samples{SAMPLES}-t{TEMPERATURE:g}"
 SAMPLE_FILE = f"train-sample-{SAMPLE_MODE}-replies.jsonl"
 UNTRAINED = "untrained"
-# r6a's noise floor (T8 review B2, plan 3d): the untrained model's train-sample 8 at T=1
+# r6a's noise floor (added after a review): the untrained model's train-sample 8 at T=1
 # drawn a second time with this generation seed, into outputs/main/<FLOOR>/.
 FLOOR_SEED = 1
 FLOOR = f"untrained-gen-seed{FLOOR_SEED}"
@@ -327,7 +327,7 @@ def scoring_walls(walls: dict[str, float], prefer_trained: bool) -> list[float]:
     measured; a trained model that still runs to the cap is measured by seed 1's pair, so
     seed 2's estimate sees it.
 
-    Known case, accepted (T9e review S3; tests/review/test_review_t9_deadline.py): seed
+    Known case, accepted after review: seed
     1's pair is estimated with the prior, so if its trained models still score at the
     untrained pace (~2,809 s each), a pair admitted late can overrun the deadline. That
     needs the stages before the pairs to take about twice base.toml's estimate (~2 h, so
@@ -338,7 +338,7 @@ def scoring_walls(walls: dict[str, float], prefer_trained: bool) -> list[float]:
     return trained if prefer_trained else list(walls.values())
 
 
-SCORE_PRIOR_S = 0.25 * 3600  # plan 3e: one model's scoring, before any is measured
+SCORE_PRIOR_S = 0.25 * 3600  # one model's scoring, before any is measured
 
 
 def planned_padded_tokens(root: Path, s: T.Settings, seed: int,
@@ -455,7 +455,7 @@ def most_scored_micro_batch(lengths: list[int], scored: list[int], s: T.Settings
                             seeds=(1, 2, 3)) -> list[int]:
     """The micro-batch with the most scored tokens over the seeds' plans (more token slots,
     then the rows, breaking ties), longest row first. The base arm's delta adds a
-    full-vocabulary term per scored token (T9e review M1), so this one can peak higher than
+    full-vocabulary term per scored token, so this one can peak higher than
     the largest by slots. Pure."""
     seen: dict[tuple[int, ...], tuple[int, int]] = {}
     for seed in seeds:
@@ -623,7 +623,7 @@ def _print_memory(rep, mem: dict, model: str, device) -> None:
         rep.note(f"ran (the {mem['headroom']:.0%} rule applies on CUDA). Training reads this.")
 
 
-# The merge check with a nonzero B (T8 review S3). B = 0 merges to W whatever the scaling,
+# The merge check with a nonzero B (added after a review). B = 0 merges to W whatever the scaling,
 # orientation or module, so it can't fail for the reasons a trained adapter's merge would.
 MERGE_B_SCALE = 1e-2  # B = this x N(0, 1): an effect on the logits well above rounding
 MERGE_B_SEED = 2  # A is drawn as training draws it (seed 1); B from its own generator
@@ -745,7 +745,7 @@ def merge_check_random_b(s: T.Settings, model_id: str, texts: list[str], device,
     return out
 
 
-# -- sft-check, the base arm (plan 3f) ----------------------------------------------------------
+# -- sft-check, the base arm ----------------------------------------------------------------------
 
 
 def rendered_text(record: dict, tok) -> str:
@@ -940,7 +940,7 @@ def rows_check(lm, model: str, tokens: tuple[str, ...], ids: list[int],
                instruct: str, tok=None) -> dict:
     """The four rows in the loaded base model (as it scores: the device's dtype) beside the
     Instruct model's: norms, cosines, largest difference; and the median row norm. With
-    ``tok``: every row of the embedding identical to the first token's (T9e review S2), and
+    ``tok``: every row of the embedding identical to the first token's, and
     what those ids are."""
     import torch
 
@@ -1108,7 +1108,7 @@ def run_check(root: Path, quick: bool, model: str | None, dev_limit: int | None,
     checks["template"] = {"model": main_model, "rendered_with": made_with, "files": template,
                           "identical": ok}
 
-    # 1b. the sets are the Mac's bytes (T8 review S4)
+    # 1b. the sets are the Mac's bytes
     rep.section("The SFT sets: sha256 against the Mac's")
     pins = set_pins(SFT_DIR, want_pins)
     rep.table(["file", "sha256 (first 16)", "as pinned"],
@@ -1153,7 +1153,7 @@ def run_check(root: Path, quick: bool, model: str | None, dev_limit: int | None,
     checks["lengths"] = census | {"tokens": sum(lengths), "scored": scored,
                                   "assistant_turns": turns, "im_end_scored": closed}
 
-    # 2b. memory: one training step on the two largest micro-batches (T8 review B1)
+    # 2b. memory: one training step on the two largest micro-batches
     rep.section("Memory: one training step, the two largest micro-batches" if not m.embed_rows
                 else "Memory: one training step, the largest micro-batches")
     mem = memory_probe(s, real if s.rows is None else real[:s.rows], device, m.tokenizer,
@@ -1261,7 +1261,7 @@ def run_check(root: Path, quick: bool, model: str | None, dev_limit: int | None,
         checks["merge_b0"] |= {"rows": len(row_ids), "rows_equal": same_rows,
                                "tied": tied_after}
 
-    # 4b. the merge check with a nonzero B: logits, merged vs the LoRA model (T8 review S3)
+    # 4b. the merge check with a nonzero B: logits, merged vs the LoRA model
     rep.section("Merging an adapter with random B: logits vs the LoRA model")
     few = ours.limit_per_kind(splits["dev"], MERGE_PER_KIND)
     mg = merge_check_random_b(s, model, [ours.prompt(tok_m, t) for t in few], device,
@@ -1731,7 +1731,7 @@ def run_report(root: Path, quick: bool, profile: str = "main", reading: str = "s
                source: Path | None = None, main_from: Path | None = None) -> int:
     """sft-report. ``reading``: ``strict`` (the report as it always was, ``sft*.txt``) or
     ``tagfree`` (r5a-d and r6a on the tag-free reading, beside a strict vs tag-free table,
-    and for the base profile plan 3f's rule; ``sft-tagfree*.txt``). ``source``: the arm
+    and for the base profile the rule fixed before its run; ``sft-tagfree*.txt``). ``source``: the arm
     tree to read instead of the profile's ``outputs/<profile>/`` (read-only). A variant
     profile (onetool) gets its comparison with the main run's arms instead
     (:mod:`tinytools.onetool`; ``main_from``: the main run's arm tree)."""
@@ -1889,7 +1889,7 @@ def _readings(rep, strict: Arms, tagfree: Arms, seeds, test, items, sample) -> N
 
 
 def base_rule(un: Scores, sft: list[Scores], ids: list[str]):
-    """Plan 3f's rule: SFT - untrained, ours, tasks that need a call, right (paired)."""
+    """The base arm's rule, fixed before the run: SFT - untrained, ours, tasks that need a call, right (paired)."""
     from . import effects as E
 
     return E.paired("SFT", E.seed_mean([_right(x, "ours", ids) for x in sft]), "untrained",
@@ -2382,7 +2382,7 @@ def _r6a(rep, un, sft, ctl, seeds, sample, floor: dict | None = None) -> None:
                   [[a, pct(sum(sc.sample_greedy[i] for i in ids), len(ids)),
                     pct(pass_at_k(rights(sc, ids)), len(ids))] for a, sc in arms])
 
-    # the noise floor first: the untrained model drawn again, no training (T8 review B2)
+    # the noise floor first: the untrained model drawn again, no training
     rep.section("r6a: untrained -> untrained again, the noise floor")
     if floor is None:
         rep.note(f"Not measured: {FLOOR} was not scored (sft-score --untrained")

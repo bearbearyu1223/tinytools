@@ -1,4 +1,4 @@
-"""The instance terminates itself (post 10's decision H8 (b); playbook rule 5).
+"""The instance terminates itself (decided for post 10; playbook rule 5).
 
 ``selfterm.py`` runs on the instance, independent of the job and of the laptop: it
 terminates the instance at its deadline (launch + max_hours - a margin), a grace period
@@ -110,7 +110,7 @@ def test_the_key_setting_the_args_and_the_deadline():
     assert selfterm.parse_args(args).fresh == lr.SELF_FRESH_S
 
 
-# -- the grace and the heartbeat window, summed from the timeouts (T-SD review R2) ----------
+# -- the grace and the heartbeat window, summed from the timeouts ---------------------------
 
 
 def test_the_grace_and_the_heartbeat_window_cover_the_laptops_timeouts():
@@ -139,7 +139,7 @@ def test_the_grace_and_the_heartbeat_window_cover_the_laptops_timeouts():
     # heartbeat, and with a checkpoint fetch in flight at exit that heartbeat (the watchdog
     # check's touch after the fetch) lands up to ~12 min after .run/exit: the bound is last
     # heartbeat + SELF_FRESH_S + one tick, up to ~23 min after exit, not "grace after exit"
-    # (T-SDb review F3). The grace alone doesn't cover an awake laptop then; the heartbeat
+    # (a review found it). The grace alone doesn't cover an awake laptop then; the heartbeat
     # does. This line only checks the window is the shorter of the two settings.
     assert lr.SELF_FRESH_S < lr.SELF_GRACE_S
 
@@ -346,7 +346,7 @@ def test_a_heartbeat_never_defers_the_deadline_and_a_stale_one_not_the_grace(tmp
 
 
 def test_the_deadline_counts_from_the_watchdogs_start_not_from_arming(tmp_path, fake):
-    """T-SD review R1: GETs fail for longer than the deadline; it terminates anyway."""
+    """GETs fail for longer than the deadline; it terminates anyway."""
     iid = _instance(fake)
     fake.fail[("GET", "/instances/")] = [(503, {"error": {"code": "x", "message": "x"}})] * 60
     t0 = time.time()
@@ -359,7 +359,7 @@ def test_the_deadline_counts_from_the_watchdogs_start_not_from_arming(tmp_path, 
 
 
 def test_a_key_refused_after_arming_is_marked_and_cleared(tmp_path, fake):
-    """T-SD review R3: 401 on the periodic check rewrites armed (the pid kept, for the
+    """401 on the periodic check rewrites armed (the pid kept, for the
     laptop's check); an accepted call later writes armed again."""
     iid = _instance(fake)
     fake.also_accept.add(INSTANCE_KEY)
@@ -585,7 +585,7 @@ def test_the_redactor_and_doctor_know_the_instance_key(tmp_path, capsys):
     assert INSTANCE_KEY not in out and KEY not in out
 
 
-# -- the laptop's side of R1 and R3 ---------------------------------------------------------
+# -- the laptop's side: a slow start and a revoked key ----------------------------------------
 
 
 def _runner(repo, fake, tmp_path, remote_cls, env, **kw):
@@ -605,7 +605,7 @@ def _runner(repo, fake, tmp_path, remote_cls, env, **kw):
 
 
 def test_the_laptop_computes_the_deadline_just_before_starting_the_watchdog(repo, tmp_path):
-    """T-SD review R1: the copies before the start (3 s here) don't shift the deadline."""
+    """The copies before the start (3 s here) don't shift the deadline."""
     called = []
 
     class SlowCopies(LocalRemote):
@@ -628,7 +628,7 @@ def test_the_laptop_computes_the_deadline_just_before_starting_the_watchdog(repo
 
 
 def test_a_refused_key_is_said_loudly_and_the_laptop_still_terminates(repo, tmp_path):
-    """T-SD review R3, the laptop's side: the instance's key is revoked mid-run; the
+    """The laptop's side of a revoked key: the instance's key is revoked mid-run; the
     laptop's check reads 'failed: key refused', says so once, loudly, and the run goes
     on to its own terminate (the laptop is awake: it saw it)."""
     class Revoking(LocalRemote):
@@ -650,7 +650,7 @@ def test_a_refused_key_is_said_loudly_and_the_laptop_still_terminates(repo, tmp_
     assert INSTANCE_KEY not in text
 
 
-# -- R7: no separate instance key, no run (unless attended and said so) ----------------------
+# -- no separate instance key, no run (unless attended and said so) --------------------------
 
 
 def test_run_and_doctor_refuse_the_laptops_own_key_unless_told(repo, tmp_path, monkeypatch,
@@ -679,7 +679,7 @@ def test_run_and_doctor_refuse_the_laptops_own_key_unless_told(repo, tmp_path, m
 
 
 def test_a_padded_copy_of_the_laptops_key_is_the_same_key(tmp_path, capsys):
-    """T-SDb review F1: both values are stripped before they are compared, in run's
+    """Both values are stripped before they are compared, in run's
     refusal and in doctor, as the watchdog strips its key file."""
     r = lr.instance_key_refusal
     for padded in (f"{KEY} ", f" {KEY}", f"{KEY}\n", f"\t{KEY}  "):
@@ -699,8 +699,8 @@ def test_a_padded_copy_of_the_laptops_key_is_the_same_key(tmp_path, capsys):
 
 
 def test_a_runner_built_directly_refuses_the_laptops_key_before_launch(repo, tmp_path):
-    """T-SDb review F1: the refusal lives in Runner too, so a caller that builds it
-    without main() (a T7 orchestrator) can't share the laptop's key silently."""
+    """The refusal lives in Runner too, so a caller that builds it
+    without main() (an orchestrator script) can't share the laptop's key silently."""
     tl.write_exp(repo, tl.WRITES)
     with FakeLambda(KEY, boot_polls=1, term_polls=1) as fake:
         for own in (None, KEY, f"{KEY} "):
@@ -719,7 +719,7 @@ def test_a_runner_built_directly_refuses_the_laptops_key_before_launch(repo, tmp
 
 
 def test_the_instance_gets_the_stripped_key(repo, tmp_path):
-    """T-SDb review F1: what goes over SSH stdin is ``key.strip()``."""
+    """What goes over SSH stdin is ``key.strip()``."""
     sent = []
 
     class Recording(LocalRemote):

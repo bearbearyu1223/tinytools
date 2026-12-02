@@ -67,7 +67,7 @@ and any mismatch raises :class:`CaptureError`. Nothing falls back to a typed
 value. Sentences a figure states are built from parsed values (which
 arguments differ, which check passed) and raise if the values don't support
 them. A figure whose capture is missing stops the command (non-zero exit), for
-the figures added from post 9's round 5 on (``need``), so last run's PNG is never
+the figures added in post 9's later review rounds (``need``), so last run's PNG is never
 left in place under a current name.
 
 ``tinytools figures [--only NAME]`` renders them to ``figures/<name>-light.png``

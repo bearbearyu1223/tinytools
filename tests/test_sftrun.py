@@ -29,7 +29,7 @@ def test_the_main_experiment_parses_and_every_command_is_real():
     assert e.expected_hours <= e.max_hours and e.setup_record == "outputs/main/setup.json"
     parser = build_parser()
     commands = []
-    # the CUDA allocator setting first, for every command after it (T8 review B1)
+    # the CUDA allocator setting first, for every command after it
     assert e.commands[0] == f"export PYTORCH_CUDA_ALLOC_CONF={R.ALLOC_CONF}"
     for c in e.commands[1:]:
         if c == f"echo {lr.CHECKPOINT_MARK}":
@@ -51,9 +51,9 @@ def test_the_main_experiment_parses_and_every_command_is_real():
     assert [shlex.split(c)[shlex.split(c).index("--seed") + 1] for c in pairs] == ["1", "2", "3"]
     assert "--seeds 1,2,3" in e.commands[2]
     assert "--repeat" in e.commands[14] and "--seed 1" in e.commands[14]
-    # the noise floor (r6a, T8 review B2): untrained, before the first pair
+    # the noise floor (r6a): untrained, before the first pair
     assert "--untrained --noise-floor" in e.commands[6]
-    # the batch size is part of every scoring recipe (plan 3c)
+    # the batch size is part of every scoring recipe
     for c in e.commands:
         if c.split()[3:4] in (["sft-check"], ["sft-score"], ["sft-pair"]):
             assert "--batch-size 64" in c, c
@@ -169,8 +169,8 @@ def test_modes(tmp_path, quick):
     assert json.dumps(m.suffix)
 
 
-# -- T8 review fixes: pinned sets (S4), the merge check (S3), the memory step (B1),
-# -- r6a's noise floor and per-seed rows (B2, S7) ----------------------------------------
+# -- review fixes: pinned sets, the merge check, the memory step,
+# -- r6a's noise floor and per-seed rows -------------------------------------------------
 
 
 def test_the_sets_are_checked_against_the_pinned_sha256(tmp_path):

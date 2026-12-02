@@ -1,4 +1,4 @@
-"""grpo-kl32's float32 KL (T3 review F3, 2026-11-25), on a tiny random Qwen2 (CPU).
+"""grpo-kl32's float32 KL (added after a review, 2026-11-25), on a tiny random Qwen2 (CPU).
 
 Checks 1-3 and 5 of the validation asked for; check 4 (the bf16 contrast) needs the
 quick start and runs in ``tinytools grpo-kl32-check``:
@@ -273,7 +273,7 @@ class _Rep:
 
 def test_r7a_undecided_writes_nothing(tmp_path):
     """Kept the habit with a seed's kl32.json missing: no design, nothing written, an
-    earlier design file removed, and the reason printed (T3b review B1)."""
+    earlier design file removed, and the reason printed."""
     import json
 
     from tinytools import rlreport as R

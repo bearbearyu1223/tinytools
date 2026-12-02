@@ -1,10 +1,10 @@
-# Post 10's main run, seed 3 (plan 3d, 3g; H8): the start (SFT seed 3) scored, then RL seed
+# Post 10's main run, seed 3 (designed before the run): the start (SFT seed 3) scored, then RL seed
 # 3, SFT-same seed 3 and the shuffle control seed 3, each scored. Settings are
 # grpo.MAIN's (steps, lr, the step mix and max new tokens set from Milestone 1 in the
-# pre-registration commit, T-PR); every run here passes none, so the commit is the recipe.
+# pre-registration commit); every run here passes none, so the commit is the recipe.
 #   scripts/lambda.sh estimate post10-seed3, then scripts/lambda.sh run post10-seed3 --approve <USD>
 #
-# Robustness (T2 review F3-F5): grpo-train checkpoints every 10 steps (adapter, optimizer,
+# Robustness (added after a review): grpo-train checkpoints every 10 steps (adapter, optimizer,
 # step, RNG; written atomically) and asks the runner to fetch it (TINYTOOLS_FETCH_NOW);
 # with the deadline ($TINYTOOLS_DEADLINE_EPOCH) it stops cleanly before max_hours, saved,
 # exit 75. To resume: commit the fetched outputs/grpo/<run>/ (checkpoint included) and run
@@ -14,16 +14,16 @@
 # Hours (tinytools milestone1 --estimate; per seed): setup 0.4; the start scored on the
 # test sets 0.25 and its train-sample groups 0.35; RL and control, steps x s/step x 1.1
 # each; SFT-same 0.15; three arm scorings 0.25 each; grpo-kl32 on RL 0.2, run last (stage
-# 2 rule 4's float32 KL, T3 review F3; an estimate that must be measured on CUDA in the
+# 2 rule 4's float32 KL, since bf16 rounds it away; an estimate that must be measured on CUDA in the
 # first seed run); wrap-up 0.1. With the steps the caps allow: 35 s/step 160 steps 5.62 h
 # ($11.19); 45 s/step 120 steps 5.50 h; 58 s/step 90 steps 5.39 h ($10.73). Re-estimated
-# from Milestone 1's p95 (T6b) before launch. Worst case: max_hours x price, 6.0 h x $1.99
+# from Milestone 1's p95 before launch. Worst case: max_hours x price, 6.0 h x $1.99
 # = $11.94 <= cap_usd. The three seeds' expected total is $32.2-33.6 against the main
-# run's $34 (H5).
+# run's $34 (the post's budget).
 name = "post10-seed3"
 post = 10
 instance_type = "gpu_1x_a100_sxm4"   # 40 GB
-max_hours = 6.0                      # 6.0 x $1.99 = $11.94 <= cap_usd (plan 3g, H8)
+max_hours = 6.0                      # 6.0 x $1.99 = $11.94 <= cap_usd (6 h per experiment at most)
 expected_hours = 5.6                 # 35 s/step; 5.4 h at 58 s/step (fewer steps)
 cap_usd = 12
 commands = [

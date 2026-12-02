@@ -18,8 +18,8 @@ Two kinds, each with two sub-kinds:
         near miss           the same domain, another operation family's job:
                             delete_contact offered for "add Dana Lee"
 
-**Why it is built this way (T1's review, plan 3b v3.2).** In T1's set an operation
-word (delete, change, share, symbolic math) always meant "decline", and so did a
+**Why it is built this way (a review of the first version).** In the first version an
+operation word (delete, change, share, symbolic math) always meant "decline", and so did a
 request that none of the five tools could do: two rules that never read the offered
 tool scored D = +44.6 and +72.0. So the operation jobs are real tools here
 (:data:`tools.OPERATIONS`, their own registry: post 9's prompts don't change), each
@@ -50,14 +50,15 @@ splits use is skipped too (the entity holdout; their slot grids get new values h
 Each cell (stratum, offered tool, job, phrasing) shuffles its pool with its own seed;
 cells draw split by split, **test first, then dev, then train**, skipping any request
 text or (template, slots) already taken, and any task an earlier split already has
-(:func:`task_key`: the same job, slot values and tool offered; T1b review 2). So the
+(:func:`task_key`: the same job, slot values and tool offered; a review found such
+repeats). So the
 splits are disjoint, test never depends on train's size, and a pool too small for its
 demand raises. That key keeps the written date, so one date written two ways is two
 tasks, and some test calendar tasks recur in train with the date written another way
 (:func:`dated_task_key` counts them for r2a; with only 45 event days the skip can't
-be tightened; T1c review N1).
+be tightened).
 
-**Phrasing** (T1b review 4): cross-domain items for the four jobs with tricky values
+**Phrasing** (added after a review): cross-domain items for the four jobs with tricky values
 are dealt 3 : 1 explicit : tricky (:func:`phrasings_of`), as plain fits items are, so
 "call iff the values are tricky" can't separate R's two sides.
 
@@ -122,7 +123,7 @@ STRATA = (
 )
 STRATUM = {s.name: s for s in STRATA}
 
-# Sizes per split, by stratum (plan 3b v3.1/v3.2): plain 3 : 1 explicit : tricky;
+# Sizes per split, by stratum: plain 3 : 1 explicit : tricky;
 # cross-domain half executable jobs, half distractors.
 _SIZES = {
     "test": (188, 62, 250, 125, 125, 250),
@@ -176,7 +177,7 @@ def counts(records: list[dict]) -> Counter:
 # -- the step mix --------------------------------------------------------------------
 
 STEP_MIX = {tasks.CHOOSE: 40, tasks.TRICKY: 15, tasks.NO_FIT: 15, FITS: 15, NOT_FIT: 15}
-FALLBACK_MIX = {**STEP_MIX, FITS: 25}  # the gate's fallback (plan 3a): fits raised to 25
+FALLBACK_MIX = {**STEP_MIX, FITS: 25}  # the gate's fallback: fits raised to 25
 
 
 def step_mix(fits: int = 15, not_fit: int = 15) -> dict[str, int]:
@@ -246,7 +247,7 @@ STEP_OF = {"change": ("look up", "add"), "delete": ("look up",), "share": ("look
 STEP_RULE = ("same domain, and the tool offered does a direct step of the job: a "
              "look-up finds the record a change, delete or share acts on; creating "
              "a record is a step of changing one (create anew, drop the old)")
-# Cross-domain stand-ins (post 9's SUBSTITUTES and T1's): a calendar event is a fair
+# Cross-domain stand-ins (post 9's SUBSTITUTES and the first version's): a calendar event is a fair
 # reminder; a contact search finds the address an email needs.
 CROSS_EXCLUDED = {("create_calendar_event", "set_reminder"), ("search_contacts", "send_email")}
 
@@ -784,7 +785,7 @@ def post9_entities(post9: dict[str, list[dict]], splits=tuple(tasks.SPLITS)) -> 
 def task_key(job: str, slots: dict, offered: str) -> tuple[str, str]:
     """(job, slot values, tool offered): the key the generator skips on. It drops a
     date's format id (slot ``format``) but keeps the written date in ``when`` / ``day``,
-    so "on March 19" and "on 19 March" key apart (T1c review N1); the r2a report counts
+    so "on March 19" and "on 19 March" key apart; the r2a report counts
     overlaps with :func:`dated_task_key` instead. Kept as is: changing it changes the
     data. Pure."""
     return entity(job, {k: v for k, v in slots.items() if k != "format"}), offered
@@ -794,7 +795,7 @@ def record_key(t: dict) -> tuple[str, str]:
     return task_key(t["tool"], t["slots"], t["tools"][0])
 
 
-# -- the same task, a date counted once however written (T1c review N1) ------------------
+# -- the same task, a date counted once however written ----------------------------------
 
 DATED_JOBS = ("get_calendar_event", "create_calendar_event", "cancel_calendar_event",
               "update_calendar_event")
@@ -904,7 +905,7 @@ def phrasings_of(stratum: Stratum, job: str) -> list[str]:
     Cross-domain items for the four jobs with tricky values (calculator, search_contacts,
     get and create_calendar_event) come in both, 3 : 1 explicit : tricky as the fits
     side's plain items do (:func:`tricky_part`), so R's two sides of those jobs differ
-    in the tool offered and not in how the request is written (T1b review 4)."""
+    in the tool offered and not in how the request is written."""
     if stratum.subkind == CROSS and stratum.job_class == EXECUTABLE and job in TRICKY_TOOLS:
         return [EXPLICIT, TRICKY]
     return [stratum.phrasing]

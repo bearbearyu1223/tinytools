@@ -240,7 +240,7 @@ def per_thousand(mixed: int, tasks_n: int, samples: int) -> HalfUp:
 
 
 def pct(k: int, n: int) -> str:
-    """``57 of 120 (47.5%)``, the plan's format for a share (half up: 1 of 400 is 0.3%)."""
+    """``57 of 120 (47.5%)``, the post's format for a share (half up: 1 of 400 is 0.3%)."""
     return f"{k} of {n} ({share(k, n)})" if n else f"{k} of 0"
 
 

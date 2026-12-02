@@ -44,7 +44,7 @@ def test_value_in_question(options, question, found):
     assert F.value_in_question(options, question) is found
 
 
-# Regression (post 9 review, round 2): string values matched inside words, so
+# Regression (found in post 9's review): string values matched inside words, so
 # "in the question" over-counted (233 SFT, 231 control; 229 and 228 word-bounded).
 def test_en_is_not_in_a_question_that_only_contains_sentiment_and_fresh():
     # BFCL simple_python_216: language's possible answer is ["en"]; the question never

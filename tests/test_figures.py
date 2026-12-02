@@ -264,7 +264,7 @@ def test_kv_needs_the_exact_label(capsys):
         F.kv(text.splitlines(), "exact match", "t")
 
 
-# -- review round 1: two-checks note, F3 order and colours, the funnel ---------------------
+# -- review fixes: two-checks note, F3 order and colours, the funnel ---------------------
 
 def test_compared_label():
     assert F.compared_label("documents found: 1 vs 4 (different)") == "documents found: 1 vs 4"
@@ -758,7 +758,7 @@ def test_effects_renders_both_themes(tmp_path):
     assert names == ["sft-effects-light.png", "sft-effects-dark.png"]
 
 
-# -- round 5: tied-rows, decline-wording, group-shares' colour, loud failures ----------
+# -- later figures: tied-rows, decline-wording, group-shares' colour, loud failures ----------
 
 CHECK_BASE_TXT = F.OUTPUTS / "sft-check-base.txt"
 PAIR_BASE_TXT = F.OUTPUTS / "sft-pair-seed1-base.txt"
@@ -860,7 +860,7 @@ def test_decline_wording_columns_must_sum_and_claims_hold():
         F.decline_wording_caption(flat)
 
 
-def test_round5_figures_render_both_themes(tmp_path):
+def test_later_figures_render_both_themes(tmp_path):
     tr, dw = _tied(), F.parse_decline_wording(FOLLOWUP_TXT.read_text())
     names = []
     for theme in F.THEMES:

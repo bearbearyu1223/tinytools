@@ -7,7 +7,7 @@ Commands (``cli.py`` wires them):
     grpo-train     one GRPO run from a verified start: ``--arm rl`` or ``--arm control``
                    (rewards shuffled within each group); stage 2's switches ``--reward
                    partial``, ``--group 16 --prompts 8``, ``--beta 0``
-    grpo-sft-same  SFT on exactly the prompts RL seed N drew, in its order (plan 3d): reads
+    grpo-sft-same  SFT on exactly the prompts RL seed N drew, in its order: reads
                    RL seed N's run.json and takes its steps, P and mix from it,
                    refusing on any difference (start, train files, plan, logged prompts)
 
@@ -450,7 +450,7 @@ def checkpoint_problems(state: dict, expect: dict, adapter_digest: str,
 def truncate(path: Path, size: int) -> None:
     """Cut a trace file back to ``size`` bytes (what the checkpoint recorded). Refused
     (exit) when the file is shorter than that: the trace is not the one the checkpoint
-    saw, and extending it would pad it with NUL bytes (T3 review F9)."""
+    saw, and extending it would pad it with NUL bytes."""
     have = path.stat().st_size
     if have < size:
         sys.exit(f"{path} is {have} bytes, shorter than the {size} its checkpoint recorded: "
@@ -467,7 +467,7 @@ def is_oom(e: BaseException) -> bool:
 
 def longest_prompt(tok, tasks: list[dict], prompt) -> list[int]:
     """The token ids of the longest prompt among ``tasks`` (``prompt(tok, task)`` -> text;
-    ties: the first by order). The memory probe's prompt (T3 review F7)."""
+    ties: the first by order). The memory probe's prompt."""
     best: list[int] = []
     for t in tasks:
         ids = tok(prompt(tok, t), add_special_tokens=False)["input_ids"]
@@ -751,7 +751,7 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
 
 def memory_at_cap(root: Path, quick: bool, start: str, seed: int, s: G.Settings,
                   batch_size: int | None) -> dict:
-    """Plan 3f step 4: one update with every reply forced to the token cap (G x P rows of
+    """Milestone 1's step 4: one update with every reply forced to the token cap (G x P rows of
     ``max_new_tokens`` tokens drawn uniformly from the vocabulary, seeded) after the
     longest train prompt (every row; the batch pads to its longest anyway), on a fresh
     LoRA over the start; the peak memory (CUDA's peak counter; elsewhere what the backend
@@ -889,7 +889,7 @@ def update_or_relax(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device,
                     where: str) -> tuple[list, list, str]:
     """:func:`grpo_update`; if deterministic CUDA has no kernel for an op (in the
     reference pass or the update), switch to ``warn_only``, zero the gradients and redo
-    the whole update (post 9's ``train.accumulate_or_relax``, T2 review F5). The caller
+    the whole update (post 9's ``train.accumulate_or_relax``). The caller
     restores the setting at the end of the run."""
     import torch
 
@@ -1004,7 +1004,7 @@ def settings_of(run: dict) -> G.Settings:
 
 def run_ablation(run: dict, quick: bool = False) -> str:
     """Which stage-2 design a run is, **re-derived from its settings** (never from the
-    ``ablation`` field it wrote: T2b review L5); "" for the main run's settings. Raises
+    ``ablation`` field it wrote); "" for the main run's settings. Raises
     ``ValueError`` if the settings are neither, or if the recorded field disagrees."""
     got = G.ablation_name(settings_of(run), G.QUICK if quick else G.MAIN)
     if "ablation" in run and run["ablation"] != got:
@@ -1052,7 +1052,7 @@ def run_sft_same(root: Path, quick: bool, start_name: str, seed: int, checks: di
                  sentence: str, token_budget: int | None, *, tree: str = "grpo",
                  rl_tag: str = "", rows: int | None = None,
                  out_capture: Path | None = None, skip_done: bool = False) -> int:
-    """SFT-same (plan 3d): one epoch over RL seed N's prompts, in its order, one optimizer
+    """SFT-same (designed before the run): one epoch over RL seed N's prompts, in its order, one optimizer
     step per RL step (its P rows), post 9's optimizer (AdamW 2e-4, cosine over RL's
     steps, 3% warmup), a new LoRA r16 (A seeded N) on the same merged start. The steps,
     P and mix come from RL seed N's run.json; any difference refuses (``checks``: values

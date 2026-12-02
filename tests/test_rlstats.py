@@ -154,7 +154,7 @@ def test_stage2_rule_reaches_every_rule_and_every_design():
 
 
 def test_stage2_rule3_reads_only_the_c_rows():
-    # H10: D_R and D_near reading can't tell does not fire rule 3 (T3 review F6)
+    # D_R and D_near reading can't tell (expected) does not fire rule 3
     r = S.stage2_rule(S.KEPT, 900, _p5(D_R=True, D_near=True), 0.001)
     assert (r.design, r.fired) == (S.BETA0, 4)
     lines = dict(r.lines)
@@ -178,7 +178,7 @@ def test_stage2_rule4_kl_boundary_and_missing():
     assert S.stage2_rule(S.KEPT, 900, _p5(), 0.0099999).fired == 4
     assert S.stage2_rule(S.KEPT, 900, _p5(), S.KL_MOVEMENT).fired == 5  # 0.01: not under
     assert S.KL_MOVEMENT == 0.01
-    # missing fp32 KL: kept the habit is undecided (no design), never rule 5 (T3b B1)
+    # missing fp32 KL: kept the habit is undecided (no design), never rule 5
     r = S.stage2_rule(S.KEPT, 900, _p5(), float("nan"))
     assert (r.fired, r.design) == (S.UNDECIDED, None)
     assert "undecided" in S.RULE_TEXT[r.fired]

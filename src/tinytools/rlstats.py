@@ -1,4 +1,4 @@
-"""Post 10's reading rules, model-free (plan 3d, 3e, 3h, 3g): the statistics behind
+"""Post 10's reading rules, model-free (fixed before the run): the statistics behind
 ``grpo-report`` and the budget behind ``milestone1``.
 
 **Quantities** (:class:`Quantity`). Every primary is a function of per-item values (a 0/1
@@ -14,33 +14,33 @@ call, right or declined indicator, or its mean over seeds), linear in them:
 **Paired by item.** Arm a minus arm b on the same items is the quantity of the per-item
 differences (it is linear), so one resample of items serves both arms.
 
-**Bootstrap** (post 9's, plan 3d): 10,000 resamples, ``numpy.random.default_rng(0)``
+**Bootstrap** (post 9's): 10,000 resamples, ``numpy.random.default_rng(0)``
 created afresh for each comparison, 95% percentile interval. For a stratified quantity
-items are resampled **within each (stratum, side) cell** (plan 3e: "bootstrap within job
-and side"), so every resample keeps each cell's size; a plain share resamples the items.
+items are resampled **within each (stratum, side) cell** ("bootstrap within job and
+side"), so every resample keeps each cell's size; a plain share resamples the items.
 
-**Claims** (plan 3d, S1): a difference is claimed only if its interval excludes 0 **and**
+**Claims**: a difference is claimed only if its interval excludes 0 **and**
 every seed pair's own difference has the sign of the mean (:func:`signs_agree`; a pair
-at exactly 0 does not agree). **Margins** (H2, H10): against SFT-same, "matches" if the
+at exactly 0 does not agree). **Margins**: against SFT-same, "matches" if the
 interval lies inside +/- M (M = 5 points), "differs" if it excludes 0, otherwise "can't
 tell"; an interval that is both inside the margin and off 0 reads "matches, differs".
 Half-widths are printed beside every label.
 
-**The verdict** (plan 3e, two levels, evaluated in order, the first that holds is it):
-:func:`verdict`. **Stage 2's rule** (plan 3h): :func:`stage2_rule`. Rule 3's "can't tell"
+**The verdict** (two levels, evaluated in order, the first that holds is it):
+:func:`verdict`. **Stage 2's rule**: :func:`stage2_rule`. Rule 3's "can't tell"
 reads only primary 5's c+ and c- rows (on R and on the near-miss pairs,
-:data:`CANT_TELL_ROWS`; T3 review F6, 2026-11-25): D_R and D_near are expected to
-read can't tell (H10), and counting them made rules 4 and 5 unreachable. Rule 4's KL is
-**recomputed in float32** (``grpo-kl32``, :mod:`tinytools.kl32`; T3 review F3,
+:data:`CANT_TELL_ROWS`; a review's fix, 2026-11-25): D_R and D_near are expected to
+read can't tell, and counting them made rules 4 and 5 unreachable. Rule 4's KL is
+**recomputed in float32** (``grpo-kl32``, :mod:`tinytools.kl32`; a review's fix,
 2026-11-25): the exact per-token KL(policy || start) over the reply tokens of each RL
 seed's last 50 steps, averaged over the RL seeds; it fires when that is under
-:data:`KL_MOVEMENT` (0.01, the plan's placeholder). The KL training logs (bf16 on the GPU)
+:data:`KL_MOVEMENT` (0.01, a placeholder fixed before the run). The KL training logs (bf16 on the GPU)
 is printed beside it, not used: with |B| ~ 1e-5 the bf16 logged KL reads about the same
 whatever the movement (MPS bf16, ``grpo-kl32-check``); not usable for rule 4. Nor is
 Milestone 1's lr-1e-9 floor (it reads 0: an update that small is under a bf16 ulp). A
 missing fp32 KL leaves "kept the habit" undecided (no design written).
 
-**The budget** (plan 3g; T2 review F3): :func:`plan_budget` sets the main run's steps from
+**The budget**: :func:`plan_budget` sets the main run's steps from
 Milestone 1's p95 seconds per step so that (a) no experiment can be cut by its
 ``max_hours`` (6), (b) the main run's hours fit $34 and (c) stage 2's fit $15, at the
 price; the main run is one experiment per seed (start scoring, RL, SFT-same, control),
@@ -59,10 +59,10 @@ import numpy as np
 RESAMPLES = 10_000
 BOOT_SEED = 0
 LEVEL = 95
-MARGIN = 5.0  # M = X = 5 points (H2)
+MARGIN = 5.0  # M = X = 5 points (fixed before the run)
 KL_MOVEMENT = 0.01  # stage 2 rule 4: fp32 KL from the start, last 50 steps (placeholder)
 THIN_GROUPS = 200  # stage 2 rule 3: the gate (2026-11-25; Milestone 1 gave 228 at 170 steps)
-GATE = 200  # Milestone 1's gate: expected informative one-tool-fits groups (H3)
+GATE = 200  # Milestone 1's gate: expected informative one-tool-fits groups (fixed before the run)
 ALREADY_CALLS = 0.80  # the branch table: the start already calls on our one-tool fits
 
 PLUS, MINUS = "+", "-"
@@ -245,7 +245,7 @@ def margin_label(d: Diff, m: float = MARGIN) -> str:
     return CANT_TELL
 
 
-# -- the verdict (plan 3e) -------------------------------------------------------------------
+# -- the verdict -----------------------------------------------------------------------------
 
 READ_TOOL = "read the tool"
 READS_APP = "reads the app, not the operation"
@@ -277,7 +277,7 @@ class Verdict:
 
 
 def verdict(v: VerdictInputs) -> Verdict:
-    """Plan 3e's verdicts, in order; the first that holds is returned, with every
+    """The verdicts, as fixed before the run, in order; the first that holds is returned, with every
     condition it read (printed as yes / no)."""
     near_rl = v.d_near_rl[1] > 0 and all(x > 0 for x in v.d_near_rl[3])
     near_up = v.d_near_change.lo > 0 and v.d_near_change.agree
@@ -304,12 +304,12 @@ def verdict(v: VerdictInputs) -> Verdict:
     return Verdict(INCONCLUSIVE, conds)
 
 
-# -- stage 2's rule (plan 3h) ---------------------------------------------------------------
+# -- stage 2's rule --------------------------------------------------------------------------
 
 PARTIAL, G16, BETA0 = "partial", "g16", "beta0"
 
 
-# primary 5's rows rule 3's "can't tell" reads (T3 review F6): c+ and c- of RL - SFT-same,
+# primary 5's rows rule 3's "can't tell" reads: c+ and c- of RL - SFT-same,
 # on R and on the near-miss pairs, as r5b prints them. D_R and D_near are not read.
 CANT_TELL_ROWS = ("c+ on R", "c- on R", "c+ near", "c- near")
 
@@ -331,7 +331,7 @@ def _kl_text(x: float) -> str:
 def stage2_rule(verdict_name: str, gate_groups: float, primary5: dict[str, str],
                 kl32_last50: float, kl_logged: float = math.nan,
                 movement: float = KL_MOVEMENT, thin: float = THIN_GROUPS) -> Stage2:
-    """The first rule that fires wins (plan 3h). ``primary5``: primary 5's readings on the
+    """The first rule that fires wins. ``primary5``: primary 5's readings on the
     one-tool test, row -> :func:`margin_label`; only :data:`CANT_TELL_ROWS` count for rule 3
     (the rest are printed, marked not read); all four must be there (ValueError
     otherwise: a renamed row would read nothing). ``kl32_last50``: the RL seeds' mean
@@ -384,13 +384,13 @@ RULE_TEXT = {UNDECIDED: "undecided: kept the habit, but rule 4's fp32 KL is miss
 
 def expected_groups(mixed_share: float, weight: int, total_weight: int, prompts: int,
                     steps: int) -> float:
-    """Expected informative one-tool-fits groups over a run (plan 3a): mixed share x
+    """Expected informative one-tool-fits groups over a run: mixed share x
     the kind's share of the mix x P x steps."""
     return mixed_share * weight / total_weight * prompts * steps
 
 
 def lr_pick(right: dict[float, int], tie: int = 4, default: float = 1e-5) -> tuple[float, str]:
-    """Plan 3f: the higher dev reward wins; a difference under ``tie`` dev tasks is a
+    """The rule fixed before Milestone 1: the higher dev reward wins; a difference under ``tie`` dev tasks is a
     tie, and a tie goes to ``default``. ``right``: lr -> dev tasks rewarded (of the same
     280). Returns (lr, why)."""
     (a, ra), (b, rb) = sorted(right.items())
@@ -411,20 +411,20 @@ def quantile(xs: list[float], q: float) -> float:
     return v[lo] + (v[hi] - v[lo]) * (pos - lo)
 
 
-# -- the budget (plan 3g, T2 review F3) ------------------------------------------------------
+# -- the budget ------------------------------------------------------------------------------
 
 PRICE = 1.99  # $/h, gpu_1x_a100_sxm4 (the ledger's price; the runner reads the live one)
-MAX_HOURS = 6.0  # per experiment (H8; plan 3g)
+MAX_HOURS = 6.0  # per experiment (the post's budget)
 RESERVE_H = 10 / 60  # the runner's reserve before max_hours (lambda_run.RESERVE_S)
 SETUP_H = 0.4  # launch, boot, uv sync, downloads (post 9's runs: ~0.1-0.4 h)
-SCORING_H = 0.25  # one model on ours test + one-tool test + BFCL eval, greedy (plan 3g)
+SCORING_H = 0.25  # one model on ours test + one-tool test + BFCL eval, greedy
 GROUPS_H = 0.35  # the start's train-sample groups, 700 tasks x 8 at T = 1
 SFT_SAME_H = 0.15
 WRAP_H = 0.1  # report, last fetch, terminate
-# grpo-kl32 on RL seed N (T3 review F3): the start loaded and upcast, then two float32
+# grpo-kl32 on RL seed N: the start loaded and upcast, then two float32
 # forwards (no TF32: ~19.5 TFLOP/s peak on an A100) over the last 50 steps' 800 groups:
 # each prompt once (~500 tokens) and its 8 replies (Milestone 1: median 29, p95 69 reply
-# tokens), ~5-10 min plus loading (the T3b review's FLOP estimate). Not measured on CUDA:
+# tokens), ~5-10 min plus loading (a review's FLOP estimate). Not measured on CUDA:
 # it must be measured in the first seed run (its capture's wall time) and this re-read.
 KL32_H = 0.2
 MAIN_CAP = 34.0

@@ -417,7 +417,7 @@ def test_dropped_rows_leave_both_arms():
 # -- the files, pinned ------------------------------------------------------------
 
 ROOT = Path(__file__).resolve().parents[1]
-# Re-pinned after the review round 1 drops (fd99c4190): 14 rows out of both arms.
+# Re-pinned after a review's drops (fd99c4190): 14 rows out of both arms.
 PINNED_SHA256 = {
     "real": "2cf7f25a4545d4d01dfa3c2f5d678c5d9194e20724ca417d2464b31cbdf1cdb8",
     1: "1a8b98c21361edc3dcc3d0e37e238b74c97e43d2dfc37c7a4f58ea83f1ec5f7f",

@@ -11,8 +11,8 @@ publishing if someone else can rerun it from what's written down.
 > terminate is refused while a VM boots, 429 rate limits, `unhealthy` and `preempted`
 > statuses, a new instance missing from the list for a while, redirects, and answers cut
 > off mid-body. Not yet run against real Lambda. Milestone 0 is its first real run: fix
-> this page where reality differs. The instance's self-termination (rule 5; post 10's
-> decision H8 (b), 2026-11-24; spend-safety review fixes the same day) is tested against
+> this page where reality differs. The instance's self-termination (rule 5; decided for
+> post 10 on 2026-11-24; spend-safety review fixes the same day) is tested against
 > the same fake (`tests/test_lambda_selfterm.py`) and has not yet run on a real instance
 > either: the first real run follows the checklist in "The first real run" below.
 
@@ -50,8 +50,8 @@ while it terminates, and the whole flow is tested against a fake API.
    Nothing else is redacted: the SSH key's *name* at Lambda is not a secret, and scrubbing a
    short name like `h100` would garble every line containing it.
 
-   **The instance gets an API key for the run, so it can terminate itself** (post 10's
-   decision H8 (b): a laptop that sleeps must not leave an instance billing). Which key:
+   **The instance gets an API key for the run, so it can terminate itself** (decided for
+   post 10: a laptop that sleeps must not leave an instance billing). Which key:
    either `LAMBDA_INSTANCE_API_KEY`, a second key made in the dashboard for this alone, or a
    copy of the laptop's own `LAMBDA_API_KEY`. Without a separate key (or with the same
    value as `LAMBDA_API_KEY`, compared after stripping spaces) `run` refuses (exit 2,
@@ -339,12 +339,12 @@ grace after the list ends, or 10 minutes after its last heartbeat if that is lat
 
 ## The first real run
 
-Nothing of rule 5 has met real Lambda yet. Before any unattended run (T7), on the cheapest
+Nothing of rule 5 has met real Lambda yet. Before any unattended post 10 run, on the cheapest
 instance type, check each of these and fix this page (and `selfterm.py`) wherever reality
-differs. Every check uses the key arrangement T7 will use: with sharing (the plan as of
+differs. Every check uses the key arrangement those runs will use: with sharing (as decided on
 2026-11-24), `--share-laptop-key` on each `doctor` and `run`; with a separate key, no flag.
 
-1. `scripts/lambda.sh doctor` passes with T7's arrangement: with `--share-laptop-key`, it
+1. `scripts/lambda.sh doctor` passes with that arrangement: with `--share-laptop-key`, it
    reports `LAMBDA_INSTANCE_API_KEY: not set; --share-laptop-key`; with a separate key, it
    is set, differs from `LAMBDA_API_KEY`, and the API answers it.
 2. `run` prints `self-termination armed on the instance (<key setting>, ...)`, naming
@@ -359,8 +359,8 @@ differs. Every check uses the key arrangement T7 will use: with sharing (the pla
    `terminated`. Read the watchdog's log (`~/.tinytools-selfterm/log.txt`, copied into the
    run's `log.txt` by the cleanup) for the HTTP codes it saw.
 6. A kill test: an experiment whose only command is `sleep 60`, on the cheapest instance
-   (`experiments/post10-killtest.toml`), run **with the key T7 will use** (with
-   `--share-laptop-key` if T7 shares; with `LAMBDA_INSTANCE_API_KEY` if not). Once `self-termination armed` is
+   (`experiments/post10-killtest.toml`), run **with the key those runs will use** (with
+   `--share-laptop-key` if they share; with `LAMBDA_INSTANCE_API_KEY` if not). Once `self-termination armed` is
    printed and the job runs, `kill -9` the runner (its pid, not Ctrl-C: no cleanup may run).
    The dashboard should show the instance terminated about the grace (15 minutes, plus up
    to a 15 s tick and up to one 5-minute check call, 82 s at its worst, about 262 s if Lambda answers 429s slowly) after the `sleep`
@@ -370,7 +370,7 @@ differs. Every check uses the key arrangement T7 will use: with sharing (the pla
    (the experiment file budgets 0.7 h with boot and setup, `max_hours` 1.0).
 7. The instance's key can terminate, not just read. Arming and `doctor` only prove it can
    read (`GET /instances`); a read-only key would arm, pass `doctor`, and fail only at the
-   watchdog's terminate. The kill test (6) is what proves the key T7 uses may terminate.
+   watchdog's terminate. The kill test (6) is what proves the key those runs use may terminate.
    (`doctor` has no cheap way to prove it without terminating something: Lambda's answer
    to a terminate of an id that doesn't exist, by a key without the right, is unknown, so
    it is left to the kill test.) With a separate key only: on an attended run (the laptop

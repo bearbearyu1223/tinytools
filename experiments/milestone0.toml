@@ -1,4 +1,4 @@
-# Milestone 0 (post 9, plan 3a): the Qwen2.5 instruct models on the dev split (a base
+# Milestone 0 (post 9): the Qwen2.5 instruct models on the dev split (a base
 # model only if the rule reaches it; 0.5B base not at all), the rule's verdict, one greedy
 # pass run twice, and a LoRA-vs-full training-step probe. Generation: the batched engine
 # (tinytools.engine), 64 sequences per batch on CUDA.

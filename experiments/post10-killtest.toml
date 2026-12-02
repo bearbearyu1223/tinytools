@@ -1,5 +1,5 @@
-# The first real run's kill test (docs/lambda-playbook.md, "The first real run", item 6;
-# T-SDb review F4): before any unattended post 10 run, on the cheapest instance type.
+# The first real run's kill test (docs/lambda-playbook.md, "The first real run", item 6,
+# added after a spend-safety review): before any unattended post 10 run, on the cheapest instance type.
 #   scripts/lambda.sh estimate post10-killtest   (lists the types: put the cheapest here)
 #   scripts/lambda.sh run post10-killtest --approve <USD>
 # Once "self-termination armed" is printed and the sleep is running, kill -9 the runner
@@ -7,8 +7,9 @@
 # about 15 minutes (the grace, plus up to a 15 s tick and one 5-minute check call) after
 # the sleep ends; the watchdog's log says "the command list ended and the laptop has not
 # terminated the instance"; `scripts/lambda.sh list` shows nothing up; the ledger row is
-# charged the worst case. Use the instance key T7 will use (LAMBDA_INSTANCE_API_KEY, not
-# --share-laptop-key), and revoke it mid-run once on an attended run (F4) to see
+# charged the worst case. Use the instance key the unattended runs will use
+# (LAMBDA_INSTANCE_API_KEY, not --share-laptop-key), and revoke it mid-run once on an
+# attended run to see
 # "LAMBDA REFUSES THE INSTANCE'S KEY".
 # Hours: setup (~0.2-0.4) + 1 minute + the 15-minute grace = ~0.7 h; max_hours 1.0.
 # The fetch pattern matches nothing (the runner is killed before it fetches; a normal end

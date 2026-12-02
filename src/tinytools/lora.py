@@ -10,7 +10,7 @@ model is the base model until the first step. :func:`inject_lora` freezes the
 whole model first (embeddings, norms and LM head included), so the only
 trainable tensors are the adapters it adds.
 
-**Precision (post 9's T8 spec).** ``A`` and ``B`` are float32 whatever the base
+**Precision (post 9's pre-registered SFT settings).** ``A`` and ``B`` are float32 whatever the base
 weights are (bf16 on the GPU), so their gradients and the optimizer's state, made in
 the parameters' dtype, are float32 too: an Adam step of ~1e-4 against an ``A``
 entry of ~0.03 would round away in bf16. The two matmuls of the low-rank path run
@@ -28,7 +28,7 @@ seed gives the same adapters on a Mac and on a GPU.
 ``W + (alpha / r) B A`` computed in float32 and cast to the weight's dtype once,
 so the merged model runs through the batched engine like any other.
 
-**Embedding rows (post 9's base arm, plan 3f).** In Qwen2.5 base, ``<|im_start|>``,
+**Embedding rows (post 9's base arm).** In Qwen2.5 base, ``<|im_start|>``,
 ``<|im_end|>``, ``<tool_call>`` and ``</tool_call>`` have the same embedding, and the
 embedding is tied to the output head, so from any hidden state "end the turn" and
 "start a call" score the same and no LoRA update can separate them.
@@ -57,7 +57,7 @@ __all__ = ["LoRALinear", "inject_lora", "trainable_parameters", "ATTENTION_MLP",
            "ADAPTER_DTYPE", "adapter_state", "merge_into", "save_adapter", "load_adapter",
            "RowDelta", "inject_rows", "merge_rows", "split_rows", "ROWS_DELTA", "ROWS_IDS"]
 
-# Qwen2's attention and MLP projections: "attention + MLP" in the plan.
+# Qwen2's attention and MLP projections: "attention + MLP" in the run's design.
 ATTENTION_MLP = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 ADAPTER_DTYPE = torch.float32
 
@@ -302,7 +302,7 @@ def randomize_b(wrapped: dict[str, LoRALinear], scale: float,
                 generator: torch.Generator) -> None:
     """Every ``B`` set to ``scale`` x a standard normal draw (on the CPU from
     ``generator``, in module order, then moved): an adapter whose merge can be wrong in
-    a way B = 0 hides (sft-check's merge check, T8 review S3)."""
+    a way B = 0 hides (sft-check's merge check, added after a review)."""
     for m in wrapped.values():
         b = torch.randn(tuple(m.B.shape), generator=generator, dtype=torch.float32) * scale
         m.B.copy_(b.to(m.B.dtype).to(m.B.device))

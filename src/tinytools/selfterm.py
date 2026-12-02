@@ -1,6 +1,6 @@
 """The instance's own watchdog: it terminates the instance through Lambda's API, so a
-laptop that sleeps, loses its network or dies can't leave it billing (post 10's
-decision H8 (b); ``docs/lambda-playbook.md``, rule 5).
+laptop that sleeps, loses its network or dies can't leave it billing (decided for
+post 10; ``docs/lambda-playbook.md``, rule 5).
 
 The runner (``lambda_run.Runner._arm``) copies this file to the instance, sends the
 API key over SSH *stdin* into a 0600 file outside the repo copy, and starts it

@@ -113,8 +113,8 @@ SSH_CONNECT_S = 10  # ssh's ConnectTimeout
 SSH_CHECK_TIMEOUT_S = 30  # the short ssh steps: ready, watchdog check, remove_key
 POLL_TIMEOUT_S = 60  # one poll of the job
 STOP_SSH_S = 30  # stop()'s ssh timeout beyond its STOP_WAIT_S
-POST_CAP_USD = 50.0  # the plan's cap per post, summed over the post's experiments
-# The instance's own watchdog (selfterm.py; H8 (b)): it terminates the instance at
+POST_CAP_USD = 50.0  # the budget's cap per post, summed over the post's experiments
+# The instance's own watchdog (selfterm.py; playbook rule 5): it terminates the instance at
 # launch + max_hours - SELF_MARGIN_S, SELF_GRACE_S after the command list ends (the
 # laptop's time to fetch and terminate first; longer while the laptop's heartbeat is
 # younger than SELF_FRESH_S), or if the commands never start.
@@ -123,7 +123,7 @@ SELF_DIR = ".tinytools-selfterm"  # in the instance's home, outside the repo cop
 # 844 s), counted from .run/exit. It alone covers an awake laptop only when no fetch is
 # in flight at exit: a checkpoint fetch that runs past .run/exit pushes the laptop's
 # terminate later than the grace, and there the heartbeat (SELF_FRESH_S after the last
-# touch) is what keeps the watchdog off it (T-SDb review F3). A dead laptop's bound is
+# touch) is what keeps the watchdog off it. A dead laptop's bound is
 # its last heartbeat + SELF_FRESH_S + one tick: up to ~23 min after exit with a
 # checkpoint fetch in flight at exit, not "grace after exit"
 SELF_GRACE_S = 900
@@ -161,7 +161,7 @@ class Interrupted(BaseException):
     A ``BaseException``, as ``KeyboardInterrupt`` is, so the run phase's broad ``except
     Exception`` handlers (a poll's network blip, a checkpoint fetch) can't swallow it:
     a SIGTERM landing inside ``remote.poll`` used to be logged as "poll failed" and the
-    run went on, billing until the deadline (T1 review 3). Cleanup ignores the signals
+    run went on, billing until the deadline (a review found it). Cleanup ignores the signals
     before it starts, so its guarded steps never see one."""
 
 
@@ -295,7 +295,7 @@ def describe_env(env: dict[str, str]) -> list[str]:
 def instance_key(env: dict[str, str]) -> tuple[str, str]:
     """(setting name, value) of the key the instance's watchdog gets: the separate
     :data:`INSTANCE_KEY_ENV` if set, else ``LAMBDA_API_KEY``. Stripped, as the watchdog
-    strips its key file: the value compared is the value sent (T-SDb review F1). Pure."""
+    strips its key file: the value compared is the value sent. Pure."""
     own = env.get(INSTANCE_KEY_ENV, "").strip()
     if own:
         return INSTANCE_KEY_ENV, own
@@ -325,7 +325,7 @@ def api_call_worst_s() -> float:
 
 def laptop_worst_path_s() -> float:
     """From ``.run/exit`` to the laptop's terminate request, the laptop awake and every
-    step at its own timeout (T-SD review R2): the 5-minute checks just after a poll
+    step at its own timeout: the 5-minute checks just after a poll
     (instance status, watchdog), the sleep, a poll that times out, the sleep, the poll
     that sees the exit, stop (after a failure), fetch, remove_key, and
     terminate_and_confirm's status read before its first terminate. ``SELF_GRACE_S``
@@ -361,7 +361,7 @@ def instance_key_refusal(env: dict[str, str], share_laptop_key: bool) -> str | N
     """Why ``run`` must not start: the instance would hold the laptop's own key
     (:data:`INSTANCE_KEY_ENV` unset, or the same value) and ``--share-laptop-key`` wasn't
     given. Both values are stripped first: a padded copy of the laptop's key is the
-    same key to Lambda (T-SDb review F1). ``None``: go on. Pure."""
+    same key to Lambda. ``None``: go on. Pure."""
     own = env.get(INSTANCE_KEY_ENV, "").strip()
     if share_laptop_key or (own and own != env.get("LAMBDA_API_KEY", "").strip()):
         return None
@@ -808,7 +808,7 @@ echo $? > .run/exit.tmp && mv .run/exit.tmp .run/exit
 # restarted: no exit code will ever come). The exit file is read again after the liveness
 # check, since job.sh writes it just before it ends.
 # Every poll first touches the laptop's heartbeat (HEARTBEAT): while it is fresh, the
-# instance's watchdog waits for the laptop instead of terminating (T-SD review R2).
+# instance's watchdog waits for the laptop instead of terminating.
 POLL_SCRIPT = (f"cd {REMOTE_DIR} || exit 1; touch {HEARTBEAT} 2>/dev/null; "
                "if [ -f .run/exit ]; then cat .run/exit; "
                'elif kill -0 "$(cat .run/pid 2>/dev/null)" 2>/dev/null; then echo running; '
@@ -964,7 +964,7 @@ class SSHRemote:
         (the watchdog deletes it as soon as it has read it; this covers a watchdog that
         never started). ``args()`` builds the watchdog's command line immediately before
         the ssh command that starts it, so its ``--deadline-in`` is computed after the
-        two copies (T-SD review R1)."""
+        two copies."""
         def step(command: str, stdin: str) -> None:
             r = self._ssh(command, timeout, stdin=stdin)
             if r.returncode:
@@ -1024,7 +1024,7 @@ class SSHRemote:
         marker of the last fetch that completed: ``find -cnewer``, the inode's change time,
         which a write and also a rename into place update (a file written whole and
         renamed keeps the temporary file's mtime). Replaces the skip by size, which kept a
-        stale copy of a file rewritten at the same size (T8 review S6). GNU and BSD find.
+        stale copy of a file rewritten at the same size (a review found it). GNU and BSD find.
         Returns (listed, copied)."""
         t0 = time.time()
         prev = f".run/fetch-{int(since)}" if since is not None else ""
@@ -1145,7 +1145,7 @@ class Runner:
         self.self_check_s, self.self_retry_s = self_check_s, self_retry_s
         self.self_fresh_s = self_fresh_s
         # the instance may hold a copy of LAMBDA_API_KEY only when told (--share-laptop-key):
-        # checked in preflight, before launch, and again in _arm (T-SDb review F1)
+        # checked in preflight, before launch, and again in _arm
         self.share_laptop_key = share_laptop_key
         self._cleaning = False  # set first in run()'s finally: the handlers then do nothing
         self.redact = api.redact
@@ -1251,8 +1251,8 @@ class Runner:
             except Exception as e:  # noqa: BLE001 - every failure ends in the same cleanup
                 st.status = f"failed: {type(e).__name__}: {e}"
         except (KeyboardInterrupt, Interrupted) as e:
-            # a first signal that landed inside one of the except bodies above (T-SDb
-            # review F2): it must not leave run() past the EXIT 3 check below. The handler
+            # a first signal that landed inside one of the except bodies above (a review
+            # found the case): it must not leave run() past the EXIT 3 check below. The handler
             # ignored all three signals before it raised, so nothing interrupts this body
             st.status = ("interrupted (Ctrl-C)" if isinstance(e, KeyboardInterrupt)
                          else f"interrupted ({e})")
@@ -1276,10 +1276,10 @@ class Runner:
         all three *before* it raises, so a second signal (``kill`` twice, a supervisor
         that retries, Ctrl-C pressed again) landing before :meth:`_cleanup` has set
         SIG_IGN itself can't raise out of ``run()``'s ``finally`` and skip the
-        termination (T1b review 6). Once ``run()``'s ``finally`` has begun
+        termination. Once ``run()``'s ``finally`` has begun
         (``_cleaning``, its first statement), a handler returns without raising, so a
         first signal landing before ``_cleanup``'s own SIG_IGN can't skip the cleanup
-        either (T-SD review R4). SIGINT raises ``KeyboardInterrupt``, as before, so its
+        either. SIGINT raises ``KeyboardInterrupt``, as before, so its
         status ("interrupted (Ctrl-C)") and exit code are unchanged; SIGTERM and SIGHUP
         raise :class:`Interrupted`. ``_cleanup`` restores the old handlers."""
         def ignore_signals() -> None:
@@ -1499,7 +1499,7 @@ class Runner:
         def args() -> list[str]:
             # called by remote.arm just before the ssh command that starts the watchdog,
             # whose clock starts at the top of its main(): the deadline is not shifted
-            # by the two copies before it (T-SD review R1)
+            # by the two copies before it
             deadline_in = end - time.time()
             st.self_term["deadline_in_s"] = round(max(1.0, deadline_in))
             return watchdog_args(instance_id=st.instance_id, api=self.api.base,

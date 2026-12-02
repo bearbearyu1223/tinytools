@@ -1,4 +1,4 @@
-"""The runner's spend safety (review tinytools-runner-review-1, findings 1-4 and 6-15),
+"""The runner's spend safety (the first spend-safety review's findings),
 against the fake API's realistic modes. Nothing here talks to Lambda."""
 
 import io
@@ -182,7 +182,7 @@ def test_a_404_for_an_instance_never_seen_is_not_taken_as_gone():
 
 def test_an_id_named_in_terminates_answer_is_gone_at_its_next_404():
     """Lambda's terminate answer lists the Instance objects it is terminating: such an
-    id has been shown, so a 404 afterwards means it has left the API (round 2, R2-2)."""
+    id has been shown, so a 404 afterwards means it has left the API (the second review)."""
     with FakeLambda(KEY, boot_polls=1, term_polls=10**9) as fake:
         iid = fake._create({"name": "tinytools-demo-x", "region_name": "us-east-1",
                             "instance_type_name": H100}, hidden=10**6)

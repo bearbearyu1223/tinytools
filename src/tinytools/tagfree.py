@@ -1,10 +1,10 @@
-"""The tag-free reading of a reply: calls written as bare JSON count as calls (plan 3f).
+"""The tag-free reading of a reply: calls written as bare JSON count as calls.
 
 The strict reading (every report so far) sees a call only inside
 ``<tool_call>`` ... ``</tool_call>`` tags. The untrained Qwen2.5-1.5B base model
 cannot emit those tags (their embedding rows are untrained), but often writes the
 call itself as bare JSON, e.g. ``{"name": "calculator", "arguments": {...}}``
-followed by unrelated text to the token cap (T9e review S1). The tag-free reading
+followed by unrelated text to the token cap. The tag-free reading
 counts such calls, by this rule:
 
 1. If the reply contains a ``<tool_call>`` tag, the tag-free reading is the strict

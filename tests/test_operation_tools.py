@@ -188,7 +188,7 @@ def test_a_state_tool_is_compared_on_the_whole_state():
     assert one != other and one[0] == other[0]  # calendar the same, documents differ
 
 
-# -- T1b review 3 and 5: wrong calls that passed, right calls that failed -------------
+# -- review fixes: wrong calls that passed, right calls that failed -------------------
 
 
 @pytest.mark.parametrize("given", ["x^2 + 3x", "x^2 + 3x - 99", "x^2 + 3x + 6"])

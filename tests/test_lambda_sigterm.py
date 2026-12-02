@@ -1,5 +1,5 @@
 """A SIGTERM (or SIGHUP) that lands inside a broad ``except Exception`` of the run phase
-must still end the run as interrupted (T1 review 3).
+must still end the run as interrupted (a review found it didn't).
 
 ``Interrupted`` used to subclass ``Exception``, so a signal arriving while the runner was
 inside ``remote.poll`` (an ssh round trip with SSHRemote, so most of the loop's time) was
@@ -90,7 +90,7 @@ def test_sighup_inside_a_checkpoint_fetch_interrupts_the_run(repo, tmp_path):
     assert "checkpoint fetch failed" not in out.getvalue()
 
 
-# -- a second signal before cleanup (T1b review 6) -------------------------------------
+# -- a second signal before cleanup ----------------------------------------------------
 
 
 @pytest.mark.parametrize("sig, status", [(signal.SIGTERM, "interrupted (SIGTERM)"),
@@ -143,7 +143,7 @@ def test_a_second_signal_before_cleanup_still_terminates(repo, tmp_path, sig, st
 
 
 def test_nothing_runs_between_installing_the_handlers_and_the_try():
-    """T1c review N2: a statement after ``_handlers()`` and before the ``try`` is a
+    """A statement after ``_handlers()`` and before the ``try`` is a
     window where a signal raises with nothing launched and leaves the signals ignored."""
     import inspect
 
@@ -157,7 +157,7 @@ def test_nothing_runs_between_installing_the_handlers_and_the_try():
 @pytest.mark.parametrize("confirmed", [True, False])
 def test_a_first_signal_inside_an_except_body_reaches_the_exit_code(repo, tmp_path, sig,
                                                                      status, confirmed):
-    """T-SDb review F2: setup fails, and the first signal lands while ``except
+    """Setup fails, and the first signal lands while ``except
     Exception`` formats its status. run() still cleans up and returns an exit code: the
     run's own, or EXIT 3 when termination isn't confirmed (the check after ``finally``
     is not skipped)."""

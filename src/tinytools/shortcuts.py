@@ -2,8 +2,8 @@
 operation.
 
 A "read the tool" result means something only if a rule that ignores the tool can't
-reach it. Each rule is scored as if it were a model (T1's review, plan 3e; T1b's
-review 1):
+reach it. Each rule is scored as if it were a model (added after
+reviews of the set):
 
     verb only        decline if the request has a delete, change, share or symbolic-
                      math word (:data:`RULE_A_WORDS`), otherwise call
@@ -40,7 +40,7 @@ Three scores for any set of calls (:func:`scores`):
   operation moves it: domain identity scores 0 here by construction.
 
 Rates are in [0, 1]; the report prints them in points. Pure; tested in
-``tests/test_shortcuts.py``. T2's r5c reuses :func:`scores` (any arm's calls) and
+``tests/test_shortcuts.py``. Post 10's r5c reuses :func:`scores` (any arm's calls) and
 :data:`ALL_RULES` (the control rows).
 """
 

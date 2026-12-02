@@ -10,15 +10,15 @@ rule 4's float32 KL); BFCL's references read from
 post 9's saved replies (untrained Instruct, ``runs/2026-11-23-main``; the one-tool rerun,
 ``runs/2026-11-24-onetool``), on the same items. Every scoring must cover the same items
 in the same order (refused otherwise). The stage-2 design of any run is re-derived from
-its settings (T2b review L5).
+its settings, never read from the field the run wrote.
 
-**Readings** (plan 3d, 3e; :mod:`tinytools.rlstats`): strict (a call needs the tags);
+**Readings** (fixed before the run; :mod:`tinytools.rlstats`): strict (a call needs the tags);
 per-item values are seed means; paired by item; bootstrap 10,000, seed 0, 95%, within
 (job or family, side) for the stratified quantities; a claim needs the interval off 0 and
 every seed pair's sign. Primary 5 (RL - SFT-same) reads "matches / differs / can't tell"
-at M = 5 points, on D_R and D_near and on c+ and c- separately (H10). The verdict and
+at M = 5 points, on D_R and D_near and on c+ and c- separately. The verdict and
 the stage-2 rule are printed only with seeds 1-3 of every arm (quick mode prints them
-for a pipeline check, labelled so). **Sensitivity (T1d review F1):** D_R and D_near again
+for a pipeline check, labelled so). **Sensitivity (added after a review):** D_R and D_near again
 without the one-tool test items whose whole task (job, values with the date counted once,
 tool offered) is in one-tool train (73 on the test set), which memorization could only
 inflate.
@@ -136,7 +136,7 @@ def side(t: dict) -> str:
 
 def quantities(ours: list[dict], one: list[dict], bfcl: list[dict],
                drop: set[str] = frozenset()) -> dict[str, Q]:
-    """Every primary's quantity (plan 3e), on the tasks as scored. ``drop``: one-tool
+    """Every primary's quantity, on the tasks as scored. ``drop``: one-tool
     item ids left out (the sensitivity row). Pure."""
     out: dict[str, Q] = {}
 
@@ -181,7 +181,7 @@ COMPARISONS = (("rl", "start"), ("control", "start"), ("rl", "control"), ("rl", 
 
 def repeat_ids(test: list[dict], train: list[dict]) -> set[str]:
     """One-tool test items whose whole task (job, values with the date counted once,
-    tool offered) is in one-tool train (T1d review F1). Pure."""
+    tool offered) is in one-tool train. Pure."""
     keys = {ot.dated_record_key(t) for t in train}
     return {t["id"] for t in test if ot.dated_record_key(t) in keys}
 

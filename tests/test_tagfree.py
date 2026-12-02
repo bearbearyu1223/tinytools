@@ -1,4 +1,4 @@
-"""The tag-free reading (plan 3f, T9e review S1): the extractor, scoring through the
+"""The tag-free reading: the extractor, scoring through the
 strict checkers, and sft-report's strict output unchanged."""
 
 import dataclasses
@@ -154,7 +154,7 @@ def test_bfcl_judge_on_the_tag_free_reading():
 def test_milestone0_base_replies():
     """Every saved base reply: tagless, and the reading never turns a non-call into
     anything but a call that starts the reply. 32 of 160 dev call tasks' first line is
-    call JSON (T9e S1); the extractor finds a call on at least those."""
+    call JSON; the extractor finds a call on at least those."""
     rows = [json.loads(x) for x in M0_BASE.read_text(encoding="utf-8").split("\n") if x]
     greedy = [r for r in rows if r["pass"] == "greedy"]
     assert all("<tool_call>" not in r["reply"] for r in rows)
