@@ -493,7 +493,7 @@ def max_steps(exps: list[Experiment], s_per_step: float, hours: float, per_run: 
 def plan_budget(s_per_step: float, price: float = PRICE, working: int = 200) -> Budget:
     """Steps from the p95 s/step (module doc), at most the working figure (200)."""
     main, st2 = main_experiments(), stage2_experiments()
-    limits = (("working figure (plan 3c)", working),
+    limits = (("working figure", working),
               (f"max_hours {MAX_HOURS:g} per experiment",
                max_steps(main + st2, s_per_step, MAX_HOURS - RESERVE_H, True)),
               (f"main run within ${MAIN_CAP:g}", max_steps(main, s_per_step,

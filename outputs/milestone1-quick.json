@@ -65,7 +65,7 @@
     ],
     "floor": 0.0,
     "exit": 0,
-    "note": "not a rounding floor (update below a bf16 ulp); stage-2 rule 4 is set at T-PR"
+    "note": "not a rounding floor (update below a bf16 ulp); stage-2 rule 4 is set at pre-registration"
   },
   "lr_runs": {
     "lr1e-5": {
@@ -89,7 +89,7 @@
       "rows": 32,
       "reply_tokens": 96,
       "prompt_tokens": 750,
-      "seconds": 48.25772454199614,
+      "seconds": 48.52622754208278,
       "bytes": 2120207872,
       "measure": "memory (MPS: current, at the end)",
       "oom": null
@@ -117,7 +117,7 @@
     "steps": 20,
     "limits": [
       [
-        "working figure (plan 3c)",
+        "working figure",
         200
       ],
       [

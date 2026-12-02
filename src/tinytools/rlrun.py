@@ -11,7 +11,7 @@ Commands (``cli.py`` wires them):
                    RL seed N's run.json and takes its steps, P and mix from it,
                    refusing on any difference (start, train files, plan, logged prompts)
 
-**One GRPO step** (plan 3c): the step's P prompts (:func:`grpo.plan_prompts`), G replies
+**One GRPO step**: the step's P prompts (:func:`grpo.plan_prompts`), G replies
 each at T = 1 from the **live adapter** (the merged start + the new LoRA, through the
 batched engine, ``engine.generate(keep_ids=True)``: the token ids and the log-probability
 each was drawn with), each reply's reward (:func:`grpo.reward`), the control's shuffle,

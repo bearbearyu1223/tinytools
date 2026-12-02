@@ -250,7 +250,7 @@ def run_check(root: Path) -> int:
              "each reply's mean averaged); fp32 k3 = the same estimator and aggregation "
              "in float32; fp32 KL = grpo-kl32's exact number (per token, over the "
              "vocabulary). Review: every B entry +/-1e-5 with a random sign (generator "
-             "seed 0), as the T3 review set it. Steps: one GRPO update "
+             "seed 0), as the code review set it. Steps: one GRPO update "
              "(rlrun.grpo_update, lr 1e-5) on these replies; with the advantages zeroed "
              "its gradient is the KL term's alone. quick-B's run predates stored ids: "
              "its replies are retokenized from their text here (a training batch, the "
@@ -264,7 +264,7 @@ def run_check(root: Path) -> int:
         r = rows[k]
         rep.kv(f"{names[k]}: bf16 / fp32 k3",
                f"{r['bf16'] / max(r['k3'], 1e-30):.2g}x (a finding, no bar)", wrap=True)
-    rep.note("The T3 review measured bf16 2.46e-3 vs float32 1.43e-6 with that B on one "
+    rep.note("The code review measured bf16 2.46e-3 vs float32 1.43e-6 with that B on one "
              "decline reply (0.5B Instruct).", wrap=True)
 
     rep.section("Summary")

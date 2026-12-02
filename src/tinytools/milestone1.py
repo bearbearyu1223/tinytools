@@ -159,7 +159,7 @@ def branch_on_a(fig: float, fig25: float, call_rate: float,
     if call_rate >= S.ALREADY_CALLS:
         w = fits_weight if fig >= S.GATE else RAISED_FITS_WEIGHT
         text = (f"A already calls on our one-tool fits ({100 * call_rate:.0f}% greedy, "
-                f">= {100 * S.ALREADY_CALLS:.0f}%): run A anyway; Q4 is BFCL transfer only")
+                f">= {100 * S.ALREADY_CALLS:.0f}%): run A anyway; the habit is BFCL transfer only")
         if w != fits_weight:
             text += ", one-tool weights 25 + 15"
         if max(fig, fig25) < S.GATE:
@@ -390,12 +390,12 @@ def _rehearsal(root: Path, quick: bool, batch_size: int | None, deadline: float 
                     f"{r['ratio_max']:.4f}"] for r in recs])
         rep.kv("largest step, >= 0", f"{top:.2e}")
         rep.kv("what it is", "not a rounding floor (update below a bf16 ulp); stage-2 rule "
-               "4 is set at T-PR", wrap=True)
+               "4 is set at pre-registration", wrap=True)
         rep.note("Run in part 1, on A, before the branch: its steps time the provisional "
                  "gate." + ("" if start == "A" else " Not rerun on B."), wrap=True)
         rec["kl_floor"] = {"per_step": kls, "floor": top, "exit": kl_code,  # not read by r7a
                            "note": "not a rounding floor (update below a bf16 ulp); "
-                                   "stage-2 rule 4 is set at T-PR"}
+                                   "stage-2 rule 4 is set at pre-registration"}
         done()
     else:
         _not_started(rep, "the KL steps")
@@ -592,7 +592,7 @@ def _rehearsal(root: Path, quick: bool, batch_size: int | None, deadline: float 
         rep.kv("the gate", f"{start}: {verdict}")
         if br.row == "C":
             rep.kv("the branch", C_LABEL, wrap=True)
-        rep.note("The author re-approves the steps and the estimate (plan T6b) before the seed "
+        rep.note("The author re-approves the steps and the estimate before the seed "
                  "runs; a gate short on these steps takes the branch table's next row.",
                  wrap=True)
         rec["budget"] = {"steps": b.steps, "limits": [list(x) for x in b.limits],
@@ -720,7 +720,7 @@ def estimate(root: Path, price: float = S.PRICE) -> int:
              "the runner's 10 minutes, the main run inside $34 and stage 2 inside $15. "
              "worst = max_hours x price, what the runner charges the caps before a run "
              "ends. The runner's post cap is $50 (lambda_run.POST_CAP_USD): Milestone 1 "
-             "$6 + the main run $34 + the reserve $10 (H5). Stage 2's $15 needs that cap at "
+             "$6 + the main run $34 + the reserve $10. Stage 2's $15 needs that cap at "
              "$65 for post 10 before it can launch.", wrap=True)
     rep.close()
     return 0

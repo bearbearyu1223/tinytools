@@ -1441,7 +1441,7 @@ def run_score(root: Path, quick: bool, adapter: Path | None, batch_size: int | N
         raise ValueError("the noise floor is the untrained model's")
     if adapter is None and T.PROFILES[profile].variant is not None:
         sys.exit(f"--profile {profile} scores trained adapters only: its untrained model is "
-                 "the main run's, read by sft-report (plan 3g)")
+                 "the main run's, read by sft-report")
     m, device, determinism, batch = _context(root, quick, batch_size, profile=profile)
     label = FLOOR if floor else UNTRAINED if adapter is None else adapter.parent.name
     rep = Report(f"tinytools sft-score ({label})" + m.title + (" --quick" if quick else ""),

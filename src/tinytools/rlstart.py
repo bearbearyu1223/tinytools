@@ -11,7 +11,7 @@ merged too), ``quick-B`` Qwen2.5-0.5B-Instruct + ``outputs/main-quick/real-seed1
 (``sft-train --quick``), each checked against the tensor digest its own ``train.json``
 recorded (seed 1 only).
 
-**Verified at load, refused on any mismatch** (T-LFS found no loader did): the adapter
+**Verified at load, refused on any mismatch** (none of the loaders did before): the adapter
 file's sha256 (when the manifest records one), the digest of its tensors
 (``train.tensors_sha256``, embedding rows included), and its ``base_model`` metadata
 against the manifest's (``checkpoints.json`` for A and B). Then the base model loads at

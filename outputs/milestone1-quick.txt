@@ -63,7 +63,7 @@ Setup
   largest step, >= 0                 0.00e+00
   what it is                         not a rounding floor (update below a
                                      bf16 ulp); stage-2 rule 4 is set at
-                                     T-PR
+                                     pre-registration
   Run in part 1, on A, before the branch: its steps time the provisional
   gate.
 
@@ -96,7 +96,7 @@ Setup
   generation vs update (median s)    26.9, 180.3
   one update at the cap              32 rows x 96 tokens (+750-token
                                      prompt, the longest train prompt),
-                                     48.3 s
+                                     48.5 s
   memory (MPS: current, at the end)  2.0 GiB
   start's replies at T=1 (tokens)    median 96, p90 96, p95 96, max 96
   cut off at the cap                 93 of 112
@@ -122,7 +122,7 @@ Setup
 --------------------------------------------------------------------------
 7. Steps from the p95, and the gate on those steps
 --------------------------------------------------------------------------
-  working figure (plan 3c)           200 steps
+  working figure                     200 steps
   max_hours 6 per experiment         20 steps
   main run within $34                20 steps
   stage 2 within $15                 20 steps
@@ -131,9 +131,8 @@ Setup
   with weights 25 + 15               0
   the gate                           A: SHORT
   the branch                         gate: C — rehearsal on A, not a pass
-  The author re-approves the steps and the estimate (plan T6b) before the
-  seed runs; a gate short on these steps takes the branch table's next
-  row.
+  The author re-approves the steps and the estimate before the seed runs;
+  a gate short on these steps takes the branch table's next row.
 
 --------------------------------------------------------------------------
 8. Dev scorings, then grpo-report on them
