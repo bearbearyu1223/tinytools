@@ -176,6 +176,16 @@ PRIMARIES = (("1", ("ours call right",)), ("2", ("ours no-fit decl",)),
                     "c- near", "1t D", "1t c+", "1t c-")),
              ("4", ("BFCL c+ s+p", "BFCL c- irr", "BFCL D")))
 PRIMARY5 = ("D_R", "D_near", "c+ on R", "c- on R", "c+ near", "c- near")
+# Primary 5 (RL - SFT-same, read at M = 5) covers primaries 2-4 only, as fixed in advance
+# (plan 3e); on primary 1 the difference is description: r5b prints DESCRIPTION, not a
+# reading, and figures10's main result prints no reading word there.
+PRIMARY5_OF = ("2", "3", "4")
+DESCRIPTION = "descr."
+
+
+def primary5(key: str) -> bool:
+    """Whether r5b's row ``key`` ('N quantity') is read by primary 5. Pure."""
+    return key.split(" ", 1)[0] in PRIMARY5_OF
 COMPARISONS = (("rl", "start"), ("control", "start"), ("rl", "control"), ("rl", "sftsame"))
 
 
@@ -583,7 +593,8 @@ def _r5b(rep, arms, qs) -> dict:
                 d = _diff(qs, key, arms, a, b)
                 out[(a, b, key)] = d
                 if (a, b) == ("rl", "sftsame"):
-                    read = reading_token(S.margin_label(d))
+                    read = (reading_token(S.margin_label(d)) if primary5(f"{prim} {key}")
+                            else DESCRIPTION)
                 else:
                     read = "claim" if d.claim else "-"
                 rows.append([f"{prim} {key}", _pts(d.diff), _iv(d), f"{d.half_width:.1f}",
@@ -597,7 +608,7 @@ def _r5b(rep, arms, qs) -> dict:
                  "inside +/- 5; differ = interval off 0; both = both hold; can't tell = "
                  "neither. hw = the interval's half-width. "
                  "Read on D_R, D_near and on c+ and c- (R, near-miss pairs) separately, "
-                 "as fixed in advance.", wrap=True)
+                 "as fixed in advance. Row 1 is description only.", wrap=True)
     return out
 
 

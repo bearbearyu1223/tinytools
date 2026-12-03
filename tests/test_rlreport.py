@@ -48,11 +48,16 @@ def test_r5b_tables_fit_74_columns_with_three_seed_pairs(tmp_path, monkeypatch):
     start = lines.index("  RL - SFT-same:")
     keys = [k for _, ks in R.PRIMARIES for k in ks]
     rows = lines[start + 3:start + 3 + len(keys)]
-    for key, line in zip(keys, rows, strict=True):
+    prims = [p for p, ks in R.PRIMARIES for _ in ks]
+    for prim, key, line in zip(prims, keys, rows, strict=True):
         assert line.startswith("  ") and key in line
         d = diffs[("rl", "sftsame", key)]
-        assert line.endswith(R.reading_token(S.margin_label(d)))
-    assert {line.split("  ")[-1].strip() for line in rows} == set(R.READING_TOKENS.values())
+        if R.primary5(f"{prim} {key}"):
+            assert line.endswith(R.reading_token(S.margin_label(d)))
+        else:  # row 1: primary 5 doesn't read it
+            assert line.endswith(R.DESCRIPTION)
+    assert {line.split("  ")[-1].strip() for line in rows[1:]} == set(
+        R.READING_TOKENS.values())
 
 
 def test_strip_counts():
@@ -155,3 +160,59 @@ def test_bad_declines_counts_declines_the_reward_would_score_0():
             {"outcome": "called anyway", "reply": "<tool_call>", "hit_cap": True}]
     assert R.bad_declines(R.Scored("x", ours, one, bfcl, None)) == (3, 6)
     assert len(f"  {R.DECLINES_LABEL:<34} 0 of 7141 (all arms, seeds, sets)") <= 74
+
+
+def test_primary5_reads_primaries_2_to_4_and_r5b_prints_row_1_as_description(tmp_path,
+                                                                            monkeypatch):
+    # the one rule figures10 imports: rows 2-4 read, row 1 description (plan 3e item 5)
+    keys = [f"{p} {k}" for p, ks in R.PRIMARIES for k in ks]
+    assert [k for k in keys if not R.primary5(k)] == ["1 ours call right"]
+    from tinytools import figures10 as F
+    assert F.primary5 is R.primary5
+
+    def fake_diff(qs, key, arms, a, b):  # 'both' everywhere: row 1 would read it too
+        return S.Diff(key, a, b, -2.0, 0.0, -3.0, -1.0, (-2.0, -3.0, -1.0))
+
+    monkeypatch.setattr(R, "_diff", fake_diff)
+    out = tmp_path / "r.txt"
+    rep = Report("t", out=out)
+    R._r5b(rep, {arm: [object()] * 3 for arm in R.ARMS}, qs=None)
+    rep.close()
+    text = out.read_text()
+    lines = text.splitlines()
+    start = lines.index("  RL - SFT-same:")
+    rows = lines[start + 3:start + 3 + len(keys)]
+    assert rows[0].split()[-1] == R.DESCRIPTION and "1 ours call right" in rows[0]
+    assert all(r.split()[-1] == "both" for r in rows[1:])
+    # the other comparisons keep their claim column on row 1
+    other = lines.index("  RL - start:")
+    assert lines[other + 3].split()[-1] == "claim"
+    assert "Row 1 is description only." in " ".join(x.strip() for x in lines)
+    # figures10 parses the new row and refuses 'descr.' on a row primary 5 reads
+    from tinytools.figures import CaptureError
+    d = F.parse_r5b(text)
+    assert d["RL - SFT-same"]["1 ours call right"].reading == R.DESCRIPTION
+    bad = text.replace(rows[1], rows[1][:-len("both")] + R.DESCRIPTION)
+    with pytest.raises(CaptureError, match="reading 'descr.'"):
+        F.parse_r5b(bad)
+
+
+def test_bad_declines_ties_a_decline_to_the_rewards_rule():
+    # an ours decline that ended at another stop token: classified declined, rewarded 0
+    from tinytools import grpo as G
+    from tinytools import tasks
+    from tinytools.checkers import check_reply
+    from tinytools.classify import DECLINED
+
+    t = {"id": "nofit-1", "kind": tasks.NO_FIT, "reference": None}
+    text = "None of these tools can do that."
+
+    def row(ended):
+        return {"id": t["id"], "reply": text, "ended": ended,
+                "outcome": check_reply(text, t["reference"]).outcome,
+                "reward": G.reward(t, text, ended)}
+
+    good, other = row(G.ENDED_TURN), row(G.ENDED_OTHER)
+    assert good["outcome"] == other["outcome"] == DECLINED
+    assert (good["reward"], other["reward"]) == (1.0, 0.0)
+    assert R.bad_declines(R.Scored("x", [good, other], [other], [], None)) == (2, 3)

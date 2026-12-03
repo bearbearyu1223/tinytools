@@ -132,8 +132,8 @@ def test_takeaways_from_the_fixture():
                                       "on BFCL's")
     assert F.f6_title(rf).startswith("After RL the model moved to calling where the tool fits")
     assert F.f5_title(F.parse_r5b(REPORT3)) == (
-        "RL beat the start and the shuffle control on all three primaries on our tasks; SFT "
-        "on the same prompts scored higher still")
+        "RL beat the start and the shuffle control on all three rows: primaries 1 and 2 and "
+        "the one-tool D_R; SFT on the same prompts scored higher still")
 
 
 @pytest.mark.parametrize("cp,cm,want", [(98, 3, F.READS), (94.5, 76.3, F.REGARDLESS),
@@ -177,6 +177,24 @@ def test_f5_title_reads_sft_only_on_primary5_rows():
                                                         "match")
     assert F.f5_title(d).endswith("SFT on the same prompts scored higher still")
     assert [F.primary5(k) for k in F.F5_KEYS] == [False, True, True]
+
+
+def _no_claim(d, comp, key):
+    r = d[comp][key]
+    d[comp][key] = F.DiffRow(r.diff, min(r.lo, -0.1), max(r.hi, 0.1), r.hw, r.pairs, "-")
+
+
+def test_f5_title_names_only_the_rows_rl_won():
+    d = F.parse_r5b(REPORT3)
+    assert all(d[c][k].claim for c in ("RL - start", "RL - control") for k in F.F5_KEYS)
+    _no_claim(d, "RL - control", "2 ours no-fit decl")
+    assert F.f5_title(d).startswith("RL beat the start and the shuffle control on the tasks "
+                                    "that need a call and the one-tool D_R only; ")
+    for k in F.F5_KEYS:
+        _no_claim(d, "RL - start", k)
+    assert F.f5_title(d).startswith("RL did not beat both the start and the shuffle control "
+                                    "on any of the three rows: primaries 1 and 2 and the "
+                                    "one-tool D_R; ")
 
 
 # -- F5's D_R row ---------------------------------------------------------------------
@@ -434,3 +452,216 @@ def test_the_darker_orange_is_apart_from_rls_in_every_vision(theme):
     pal = F.palette(theme)
     assert all(F.distance(pal["abl"], pal["rl"], v) >= F.MIN_DISTANCE for v in F.VISIONS)
     assert F.marker_style("abl", pal)["marker"] != F.marker_style("rl", pal)["marker"]
+
+
+# -- review round 2: F5's render, the D_R axis, the map's shape, dr_per_seed, F3 ----------
+
+# each seed's D_R as dr_per_seed computed it from the saved scorings behind REPORT3
+# (seeds 1-3; every value inside the row's 0-100 axis)
+PER_DR = {"start": [17.26, 3.11, 8.62], "rl": [96.03, 91.64, 91.59],
+          "control": [10.62, 4.02, 5.96], "sftsame": [99.77, 99.55, 98.6]}
+
+
+def _per(shift=0.0):
+    """PER_DR, every value shifted by ``shift`` (differences and pairs unchanged)."""
+    return {a: [v + shift for v in vs] for a, vs in PER_DR.items()}
+
+
+def test_per_dr_gives_report3s_d_r_rows():
+    F.f5_dr_check(_dr(_per()), F.parse_r5b(REPORT3))
+    assert {a: round(sum(v) / 3, 1) for a, v in PER_DR.items()} == F.parse_r5c_dr(REPORT3)[0]
+
+
+def _main_args():
+    return F.parse_r5a(REPORT3), F.parse_r5b(REPORT3), F.parse_r5a_levels(REPORT3)
+
+
+def _texts(monkeypatch):
+    """Patch save_both to keep the figure's texts (and still save)."""
+    got = []
+    real = F.save_both
+
+    def keep(fig, name, theme, out=None):
+        got.extend(t.get_text() for ax in fig.axes for t in ax.texts)
+        got.extend(t.get_text() for t in fig.texts)
+        return real(fig, name, theme, out)
+    monkeypatch.setattr(F, "save_both", keep)
+    return got
+
+
+def test_main_result_renders_with_the_dr_row(tmp_path, monkeypatch):
+    from tinytools.plotting import styled
+    rc, diffs, levels = _main_args()
+    texts = _texts(monkeypatch)
+    with styled(LIGHT):
+        p = F.figure_main_result(LIGHT, rc, diffs, levels, _dr(_per()), out=tmp_path)
+    assert p.exists()
+    alt = F.main_result_alt(rc, diffs, levels, _dr(_per()))
+    assert "description only" in alt and "[" not in alt
+    # row 1's RL - SFT-same prints no reading word; rows 2 and 3 print theirs
+    sft = [t for t in texts if t.startswith("RL - SFT-same ") and "[" in t]
+    assert len(sft) == 3
+    assert sft[0].endswith("]") and not sft[1].endswith("]") and not sft[2].endswith("]")
+    assert "(row 1's RL - SFT-same is description only)." in " ".join(texts)
+
+
+def test_main_result_refuses_a_d_r_off_its_0_to_100_axis(tmp_path):
+    # D_R runs from -100 to +100, the row's axis from 0 to 100: the same differences and
+    # pairs shifted below 0 pass f5_dr_check but must not be drawn into the row labels
+    from tinytools.plotting import styled
+    rc, diffs, levels = _main_args()
+    dr = _dr(_per(shift=-12.0))
+    F.f5_dr_check(dr, diffs)  # the checks pass
+    assert min(dr.per_seed["control"]) < 0
+    with styled(LIGHT), pytest.raises(CaptureError, match="0-100 axis"):
+        F.figure_main_result(LIGHT, rc, diffs, levels, dr, out=tmp_path)
+
+
+def test_f5_dr_range():
+    F.f5_dr_range(_dr(_per()))
+    with pytest.raises(CaptureError, match="the bar"):
+        F.f5_dr_range(F.MainDR(875, {"rl": 50.0}, {"rl": [50.0]}, 100.5))
+    with pytest.raises(CaptureError, match="rl per-seed value 2"):
+        F.f5_dr_range(F.MainDR(875, {"rl": 50.0}, {"rl": [50.0, -0.2]}, 41.5))
+
+
+def test_parse_r5c_dr_refuses_a_bar_that_is_not_domain_identity():
+    bad = REPORT3.replace("the bar (domain identity's D_R)    +41.5",
+                          "the bar (domain identity's D_R)    +41.6")
+    assert bad != REPORT3, "fixture line moved: update the replace"
+    with pytest.raises(CaptureError, match="bar"):
+        F.parse_r5c_dr(bad)
+
+
+def _map(**in_r):
+    counts = {"plain, explicit": 188, "plain, tricky": 62, "operation verb": 250,
+              "cross-domain, executable": 125, "cross-domain, distractor": 125,
+              "near miss": 250}
+    r = {"plain, explicit": 188, "plain, tricky": 62, "operation verb": 250,
+         "cross-domain, executable": 125, "cross-domain, distractor": 0, "near miss": 250}
+    near = {k: (v if k in ("operation verb", "near miss") else 0) for k, v in counts.items()}
+    r.update({k.replace("_", ", "): v for k, v in in_r.items()})
+    return F.TestSetMap(counts, r, near, jobs=17, families=14)
+
+
+def test_test_set_map_figure_refuses_an_r_it_would_outline_wrongly(tmp_path):
+    # the outline goes round every fits block and the doesn't-fit blocks from the bottom:
+    # an R without 'plain, explicit' and with the distractor block must not render
+    from tinytools.plotting import styled
+    m = F.TestSetMap(
+        counts={"plain, explicit": 188, "plain, tricky": 62, "operation verb": 250,
+                "cross-domain, executable": 125, "cross-domain, distractor": 125,
+                "near miss": 250},
+        in_r={"plain, explicit": 0, "plain, tricky": 62, "operation verb": 250,
+              "cross-domain, executable": 0, "cross-domain, distractor": 125,
+              "near miss": 250},
+        in_near={"plain, explicit": 0, "plain, tricky": 0, "operation verb": 250,
+                 "cross-domain, executable": 0, "cross-domain, distractor": 0,
+                 "near miss": 250},
+        jobs=17, families=14)
+    with styled(LIGHT), pytest.raises(CaptureError):
+        F.figure_test_set_map(LIGHT, m, out=tmp_path)
+
+
+def test_test_set_map_shape():
+    F.test_set_map_shape(_map())
+    with pytest.raises(CaptureError, match="every fits block"):
+        F.test_set_map_shape(_map(**{"plain, explicit": 0}))
+    with pytest.raises(CaptureError, match="run from the bottom"):  # a gap above near miss
+        F.test_set_map_shape(_map(**{"cross-domain, executable": 0,
+                                     "cross-domain, distractor": 125}))
+    with pytest.raises(CaptureError, match="run from the bottom"):  # no doesn't-fit block
+        F.test_set_map_shape(_map(**{"cross-domain, executable": 0, "near miss": 0}))
+    with pytest.raises(CaptureError, match="run from the bottom"):  # a partial block
+        F.test_set_map_shape(_map(**{"cross-domain, executable": 100}))
+    m = _map()
+    bad = F.TestSetMap(m.counts, m.in_r, {**m.in_near, "plain, tricky": 62}, 17, 14)
+    with pytest.raises(CaptureError, match="near-miss pairs hold 62 plain, tricky"):
+        F.test_set_map_shape(bad)
+
+
+def test_set_map_check_refuses_a_partial_block(onetool_test):
+    # sums kept (so r2a's footer still matches), but R takes part of two blocks
+    m = F.test_set_map([json.loads(x) for x in onetool_test.read_text().splitlines() if x])
+    part = {**m.in_r, "cross-domain, executable": 115, "cross-domain, distractor": 10}
+    bad = F.TestSetMap(m.counts, part, m.in_near, m.jobs, m.families)
+    with pytest.raises(CaptureError, match="(115|10) of 125 in a slice"):
+        F.test_set_map_check(bad, TASKS)
+
+
+def test_set_map_check_refuses_a_missing_kinds_row(onetool_test):
+    m = F.test_set_map([json.loads(x) for x in onetool_test.read_text().splitlines() if x])
+    bad = TASKS.replace("near miss", "near-miss", 1)
+    assert bad != TASKS
+    with pytest.raises(CaptureError, match="no 'near miss' row"):
+        F.test_set_map_check(m, bad)
+
+
+def test_dr_per_seed_on_saved_scorings(tmp_path, onetool_test):
+    # a tiny saved-scorings tree: each arm replies by a rule, so its D_R is known
+    from tinytools import rlreport as R
+    from tinytools import shortcuts as SC
+    from tinytools.classify import TAG
+    one = [json.loads(x) for x in onetool_test.read_text().splitlines() if x]
+    ours = [{"id": "ours-1", "kind": "choose+fill"}, {"id": "ours-2", "kind": "no tool fits"}]
+    d = tmp_path / "data" / "tasks"
+    d.mkdir(parents=True)
+    (d / "test.jsonl").write_text("".join(json.dumps(t) + "\n" for t in ours))
+    (d / "onetool-test.jsonl").write_text(onetool_test.read_text())
+    rules = {"start": SC.domain_identity_calls, "rl": SC.call_expected,
+             "control": lambda t: False, "sftsame": lambda t: True}
+    runs = tmp_path / "runs"
+    lab = R.labels_for(F.START, {})
+    seeds = {a: (1, 2) for a in F.ARMS}
+    for arm, rule in rules.items():
+        for seed in seeds[arm]:
+            sd = runs / lab[arm](seed) / "score-test"
+            sd.mkdir(parents=True)
+            (sd / "score.json").write_text("{}")
+            (sd / "ours.jsonl").write_text("".join(
+                json.dumps({"id": t["id"], "reply": "", "outcome": "declined"}) + "\n"
+                for t in ours))
+            (sd / "onetool.jsonl").write_text("".join(
+                json.dumps({"id": t["id"], "reply": TAG if rule(t) else "no"}) + "\n"
+                for t in one))
+            (sd / "bfcl.jsonl").write_text("")
+    n, per = F.dr_per_seed(seeds, runs, tmp_path)
+    dom = 100 * SC.rule_scores(one, SC.ALL_RULES["domain identity"]).reading.d
+    assert n == 875
+    assert per["rl"] == [100.0, 100.0]
+    assert per["control"] == per["sftsame"] == [0.0, 0.0]
+    assert per["start"] == pytest.approx([dom, dom])
+    assert round(dom, 1) == 41.5  # r5c's bar in REPORT3
+    # a missing scoring is refused
+    import shutil
+    shutil.rmtree(runs / lab["control"](2))
+    with pytest.raises(CaptureError, match="no test scoring"):
+        F.dr_per_seed(seeds, runs, tmp_path)
+
+
+def test_leader_label_refuses_a_label_off_the_axes():
+    import matplotlib.pyplot as plt
+    fig = plt.figure(figsize=(4, 4))
+    ax = fig.add_axes((0.1, 0.1, 0.8, 0.8))
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+    F._leader_label(fig, ax, 50, 50, "seed 1: 1/2, 1/2", "#000000", (-34, 6), "right",
+                    "center")
+    with pytest.raises(CaptureError, match="no room"):
+        F._leader_label(fig, ax, 2, 50, "seed 1: 1/2, 1/2", "#000000", (-34, 6), "right",
+                        "center")
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("theme", [LIGHT, DARK])
+def test_figure_start_calls_renders_with_the_leader_pair(theme, tmp_path, monkeypatch):
+    from tinytools.plotting import styled
+    sc, rf = F.parse_r2b(REPORT3), F.parse_r5c(REPORT3)
+    ours, _, _ = F.start_rates(sc)
+    assert F.close_pair([(r.c_minus, r.c_plus) for r in ours]) is not None
+    texts = _texts(monkeypatch)
+    with styled(theme):
+        p = F.figure_start_calls(theme, sc, rf, out=tmp_path)
+    assert p.exists()
+    assert any(t.endswith("the grey point: its two rates.") for t in texts)
+    assert sum(t.startswith("seed ") for t in texts) == 2 * len(sc.seeds)

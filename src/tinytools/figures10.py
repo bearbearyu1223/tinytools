@@ -78,7 +78,7 @@ from .figures import (
     number_word, section, table, text_width, tint,
 )
 from .plotting import THEMES, Theme, save_both, styled
-from .rlreport import GROUP_RULE, R7B_TITLE
+from .rlreport import GROUP_RULE, R7B_TITLE, primary5
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUTS = ROOT / "outputs"
@@ -473,7 +473,8 @@ class DiffRow:
     hi: float
     hw: float
     pairs: tuple[float, ...]
-    reading: str  # "claim" / "-" (vs start, control); match / differ / both / can't tell
+    reading: str  # "claim" / "-" (vs start, control); match / differ / both / can't tell,
+    # or "descr." on the row primary 5 doesn't read (RL - SFT-same)
 
     @property
     def claim(self) -> bool:
@@ -500,6 +501,8 @@ def parse_r5b(text: str) -> dict[str, dict[str, DiffRow]]:
             if not iv:
                 raise CaptureError(f"{R5B_TITLE}, {comp}, {r[0]}: interval {r[2]!r}")
             ok = READINGS if comp == "RL - SFT-same" else ("claim", "-")
+            if comp == "RL - SFT-same" and not primary5(r[0]):
+                ok += (RR.DESCRIPTION,)  # captures before r5b printed it carry a reading
             if r[5] not in ok:
                 raise CaptureError(f"{R5B_TITLE}, {comp}, {r[0]}: reading {r[5]!r}")
             lo, hi = float(iv.group(1)), float(iv.group(2))
@@ -642,6 +645,17 @@ def f5_dr_check(dr: MainDR, diffs: dict[str, dict[str, DiffRow]]) -> None:
         if len(pairs) != len(row.pairs) or any(abs(x - y) > 0.51
                                                for x, y in zip(pairs, row.pairs, strict=True)):
             raise CaptureError(f"the scorings give {comp} D_R pairs {pairs}, r5b {row.pairs}")
+
+
+def f5_dr_range(dr: MainDR) -> None:
+    """D_R runs from -100 to +100; F5 draws its row on the 0-100 axis of the rows above.
+    Refuse any mean, seed or bar off that axis rather than draw it into the labels. Pure."""
+    vals = ([("the bar", dr.bar)] + [(f"{a} mean", v) for a, v in dr.means.items()]
+            + [(f"{a} per-seed value {i + 1}", v) for a, vs in dr.per_seed.items()
+               for i, v in enumerate(vs)])
+    off = [f"{k} {v:+.1f}" for k, v in vals if not 0 <= v <= 100]
+    if off:
+        raise CaptureError("D_R off F5's 0-100 axis: " + ", ".join(off))
 
 
 @dataclass(frozen=True)
@@ -858,14 +872,8 @@ F5_DR_LABEL = "One-tool test: $D_R$, reading-required subset"
 F5_DR_WORDS = "One-tool test, D_R on the reading-required subset"
 F5_DR_KEY = "3 D_R"
 F5_KEYS = tuple(k for _, _, k, _ in F5_ROWS) + (F5_DR_KEY,)
-# Primary 5 (RL - SFT-same, read at M = 5) covers primaries 2-4 only (the plan, fixed in
-# advance); on primary 1 the difference is description: F5 prints no reading word there.
-PRIMARY5_OF = ("2", "3", "4")
-
-
-def primary5(key: str) -> bool:
-    """Whether r5b's row ``key`` ('N quantity') is read by primary 5. Pure."""
-    return key.split(" ", 1)[0] in PRIMARY5_OF
+# Which rows primary 5 reads (rows 2-4; row 1 is description): rlreport.primary5, the rule
+# r5b prints by.
 
 
 def f5_levels_check(rc: RightCounts, levels) -> None:
@@ -904,18 +912,22 @@ def f5_title(diffs: dict[str, dict[str, DiffRow]]) -> str:
     rows primary 5 reads. Pure."""
     keys = list(F5_KEYS)
     names = {keys[0]: "the tasks that need a call", keys[1]: "the no-fit tasks",
-             keys[2]: "D_R"}
+             keys[2]: "the one-tool D_R"}
+    # what the rows are: primaries 1 and 2 (our tasks) and primary 3's D_R alone, on the
+    # one-tool test (its D_near and c+ / c- are not drawn, so the title doesn't judge them)
+    rows = (f"primaries {join_words([k.split(' ', 1)[0] for k in keys[:2]])} and "
+            f"{names[keys[2]]}")
     won = [k for k in keys if all(diffs[c][k].claim and diffs[c][k].diff > 0
                                   for c in ("RL - start", "RL - control"))]
     if len(won) == len(keys):
         head = ("RL beat the start and the shuffle control on all "
-                f"{number_word(len(keys))} primaries on our tasks")
+                f"{number_word(len(keys))} rows: {rows}")
     elif won:
         head = ("RL beat the start and the shuffle control on "
                 f"{join_words([names[k] for k in won])} only")
     else:
         head = ("RL did not beat both the start and the shuffle control on any of the "
-                f"{number_word(len(keys))} primaries on our tasks")
+                f"{number_word(len(keys))} rows: {rows}")
     sft = [diffs["RL - SFT-same"][k] for k in keys if primary5(k)]
     if all(d.reading in ("differ", "both") and d.diff < 0 for d in sft):
         tail = "SFT on the same prompts scored higher still"
@@ -1577,6 +1589,9 @@ def test_set_map_check(m: TestSetMap, capture: str) -> None:
     wholly in or wholly out of R and of the near-miss pairs, as the figure draws them."""
     rows = {r[0]: r for r in table(section(capture, KINDS_TITLE), KINDS_HEAD, KINDS_TITLE)}
     test = KINDS_HEAD.index("test")
+    for row in (*KINDS_ROW.values(), "total", "reading-required"):
+        if row not in rows:
+            raise CaptureError(f"{KINDS_TITLE}: no {row!r} row")
     for st, row in KINDS_ROW.items():
         if int(num(rows[row][test], row)) != m.counts[st]:
             raise CaptureError(f"r2a-kinds prints {row} {rows[row][test]}, the items "
@@ -1642,11 +1657,36 @@ def test_set_map_alt(m: TestSetMap) -> str:
                            for st, label in r_minus)
             + f" items, {m.side(MAP_NOT_FIT, m.in_r)} in all on that side. A double-headed "
             f"line pairs the {m.in_near['operation verb']} operation-verb items with the "
-            f"{m.in_near['near miss']} near misses for D_near. "
+            f"{m.in_near['near miss']} near misses, compared within each of the "
+            f"{m.families} operation families. "
             + (f"The {_neither_words(m)} items are greyed, in neither." if out else "")).rstrip()
 
 
+def test_set_map_shape(m: TestSetMap) -> None:
+    """The shape :func:`figure_test_set_map` draws, checked on ``m`` itself: R holds every
+    fits block whole and, on the doesn't-fit side, whole blocks in a run from the bottom
+    (at least one); the near-miss pairs are exactly the operation-verb and near-miss
+    blocks, whole. Pure."""
+    for st, _ in MAP_FITS:
+        if m.in_r[st] != m.counts[st]:
+            raise CaptureError(f"R holds {m.in_r[st]} of {m.counts[st]} {st} items; the "
+                               "outline goes round every fits block")
+    run = [m.in_r[st] for st, _ in reversed(MAP_NOT_FIT)]  # bottom first
+    k = next((i for i, v in enumerate(run) if v == 0), len(run))
+    blocks = [st for st, _ in reversed(MAP_NOT_FIT)]
+    if (k == 0 or any(run[i] for i in range(k, len(run)))
+            or any(run[i] != m.counts[blocks[i]] for i in range(k))):
+        raise CaptureError("R's doesn't-fit blocks are not whole blocks in a run from the "
+                           "bottom, as the outline draws them")
+    for st, _ in MAP_FITS + MAP_NOT_FIT:
+        want = m.counts[st] if st in ("operation verb", "near miss") else 0
+        if m.in_near[st] != want:
+            raise CaptureError(f"the near-miss pairs hold {m.in_near[st]} {st} items; the "
+                               "arrow joins the whole operation-verb and near-miss blocks")
+
+
 def figure_test_set_map(theme: Theme, m: TestSetMap, out: Path | None = None) -> Path:
+    test_set_map_shape(m)
     check_palette(theme)
     ink, sec, muted = theme.ink, theme.secondary, theme.muted
     W, H = 12.6, 8.4
@@ -1698,8 +1738,8 @@ def figure_test_set_map(theme: Theme, m: TestSetMap, out: Path | None = None) ->
                                 mutation_scale=14, shrinkA=0, shrinkB=0), zorder=5)
     mid = (vx + cw + nx) / 2
     for k, (text, w) in enumerate((("near-miss pairs", "bold"),
-                                   (r"$D_{\mathrm{near}}$, per family,", "normal"),
-                                   (f"averaged over {m.families} families", "normal"),
+                                   ("compared within each of", "normal"),
+                                   (f"the {m.families} operation families", "normal"),
                                    (f"{m.in_near['operation verb']} and "
                                     f"{m.in_near['near miss']} items", "normal"))):
         ax.text(mid, yc + 0.95 - 0.24 * k, text, ha="center",
@@ -1716,13 +1756,13 @@ def figure_test_set_map(theme: Theme, m: TestSetMap, out: Path | None = None) ->
     t = ax.text(lx - p, ly, "R, the reading-required subset", ha="left", va="center",
                 fontsize=11, fontweight="bold", color=ink)
     ax.text(lx - p + text_width(fig, t) + 0.08, ly,
-            f"(outlined): $D_R$, per job, averaged over {m.jobs} jobs; "
+            f"(outlined): compared within each of the {m.jobs} jobs that run; "
             f"{m.side(MAP_FITS, m.in_r)} fits items and "
             + " + ".join(str(m.counts[st]) for st, _ in MAP_NOT_FIT if m.in_r[st])
             + f" = {m.side(MAP_NOT_FIT, m.in_r)} doesn't-fit items", ha="left", va="center",
             fontsize=10.5, color=sec)
-    ax.text(0.2, ly - 0.42, "Counts: tasks --onetool (test split), checked against the "
-            "one-tool test items.", ha="left", va="center", fontsize=9.5, color=muted)
+    ax.text(0.2, ly - 0.42, "Counts: the one-tool test items, checked against tasks "
+            "--onetool (r2a).", ha="left", va="center", fontsize=9.5, color=muted)
     low = ly - 0.65
     ax.set_ylim(low, H)
     fig.set_size_inches(W, H - low)
@@ -1873,7 +1913,7 @@ def figure_start_calls(theme: Theme, sc: StartCalls, rf: ReadOrFlip,
     fig.legend(handles=leg, loc="upper left", bbox_to_anchor=(0.01, 0.855), ncol=2,
                fontsize=10, handletextpad=0.4, columnspacing=1.6)
     fig.text(0.015, 0.045, "Labels: calls / items where a call is needed, then where none "
-             "is; the reference: its two rates.", ha="left", va="center", fontsize=9.5,
+             "is; the grey point: its two rates.", ha="left", va="center", fontsize=9.5,
              color=theme.muted)
     return save_both(fig, "start-calls", theme, out)
 
@@ -2113,6 +2153,7 @@ def figure_main_result(theme: Theme, rc: RightCounts, diffs, levels, dr: MainDR,
     f5_check(rc, diffs)
     f5_levels_check(rc, levels)
     f5_dr_check(dr, diffs)
+    f5_dr_range(dr)
     ink, sec, muted = theme.ink, theme.secondary, theme.muted
     W = 13.0
     fig, ax = canvas(W, 9.0)
@@ -2121,7 +2162,8 @@ def figure_main_result(theme: Theme, rc: RightCounts, diffs, levels, dr: MainDR,
            f"{join_words([str(len(s)) for s in set(seeds.values())])} seeds "
            f"(seeds {', '.join(map(str, seeds['rl']))}), each seed a tick. Differences: "
            f"points, paired by task, 95% bootstrap interval; bold where the interval excludes "
-           f"0 and every seed pair agrees in sign.")
+           f"0 and every seed pair agrees in sign (row 1's RL - SFT-same is description "
+           f"only).")
     y = header(ax, 0.2, 8.7, f5_title(diffs), sub)
     # legend
     lx, ly = 0.2, y - 0.12
