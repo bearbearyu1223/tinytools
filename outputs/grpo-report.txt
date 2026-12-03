@@ -182,6 +182,7 @@ Right or declined, per arm and seed (r5a)
   ours, call right        800   86.6  95.4     85.3      97.2
   ours, no fit, declined  200    0.3  95.7      0.3     100.0
   one tool, fits, right   500   89.3  96.7     86.6      98.2
+  declines failing the reward rule   0 of 7141 (all arms, seeds, sets)
 
 --------------------------------------------------------------------------
 Primaries 1-5 (r5b)

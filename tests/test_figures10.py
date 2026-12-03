@@ -131,9 +131,9 @@ def test_takeaways_from_the_fixture():
                                       "or not on our one-tool test, and rarely calls at all "
                                       "on BFCL's")
     assert F.f6_title(rf).startswith("After RL the model moved to calling where the tool fits")
-    assert F.f5_title(F.parse_r5b(REPORT)) == (
-        "RL beat the start and the shuffle control on both measures fixed in advance; SFT on "
-        "the same prompts scored higher still on both")
+    assert F.f5_title(F.parse_r5b(REPORT3)) == (
+        "RL beat the start and the shuffle control on all three primaries on our tasks; SFT "
+        "on the same prompts scored higher still")
 
 
 @pytest.mark.parametrize("cp,cm,want", [(98, 3, F.READS), (94.5, 76.3, F.REGARDLESS),
@@ -162,11 +162,97 @@ def test_f4_title_branches():
 
 
 def test_f5_title_when_rl_beats_sft():
-    d = F.parse_r5b(REPORT)
-    for k in ("1 ours call right", "2 ours no-fit decl"):
+    d = F.parse_r5b(REPORT3)
+    for k in ("2 ours no-fit decl", "3 D_R"):
         r = d["RL - SFT-same"][k]
         d["RL - SFT-same"][k] = F.DiffRow(-r.diff, -r.hi, -r.lo, r.hw, r.pairs, "differ")
-    assert F.f5_title(d).endswith("and above SFT on the same prompts on both")
+    assert F.f5_title(d).endswith("; it also scored above SFT on the same prompts")
+
+
+def test_f5_title_reads_sft_only_on_primary5_rows():
+    # primary 1's RL - SFT-same is description: a 'match' there changes nothing
+    d = F.parse_r5b(REPORT3)
+    r = d["RL - SFT-same"]["1 ours call right"]
+    d["RL - SFT-same"]["1 ours call right"] = F.DiffRow(r.diff, r.lo, r.hi, r.hw, r.pairs,
+                                                        "match")
+    assert F.f5_title(d).endswith("SFT on the same prompts scored higher still")
+    assert [F.primary5(k) for k in F.F5_KEYS] == [False, True, True]
+
+
+# -- F5's D_R row ---------------------------------------------------------------------
+
+def test_parse_r5c_dr():
+    means, bar = F.parse_r5c_dr(REPORT3)
+    assert means == {"start": 9.7, "rl": 93.1, "control": 6.9, "sftsame": 99.3}
+    assert bar == 41.5
+
+
+def _dr(per):
+    return F.MainDR(875, {a: round(sum(v) / len(v), 1) for a, v in per.items()}, per, 41.5)
+
+
+def test_f5_dr_check_against_r5b():
+    d = F.parse_r5b(REPORT3)
+    # per-seed values whose means and pairs give REPORT3's r5c and r5b D_R rows
+    start = [8.7, 9.7, 10.7]
+    rl = [s + a for s, a in zip(start, (78.6, 89.0, 82.6), strict=True)]
+    per = {"start": start, "rl": rl,
+           "control": [s + c for s, c in zip(start, (-6.5, 1.1, -3.0), strict=True)],
+           "sftsame": [r - p for r, p in zip(rl, (-4.0, -7.6, -7.0), strict=True)]}
+    F.f5_dr_check(_dr(per), d)
+    with pytest.raises(CaptureError, match="RL - start D_R"):
+        F.f5_dr_check(_dr({**per, "rl": [x + 1 for x in rl]}), d)
+    with pytest.raises(CaptureError, match="pairs"):
+        F.f5_dr_check(_dr({**per, "rl": [rl[0] + 1, rl[1] - 1, rl[2]]}), d)
+
+
+# -- the test-set map -----------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def onetool_test(tmp_path_factory):
+    """The one-tool test split as tasks --onetool writes it (seed 0)."""
+    from tinytools import onetool_tasks as ot
+    from tinytools import tasks
+    test = ot.generate(tasks.DEFAULT_SEED, post9=tasks.generate(tasks.DEFAULT_SEED))["test"]
+    p = tmp_path_factory.mktemp("onetool") / "onetool-test.jsonl"
+    p.write_text("".join(json.dumps(t) + "\n" for t in test))
+    return p
+
+
+def test_set_map_from_the_items(onetool_test):
+    m = F.load_test_set_map(TASKS, onetool_test)
+    assert m.counts == {"plain, explicit": 188, "plain, tricky": 62, "operation verb": 250,
+                        "cross-domain, executable": 125, "cross-domain, distractor": 125,
+                        "near miss": 250}
+    assert (m.side(F.MAP_FITS, m.in_r), m.side(F.MAP_NOT_FIT, m.in_r)) == (500, 375)
+    assert (m.in_near["operation verb"], m.in_near["near miss"]) == (250, 250)
+    assert (m.jobs, m.families, m.total) == (17, 14, 1000)
+    assert F.test_set_map_title(m) == ("R and the near-miss pairs are two slices of the same "
+                                       "1,000 test items; the 125 distractor-job items are "
+                                       "in neither")
+    alt = F.test_set_map_alt(m)
+    assert "(plain explicit 188, plain tricky 62, operation verb 250)" in alt
+    assert "375 in all" in alt and "[" not in alt
+
+
+def test_set_map_refuses_a_capture_that_disagrees(onetool_test):
+    bad = TASKS.replace("D_R: on R, 375 reading-required", "D_R: on R, 376 reading-required")
+    with pytest.raises(CaptureError, match="r2a-shortcuts"):
+        F.load_test_set_map(bad, onetool_test)
+
+
+@pytest.mark.parametrize("theme", [LIGHT, DARK])
+def test_figure_test_set_map_renders(theme, tmp_path, onetool_test):
+    from tinytools.plotting import styled
+    m = F.load_test_set_map(TASKS, onetool_test)
+    with styled(theme):
+        p = F.figure_test_set_map(theme, m, out=tmp_path)
+    assert p.exists() and p.name == f"test-set-map-{theme.name}.png"
+
+
+def test_close_pair():
+    assert F.close_pair([(64.4, 91.6), (88.2, 97.4), (86.4, 98.4)]) == (1, 2)
+    assert F.close_pair([(0, 0), (50, 50)]) is None
 
 
 def test_f2_cells_and_title():

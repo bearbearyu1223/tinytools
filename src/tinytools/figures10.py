@@ -11,6 +11,10 @@
   (fits, near miss, cross-domain), the ones ``tasks --onetool`` prints under "Examples
   from test", and four rules scored on each. The cells are computed by the rules in
   :mod:`tinytools.shortcuts` on the items as stored in ``data/tasks/onetool-test.jsonl``.
+* ``test-set-map`` (section 2, :func:`figure_test_set_map`): the one-tool test set's six
+  strata as blocks, R outlined and the near-miss pairs joined. Counts from the test items by
+  the code ``tasks --onetool`` prints r2a with, checked against that capture's kinds table
+  and shortcut footer.
 * ``start-calls`` (section 3, F3, :func:`figure_start_calls`): the start's call rate where
   a call is needed (y) against where it isn't (x), one point per seed, on our one-tool test
   and on BFCL's one-function items; r2b's per-seed counts, the untrained Instruct model from
@@ -20,8 +24,11 @@
   on the one-tool rollouts. From each run's ``steps.jsonl`` (``outputs/grpo/``), windowed as
   r4a prints them and checked against the run's ``grpo-train`` capture when it is there.
 * ``main-result`` (section 5, F5, :func:`figure_main_result`): dumbbells from the start to
-  each arm on primaries 1 and 2 and on right on one-tool fits; levels from r5a's per-seed
-  counts, differences and intervals from r5b.
+  each arm on primaries 1 and 2 and on primary 3's D_R; levels from r5a's per-seed counts
+  (D_R: r5c's seed means, each seed's D_R by grpo-report's own quantity on the saved
+  scorings, checked against r5b's pairs), differences and intervals from r5b; the
+  domain-identity bar from r5c. RL - SFT-same carries a reading only on the rows primary 5
+  reads (2-4).
 * ``read-or-flip`` (section 5, F6, :func:`figure_read_or_flip`): F3's axes, every arm's seed
   mean from r5c, arrows from the start; BFCL's two references (untrained Instruct, the
   one-tool rerun) in grey.
@@ -63,6 +70,7 @@ from matplotlib.patches import Rectangle
 from matplotlib.text import Text
 
 from . import onetool_tasks as ot
+from . import rlreport as RR
 from . import shortcuts as SC
 from .classify import TAG
 from .figures import (
@@ -84,7 +92,7 @@ POST_ASSETS = (ROOT.parent / "bearbearyu1223.github.io" / "assets" / "picture"
 START = "A"  # the start the main runs use (grpo-report's run labels: A-<arm>-seedN)
 START_WORDS = "base + SFT"  # start A, as the post names it
 
-NAMES = ("one-group", "same-shape", "start-calls", "training", "main-result", "read-or-flip",
+NAMES = ("one-group", "same-shape", "test-set-map", "start-calls", "training", "main-result", "read-or-flip",
          "stage-two")
 KV_START = 37  # Report.kv: two spaces, a 34-column label, a space
 
@@ -553,6 +561,89 @@ def parse_r5c(text: str) -> ReadOrFlip:
     return ReadOrFlip(ours, bfcl, refs, Rates(num(d[1], "c+"), num(d[2], "c-")))
 
 
+BAR_LABEL = "the bar (domain identity's D_R)"
+
+
+def parse_r5c_dr(text: str) -> tuple[dict[str, float], float]:
+    """r5c's D_R column for each arm (seed means, points) and the bar it prints (domain
+    identity's D_R)."""
+    body = section(text, R5C_TITLE)
+    rows = {r[0]: r for r in table(body, R5C_HEAD, R5C_TITLE)}
+    out = {}
+    for arm in ARMS:
+        if REPORT_ARM[arm] not in rows:
+            raise CaptureError(f"{R5C_TITLE}: no {REPORT_ARM[arm]} row")
+        out[arm] = num(rows[REPORT_ARM[arm]][R5C_HEAD.index("D_R")], f"{R5C_TITLE} D_R")
+    dom = num(rows["domain identity"][R5C_HEAD.index("D_R")], f"{R5C_TITLE} domain D_R")
+    bar = num(kv(body, BAR_LABEL, R5C_TITLE), BAR_LABEL)
+    if bar != dom:
+        raise CaptureError(f"{R5C_TITLE}: the bar {bar} is not domain identity's D_R {dom}")
+    return out, bar
+
+
+@dataclass(frozen=True)
+class MainDR:
+    """F5's third row: D_R per arm. ``means``: r5c's printed seed means; ``per_seed``: each
+    seed's D_R, computed by the report's own quantity (:func:`rlreport.quantities`) on the
+    saved scorings; ``n``: the items R holds; ``bar``: r5c's domain-identity bar."""
+
+    n: int
+    means: dict[str, float]
+    per_seed: dict[str, list[float]]
+    bar: float
+
+
+def dr_per_seed(seeds: dict[str, tuple[int, ...]], runs: Path = RUNS,
+                root: Path = ROOT) -> tuple[int, dict[str, list[float]]]:
+    """Each arm's D_R per seed (points) from its saved test scorings, by
+    grpo-report's own D_R quantity; and the number of items it reads."""
+    from .rlscore import task_sets
+
+    lab = RR.labels_for(START, {})
+    arms = {}
+    for arm in ARMS:
+        arms[arm] = []
+        for seed in seeds[arm]:
+            sc = RR.load_scored(runs / lab[arm](seed) / "score-test", lab[arm](seed))
+            if sc is None:
+                raise CaptureError(f"no test scoring for {lab[arm](seed)} in {runs}")
+            arms[arm].append(sc)
+    if RR.same_items(arms):
+        raise CaptureError("the scorings cover different items: " + "; ".join(RR.same_items(arms)))
+    mine = task_sets(root, "test", False)
+    by_id = {t["id"]: t for t in mine["ours"] + mine["onetool"]}
+    first = arms["start"][0]
+    qs = RR.quantities([by_id[r["id"]] for r in first.ours],
+                       [by_id[r["id"]] for r in first.onetool], first.bfcl)
+    q = qs["D_R"]
+    return len(q.idx), {a: [100 * q.q.value(q.values(sc)) for sc in arms[a]] for a in ARMS}
+
+
+def load_main_dr(text: str, runs: Path = RUNS, root: Path = ROOT) -> MainDR:
+    means, bar = parse_r5c_dr(text)
+    n, per = dr_per_seed(parse_r5a(text).seeds, runs, root)
+    return MainDR(n, means, per, bar)
+
+
+def f5_dr_check(dr: MainDR, diffs: dict[str, dict[str, DiffRow]]) -> None:
+    """The per-seed D_R must give r5c's seed means and r5b's D_R differences and seed pairs
+    (to the printed rounding)."""
+    for a in ARMS:
+        if abs(mean(dr.per_seed[a]) - dr.means[a]) > 0.051:
+            raise CaptureError(f"the scorings give {a} D_R {mean(dr.per_seed[a]):+.2f}, r5c "
+                               f"{dr.means[a]:+.1f}")
+    for comp, (a, b) in (("RL - start", ("rl", "start")), ("control - start", ("control", "start")),
+                         ("RL - control", ("rl", "control")), ("RL - SFT-same", ("rl", "sftsame"))):
+        row = diffs[comp][F5_DR_KEY]
+        got = mean(dr.per_seed[a]) - mean(dr.per_seed[b])
+        if abs(got - row.diff) > 0.051:
+            raise CaptureError(f"the scorings give {comp} D_R {got:+.2f}, r5b {row.diff:+.1f}")
+        pairs = [x - y for x, y in zip(dr.per_seed[a], dr.per_seed[b], strict=True)]
+        if len(pairs) != len(row.pairs) or any(abs(x - y) > 0.51
+                                               for x, y in zip(pairs, row.pairs, strict=True)):
+            raise CaptureError(f"the scorings give {comp} D_R pairs {pairs}, r5b {row.pairs}")
+
+
 @dataclass(frozen=True)
 class Example:
     stratum: str
@@ -757,13 +848,24 @@ def f4_title(rl: list[list[Window]], control: list[list[Window]]) -> str:
     return "Mean reward rose under the real reward, and under shuffled rewards too"
 
 
-# F5's rows: (label, r5a categories, r5b key or None, r5a's seed-mean level row)
+# F5's level rows: (label, r5a categories, r5b key, r5a's seed-mean level row). Its third
+# row, D_R, is drawn from r5c and the scorings (:class:`MainDR`), not from r5a.
 F5_ROWS = (("Our tasks that need a call: right", ("choose+fill", "tricky arguments"),
             "1 ours call right", "ours, call right"),
            ("Our tasks where no tool fits: declined", ("no tool fits",), "2 ours no-fit decl",
-            "ours, no fit, declined"),
-           ("One-tool test, fits: right", ("1t plain", "1t operation verb"), None,
-            "one tool, fits, right"))
+            "ours, no fit, declined"))
+F5_DR_LABEL = "One-tool test: $D_R$, reading-required subset"
+F5_DR_WORDS = "One-tool test, D_R on the reading-required subset"
+F5_DR_KEY = "3 D_R"
+F5_KEYS = tuple(k for _, _, k, _ in F5_ROWS) + (F5_DR_KEY,)
+# Primary 5 (RL - SFT-same, read at M = 5) covers primaries 2-4 only (the plan, fixed in
+# advance); on primary 1 the difference is description: F5 prints no reading word there.
+PRIMARY5_OF = ("2", "3", "4")
+
+
+def primary5(key: str) -> bool:
+    """Whether r5b's row ``key`` ('N quantity') is read by primary 5. Pure."""
+    return key.split(" ", 1)[0] in PRIMARY5_OF
 
 
 def f5_levels_check(rc: RightCounts, levels) -> None:
@@ -797,25 +899,28 @@ def f5_check(rc: RightCounts, diffs: dict[str, dict[str, DiffRow]]) -> None:
 
 
 def f5_title(diffs: dict[str, dict[str, DiffRow]]) -> str:
-    """F5's takeaway from r5b on primaries 1 and 2: where RL beat the start and the
-    control (both claims, positive), and how SFT-same compares. Pure."""
-    keys = [k for _, _, k, _ in F5_ROWS if k is not None]
-    names = {keys[0]: "the tasks that need a call", keys[1]: "the no-fit tasks"}
+    """F5's takeaway from r5b on its three rows (primaries 1, 2 and 3's D_R): where RL beat
+    the start and the control (both claims, positive), and how SFT-same compares on the
+    rows primary 5 reads. Pure."""
+    keys = list(F5_KEYS)
+    names = {keys[0]: "the tasks that need a call", keys[1]: "the no-fit tasks",
+             keys[2]: "D_R"}
     won = [k for k in keys if all(diffs[c][k].claim and diffs[c][k].diff > 0
                                   for c in ("RL - start", "RL - control"))]
     if len(won) == len(keys):
-        head = "RL beat the start and the shuffle control on both measures fixed in advance"
+        head = ("RL beat the start and the shuffle control on all "
+                f"{number_word(len(keys))} primaries on our tasks")
     elif won:
         head = ("RL beat the start and the shuffle control on "
                 f"{join_words([names[k] for k in won])} only")
     else:
-        head = ("RL did not beat both the start and the shuffle control on either measure "
-                "fixed in advance")
-    sft = [diffs["RL - SFT-same"][k] for k in keys]
+        head = ("RL did not beat both the start and the shuffle control on any of the "
+                f"{number_word(len(keys))} primaries on our tasks")
+    sft = [diffs["RL - SFT-same"][k] for k in keys if primary5(k)]
     if all(d.reading in ("differ", "both") and d.diff < 0 for d in sft):
-        tail = "SFT on the same prompts scored higher still on both"
+        tail = "SFT on the same prompts scored higher still"
     elif all(d.reading in ("differ", "both") and d.diff > 0 for d in sft):
-        tail = "and above SFT on the same prompts on both"
+        tail = "it also scored above SFT on the same prompts"
     elif all(d.reading == "match" for d in sft):
         tail = "SFT on the same prompts matched it within 5 points"
     else:
@@ -1409,6 +1514,222 @@ def figure_same_shape(theme: Theme, items: list[tuple[str, dict]],
 
 
 # --------------------------------------------------------------------------
+# The test-set map: which one-tool test items R and the near-miss pairs read
+# --------------------------------------------------------------------------
+
+# The blocks, top to bottom in each column: (stratum, label). The doesn't-fit column puts the
+# distractor-job items on top, so R's 375 and the near misses sit together at the bottom,
+# level with the operation-verb fits they pair with.
+MAP_FITS = (("plain, explicit", "plain, explicit"), ("plain, tricky", "plain, tricky"),
+            ("operation verb", "operation verb"))
+MAP_NOT_FIT = (("cross-domain, distractor", "cross-domain, distractor job"),
+               ("cross-domain, executable", "cross-domain, executable job"),
+               ("near miss", "near miss"))
+KINDS_HEAD = ["kind / sub-kind", "test", "dev", "train", "train-sample"]
+KINDS_TITLE = "One tool offered: tasks by kind and sub-kind"
+SHORTCUTS_TITLE = "Shortcut controls: rules that never read the operation"
+# r2a-kinds' row for each stratum (the table strips the indentation)
+KINDS_ROW = {"plain, explicit": "explicit values", "plain, tricky": "tricky values",
+             "operation verb": "operation verb", "cross-domain, executable": "executable job",
+             "cross-domain, distractor": "distractor job", "near miss": "near miss"}
+
+
+@dataclass(frozen=True)
+class TestSetMap:
+    """The one-tool test set by stratum, and how many of each stratum R and the near-miss
+    pairs read; with the jobs and families they average over."""
+
+    counts: dict[str, int]
+    in_r: dict[str, int]
+    in_near: dict[str, int]
+    jobs: int
+    families: int
+
+    @property
+    def total(self) -> int:
+        return sum(self.counts.values())
+
+    def side(self, strata, part: dict[str, int] | None = None) -> int:
+        return sum((self.counts if part is None else part)[s] for s, _ in strata)
+
+
+def test_set_map(items: list[dict]) -> TestSetMap:
+    """The map's counts from the test items, by the code r2a prints with
+    (:func:`onetool_tasks.counts`, :func:`shortcuts.reading_subset`,
+    :func:`shortcuts.rule_scores`). Pure."""
+    counts = ot.counts(items)
+    r_ids = {t["id"] for t in SC.reading_subset(items)}
+    in_r = {s.name: sum(1 for t in items if t["id"] in r_ids and ot.stratum_of(t) == s.name)
+            for s in ot.STRATA}
+    in_near = {s.name: sum(1 for t in items if t.get("subkind") in (ot.VERB, ot.NEAR)
+                           and ot.stratum_of(t) == s.name) for s in ot.STRATA}
+    x = SC.rule_scores(items, SC.rule_a_calls)  # any rule: the items it reads, not its calls
+    if (x.reading.n_plus + x.reading.n_minus != sum(in_r.values())
+            or x.near.n_plus + x.near.n_minus != sum(in_near.values())):
+        raise CaptureError("the map's R or near-miss counts are not D_R's or D_near's")
+    return TestSetMap({s.name: counts[s.name] for s in ot.STRATA}, in_r, in_near,
+                      len(x.reading.jobs), len(x.near.jobs))
+
+
+def test_set_map_check(m: TestSetMap, capture: str) -> None:
+    """The map must hold r2a's printed counts: the kinds table's test column and the
+    shortcut footer's R and near-miss sizes, jobs and families. And each block must be
+    wholly in or wholly out of R and of the near-miss pairs, as the figure draws them."""
+    rows = {r[0]: r for r in table(section(capture, KINDS_TITLE), KINDS_HEAD, KINDS_TITLE)}
+    test = KINDS_HEAD.index("test")
+    for st, row in KINDS_ROW.items():
+        if int(num(rows[row][test], row)) != m.counts[st]:
+            raise CaptureError(f"r2a-kinds prints {row} {rows[row][test]}, the items "
+                               f"{m.counts[st]}")
+    if int(num(rows["total"][test], "total")) != m.total:
+        raise CaptureError("r2a-kinds' total is not the items'")
+    n_r_minus = m.side(MAP_NOT_FIT, m.in_r)
+    if int(num(rows["reading-required"][test], "reading-required")) != n_r_minus:
+        raise CaptureError("r2a-kinds' reading-required is not R's doesn't-fit side")
+    foot = " ".join(line.strip() for line in section(capture, SHORTCUTS_TITLE))
+    a = re.search(r"D_R: on R, (\d+) reading-required items and the (\d+) fits items of "
+                  r"the same (\d+) jobs", foot)
+    b = re.search(r"D_near: operation-verb fits vs near miss \(same domain\), (\d+) and "
+                  r"(\d+) items; means over the (\d+) operation families", foot)
+    if not a or not b:
+        raise CaptureError(f"{SHORTCUTS_TITLE}: no D_R / D_near footer")
+    want = (n_r_minus, m.side(MAP_FITS, m.in_r), m.jobs,
+            m.in_near["operation verb"], m.in_near["near miss"], m.families)
+    if tuple(int(g) for g in a.groups() + b.groups()) != want:
+        raise CaptureError(f"r2a-shortcuts prints {a.groups() + b.groups()}, the items {want}")
+    for st, _ in MAP_FITS + MAP_NOT_FIT:
+        for part in (m.in_r, m.in_near):
+            if part[st] not in (0, m.counts[st]):
+                raise CaptureError(f"{st}: {part[st]} of {m.counts[st]} in a slice")
+
+
+def load_test_set_map(capture: str, test: Path = ONETOOL_TEST) -> TestSetMap:
+    m = test_set_map([json.loads(line) for line in
+                      test.read_text(encoding="utf-8").splitlines() if line])
+    test_set_map_check(m, capture)
+    return m
+
+
+def _neither(m: TestSetMap) -> list[str]:
+    return [st for st, _ in MAP_FITS + MAP_NOT_FIT if not m.in_r[st] and not m.in_near[st]]
+
+
+def _neither_words(m: TestSetMap) -> str:
+    """'125 distractor-job' for each block in neither slice. Pure."""
+    return join_words([f"{m.counts[st]} " + label.split(", ")[-1].replace(" ", "-")
+                       for st, label in MAP_FITS + MAP_NOT_FIT if st in _neither(m)])
+
+
+def test_set_map_title(m: TestSetMap) -> str:
+    out = [label for st, label in MAP_FITS + MAP_NOT_FIT if st in _neither(m)]
+    tail = (f"; the {_neither_words(m)} items are in neither") if out else ""
+    return (f"R and the near-miss pairs are two slices of the same {m.total:,} test items"
+            + tail)
+
+
+def test_set_map_alt(m: TestSetMap) -> str:
+    def col(strata):
+        order = [s.name for s in ot.STRATA]  # the order r2a-kinds prints
+        return ", ".join(f"{label.replace(',', '')} {m.counts[st]}"
+                         for st, label in sorted(strata, key=lambda x: order.index(x[0])))
+    nf, nn = m.side(MAP_FITS), m.side(MAP_NOT_FIT)
+    r_minus = [(st, label) for st, label in MAP_NOT_FIT if m.in_r[st]]
+    out = [label for st, label in MAP_FITS + MAP_NOT_FIT if st in _neither(m)]
+    return (f"Two columns of blocks, {nf} fits items ({col(MAP_FITS)}) and {nn} doesn't-fit "
+            f"items ({col(MAP_NOT_FIT)}). An outline marks R: all {m.side(MAP_FITS, m.in_r)} "
+            f"fits items with the "
+            + " and ".join(f"{m.counts[st]} {label.replace(',', '')}"
+                           for st, label in r_minus)
+            + f" items, {m.side(MAP_NOT_FIT, m.in_r)} in all on that side. A double-headed "
+            f"line pairs the {m.in_near['operation verb']} operation-verb items with the "
+            f"{m.in_near['near miss']} near misses for D_near. "
+            + (f"The {_neither_words(m)} items are greyed, in neither." if out else "")).rstrip()
+
+
+def figure_test_set_map(theme: Theme, m: TestSetMap, out: Path | None = None) -> Path:
+    check_palette(theme)
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    W, H = 12.6, 8.4
+    fig, ax = canvas(W, H)
+    y = header(ax, 0.2, H - 0.3, test_set_map_title(m),
+               "The one-tool test set, block heights in proportion to item counts. Each "
+               "prompt offers one tool; a fits item should get a call, a doesn't-fit item a "
+               "decline.")
+    per = 4.3 / max(m.side(MAP_FITS), m.side(MAP_NOT_FIT))  # inches per item
+    gap = 0.1
+    cw = 2.9
+    lx, rx = 1.0, 6.3
+    head_y = y - 0.35
+    bottom = head_y - 0.4 - per * max(m.side(MAP_FITS), m.side(MAP_NOT_FIT)) - 2 * gap
+    for x, _strata, title in ((lx, MAP_FITS, f"fits: call is right ({m.side(MAP_FITS)})"),
+                             (rx, MAP_NOT_FIT,
+                              f"doesn't fit: decline is right ({m.side(MAP_NOT_FIT)})")):
+        ax.text(x + cw / 2, head_y, title, ha="center", va="center", fontsize=11.5,
+                fontweight="bold", color=ink)
+    blocks = {}
+    for x, strata in ((lx, MAP_FITS), (rx, MAP_NOT_FIT)):
+        yb = bottom
+        for st, label in reversed(strata):
+            h = per * m.counts[st]
+            out_ = st in _neither(m)
+            box(ax, x, yb, cw, h, muted if out_ else theme.axis,
+                fill="none" if out_ else tint(theme), lw=1.0, dashed=out_, z=2, r=0.04)
+            ax.text(x + cw / 2, yb + h / 2 + 0.11, label, ha="center", va="center",
+                    fontsize=10.5, color=muted if out_ else ink, zorder=3)
+            ax.text(x + cw / 2, yb + h / 2 - 0.12, f"{m.counts[st]}", ha="center",
+                    va="center", fontsize=11, fontweight="bold",
+                    color=muted if out_ else ink, zorder=3)
+            blocks[st] = (x, yb, h)
+            yb += h + gap
+    # R: an outline round every block it holds (the fits column, the lower doesn't-fit blocks)
+    p = 0.09
+    r_top = max(blocks[st][1] + blocks[st][2] for st, _ in MAP_NOT_FIT if m.in_r[st])
+    l_top = max(blocks[st][1] + blocks[st][2] for st, _ in MAP_FITS)
+    poly = [(lx - p, bottom - p), (lx - p, l_top + p), (lx + cw + p, l_top + p),
+            (lx + cw + p, r_top + gap / 2), (rx + cw + p, r_top + gap / 2),
+            (rx + cw + p, bottom - p)]
+    ax.add_patch(plt.Polygon(poly, closed=True, fill=False, edgecolor=ink, lw=1.8,
+                             joinstyle="round", zorder=4))
+    # the near-miss pairs: a double-headed line between the two blocks
+    (vx, vy, vh), (nx, ny, nh) = blocks["operation verb"], blocks["near miss"]
+    yc = vy + vh / 2
+    ax.annotate("", xy=(nx - 0.05, ny + nh / 2), xytext=(vx + cw + 0.05, yc),
+                arrowprops=dict(arrowstyle="<|-|>", color=sec, lw=1.6, ls=(0, (4, 2)),
+                                mutation_scale=14, shrinkA=0, shrinkB=0), zorder=5)
+    mid = (vx + cw + nx) / 2
+    for k, (text, w) in enumerate((("near-miss pairs", "bold"),
+                                   (r"$D_{\mathrm{near}}$, per family,", "normal"),
+                                   (f"averaged over {m.families} families", "normal"),
+                                   (f"{m.in_near['operation verb']} and "
+                                    f"{m.in_near['near miss']} items", "normal"))):
+        ax.text(mid, yc + 0.95 - 0.24 * k, text, ha="center",
+                va="center", fontsize=10, fontweight=w, color=sec, zorder=6)
+    # the items in neither: a note to their right
+    for st in _neither(m):
+        x, yb, h = blocks[st]
+        ax.text(x + cw + 0.2, yb + h / 2 + 0.12, "declinable from the request alone:",
+                ha="left", va="center", fontsize=10, color=muted)
+        ax.text(x + cw + 0.2, yb + h / 2 - 0.12, "in neither", ha="left", va="center",
+                fontsize=10, color=muted)
+    # R's label, under the outline
+    ly = bottom - p - 0.32
+    t = ax.text(lx - p, ly, "R, the reading-required subset", ha="left", va="center",
+                fontsize=11, fontweight="bold", color=ink)
+    ax.text(lx - p + text_width(fig, t) + 0.08, ly,
+            f"(outlined): $D_R$, per job, averaged over {m.jobs} jobs; "
+            f"{m.side(MAP_FITS, m.in_r)} fits items and "
+            + " + ".join(str(m.counts[st]) for st, _ in MAP_NOT_FIT if m.in_r[st])
+            + f" = {m.side(MAP_NOT_FIT, m.in_r)} doesn't-fit items", ha="left", va="center",
+            fontsize=10.5, color=sec)
+    ax.text(0.2, ly - 0.42, "Counts: tasks --onetool (test split), checked against the "
+            "one-tool test items.", ha="left", va="center", fontsize=9.5, color=muted)
+    low = ly - 0.65
+    ax.set_ylim(low, H)
+    fig.set_size_inches(W, H - low)
+    return save_both(fig, "test-set-map", theme, out)
+
+
+# --------------------------------------------------------------------------
 # F3: the start on one-function prompts
 # --------------------------------------------------------------------------
 
@@ -1461,6 +1782,38 @@ def start_calls_alt(sc: StartCalls, rf: ReadOrFlip) -> str:
             f"{'; '.join(parts)}.{ref}")
 
 
+CLOSE = 5.0  # F3: two points nearer than this (points, both axes) get leader-line labels
+
+
+def close_pair(xy: list[tuple[float, float]]) -> tuple[int, int] | None:
+    """The indices of the two closest points, if they are within :data:`CLOSE` of each
+    other on both axes. Pure."""
+    best = None
+    for a, b in itertools.combinations(range(len(xy)), 2):
+        dx, dy = abs(xy[a][0] - xy[b][0]), abs(xy[a][1] - xy[b][1])
+        if dx < CLOSE and dy < CLOSE and (best is None or math.hypot(dx, dy) < best[0]):
+            best = (math.hypot(dx, dy), (a, b))
+    return None if best is None else best[1]
+
+
+def _leader_label(fig, ax, x, y, text, colour, offset, ha, va, size=9.5):
+    """A label at ``offset`` points from its point with a leader line to it; raises if it
+    leaves the axes. Returns its box (display units)."""
+    r = fig.canvas.get_renderer()
+    t = ax.annotate(text, (x, y), xytext=offset, textcoords="offset points", ha=ha, va=va,
+                    fontsize=size, color=colour, zorder=6,
+                    bbox=dict(boxstyle="square,pad=0.1", facecolor=plt.rcParams["axes.facecolor"],
+                              edgecolor="none"),
+                    arrowprops=dict(arrowstyle="-", color=colour, lw=0.7, shrinkA=1,
+                                    shrinkB=5))
+    t.update_positions(r)
+    bb = Text.get_window_extent(t, r)
+    a = ax.get_window_extent(r)
+    if bb.x0 < a.x0 or bb.x1 > a.x1 or bb.y0 < a.y0 or bb.y1 > a.y1:
+        raise CaptureError(f"no room for the label {text!r}")
+    return (bb.x0 - 2, bb.y0 - 1, bb.x1 + 2, bb.y1 + 1)
+
+
 def figure_start_calls(theme: Theme, sc: StartCalls, rf: ReadOrFlip,
                        out: Path | None = None) -> Path:
     pal = check_palette(theme)
@@ -1488,6 +1841,18 @@ def figure_start_calls(theme: Theme, sc: StartCalls, rf: ReadOrFlip,
             if key == "bfcl":  # a stacked column (below), not placed one by one
                 continue
             items.append((r.c_minus, r.c_plus, text, pal["start"]))
+        boxes = []
+        if key == "ours":
+            # the two points closest together get leader lines: the higher one's label
+            # above-left, the lower one's below-right, so the leaders don't cross
+            pair = close_pair([(x, y) for x, y, _, _ in items])
+            if pair is not None:
+                hi_, lo_ = sorted(pair, key=lambda i: items[i][1], reverse=True)
+                for i, off, ha, va in ((hi_, (-34, 6), "right", "center"),
+                                       (lo_, (22, -30), "right", "top")):
+                    x, y_, text, colour = items[i]
+                    boxes.append(_leader_label(fig, ax, x, y_, text, colour, off, ha, va))
+                items = [it for k, it in enumerate(items) if k not in pair]
         if key == "bfcl":
             label_column(fig, ax, [(r.c_minus, r.c_plus, f"seed {seed}: {counts[seed][key][0][0]}/"
                                     f"{counts[seed][key][0][1]}, {counts[seed][key][1][0]}/"
@@ -1500,7 +1865,7 @@ def figure_start_calls(theme: Theme, sc: StartCalls, rf: ReadOrFlip,
             items.append((u.c_minus, u.c_plus, f"untrained Instruct: {pts(u.c_plus)}%, "
                           f"{pts(u.c_minus)}%", pal["ref"]))
             avoid.append((u.c_minus, u.c_plus))
-        place_labels(fig, ax, items, avoid, thin_xy=DIAGONAL)
+        place_labels(fig, ax, items, avoid, thin_xy=DIAGONAL, taken_boxes=boxes)
     leg = [Line2D([], [], label="the start, one point per seed", **marker_style("start", pal))]
     if rf.refs["untrained"] is not None:
         leg.append(Line2D([], [], label="untrained Qwen2.5-1.5B-Instruct (BFCL only; "
@@ -1711,28 +2076,43 @@ def _spread(ys: list[float], ax, min_gap_in: float) -> list[float]:
 # F5: the main result
 # --------------------------------------------------------------------------
 
-def main_result_alt(rc: RightCounts, diffs, levels) -> str:
+def _alt_diffs(diffs, key: str) -> str:
+    out = []
+    for _, comp in F5_LANES:
+        d = diffs[comp][key]
+        s = (f"{comp} {d.diff:+.1f} points (95% interval {d.lo:+.1f} to {d.hi:+.1f})")
+        if comp == "RL - SFT-same" and not primary5(key):
+            s += ", description only"
+        out.append(s)
+    return ", ".join(out)
+
+
+def main_result_alt(rc: RightCounts, diffs, levels, dr: MainDR) -> str:
     parts = []
     for label, _, key, row in F5_ROWS:
         n, lv = levels[row]
-        s = (f"{label} (of {n}): start {pts(lv['start'])}%, RL {pts(lv['rl'])}%, shuffle "
-             f"control {pts(lv['control'])}%, SFT on the same prompts {pts(lv['sftsame'])}%")
-        if key is not None:
-            s += "; " + ", ".join(
-                f"{comp} {diffs[comp][key].diff:+.1f} points (95% interval {diffs[comp][key].lo:+.1f} "
-                f"to {diffs[comp][key].hi:+.1f})" for _, comp in F5_LANES)
-        parts.append(s)
-    return ("Dumbbell rows on a 0 to 100% axis. For each of three measures, three lanes run "
+        parts.append(f"{label} (of {n}): start {pts(lv['start'])}%, RL {pts(lv['rl'])}%, "
+                     f"shuffle control {pts(lv['control'])}%, SFT on the same prompts "
+                     f"{pts(lv['sftsame'])}%; " + _alt_diffs(diffs, key))
+    m = dr.means
+    parts.append(f"{F5_DR_WORDS}: start {m['start']:+.1f}, RL {m['rl']:+.1f}, shuffle "
+                 f"control {m['control']:+.1f}, SFT on the same prompts {m['sftsame']:+.1f}; "
+                 + _alt_diffs(diffs, F5_DR_KEY)
+                 + f"; a dashed line marks the domain-identity bar at {dr.bar:+.1f}")
+    del rc
+    return ("Dumbbell rows on a 0 to 100 axis (percent for the first two rows, points for "
+            "D_R). For each of three measures, three lanes run "
             "from the start's level (blue dot) to RL (orange dot), to the shuffle control "
             "(green hollow square) and to SFT on the same prompts (purple diamond); seed "
             "means, each seed a small tick. " + ". ".join(parts) + ".")
 
 
-def figure_main_result(theme: Theme, rc: RightCounts, diffs, levels,
+def figure_main_result(theme: Theme, rc: RightCounts, diffs, levels, dr: MainDR,
                        out: Path | None = None) -> Path:
     pal = check_palette(theme)
     f5_check(rc, diffs)
     f5_levels_check(rc, levels)
+    f5_dr_check(dr, diffs)
     ink, sec, muted = theme.ink, theme.secondary, theme.muted
     W = 13.0
     fig, ax = canvas(W, 9.0)
@@ -1751,28 +2131,35 @@ def figure_main_result(theme: Theme, rc: RightCounts, diffs, levels,
         t = ax.text(lx + 0.15, ly, ARM_LABEL[ent], ha="left", va="center", fontsize=10.5,
                     color=sec)
         lx += 0.15 + text_width(fig, t) + 0.45
-    a0, a1 = 3.15, 8.45
+    a0, a1 = 3.85, 8.45
     tx = 8.75
 
     def X(v):
         return a0 + (a1 - a0) * v / 100
 
-    yy = ly - 0.6
-    lane = 0.3
+    # each row: (label, sub-label, r5b key, {arm: seed mean}, {arm: per-seed values}, signed)
+    rows = []
     for label, cats, key, row in F5_ROWS:
         n, lv = levels[row]  # the printed seed means (checked against the counts)
+        rows.append((label, f"{n} tasks", key, lv,
+                     {a: rc.level(a, cats)[1] for a in ARMS}, False))
+    rows.append((F5_DR_LABEL, f"{dr.n} items, per job; points", F5_DR_KEY, dr.means,
+                 dr.per_seed, True))
+    yy = ly - 0.6
+    lane = 0.3
+    for label, sublabel, key, lv, per_arm, signed in rows:
+        def fmt(v, signed=signed):
+            return f"{v:+.1f}" if signed else pts(v)
         ax.text(0.2, yy, label, ha="left", va="center", fontsize=11, fontweight="bold",
                 color=ink)
-        ax.text(0.2, yy - 0.22, f"{n} tasks" + ("" if key else "; not fixed in advance, so "
-                                                 "no interval"), ha="left", va="center",
-                fontsize=9, color=muted)
-        start, start_seeds = lv["start"], rc.level("start", cats)[1]
+        ax.text(0.2, yy - 0.22, sublabel, ha="left", va="center", fontsize=9, color=muted)
+        start, start_seeds = lv["start"], per_arm["start"]
         for k, (arm, comp) in enumerate(F5_LANES):
             yl = yy - k * lane
             for g in range(0, 101, 25):
                 ax.plot([X(g)] * 2, [yl - lane / 2, yl + lane / 2], color=theme.grid,
                         lw=0.7, zorder=0)
-            lvl, per = lv[arm], rc.level(arm, cats)[1]
+            lvl, per = lv[arm], per_arm[arm]
             c = pal[arm]
             ax.plot([X(start), X(lvl)], [yl, yl], color=c, lw=2.2, alpha=0.6, zorder=2)
             for v in start_seeds:
@@ -1782,33 +2169,41 @@ def figure_main_result(theme: Theme, rc: RightCounts, diffs, levels,
                 ax.plot([X(v)] * 2, [yl - 0.08, yl + 0.08], color=c, lw=1.0, zorder=3)
             ax.plot([X(start)], [yl], zorder=4, **marker_style("start", pal))
             ax.plot([X(lvl)], [yl], zorder=5, **marker_style(arm, pal))
-            txt = f"{ARM_LABEL[arm] if arm != 'sftsame' else 'SFT-same'} {pts(lvl)}"
-            t = ax.text(tx, yl, txt, ha="left", va="center", fontsize=10, color=c)
-            vx = tx + 1.45
-            if key is not None:
-                d = diffs[comp][key]
-                ax.text(vx, yl, f"{comp} {d.diff:+.1f} [{d.lo:+.1f}, {d.hi:+.1f}]"
-                        + (f", {d.reading}" if comp == "RL - SFT-same" else ""),
-                        ha="left", va="center", fontsize=10, color=ink,
-                        fontweight="bold" if (d.claim or d.reading in ("differ", "both"))
-                        else "normal")
-            del t
-        ax.text(tx, yy + lane * 0.75 + 0.02, f"start {pts(start)}", ha="left",
+            txt = f"{ARM_LABEL[arm] if arm != 'sftsame' else 'SFT-same'} {fmt(lvl)}"
+            ax.text(tx, yl, txt, ha="left", va="center", fontsize=10, color=c)
+            d = diffs[comp][key]
+            reads = comp == "RL - SFT-same" and primary5(key)
+            ax.text(tx + 1.45, yl, f"{comp} {d.diff:+.1f} [{d.lo:+.1f}, {d.hi:+.1f}]"
+                    + (f", {d.reading}" if reads else ""),
+                    ha="left", va="center", fontsize=10, color=ink,
+                    fontweight="bold" if (d.claim or (reads and d.reading in ("differ", "both")))
+                    else "normal")
+        ax.text(tx, yy + lane * 0.75 + 0.02, f"start {fmt(start)}", ha="left",
                 va="center", fontsize=10, color=pal["start"])
+        if key == F5_DR_KEY:
+            top, bot = yy + lane * 0.5, yy - 2 * lane - lane / 2
+            ax.plot([X(dr.bar)] * 2, [bot, top], color=muted, lw=1.1, ls=(0, (4, 3)),
+                    zorder=1)
+            ax.text(X(dr.bar), yy + lane * 0.75 + 0.02, f"domain-identity bar {dr.bar:+.1f}", ha="center",
+                    va="center", fontsize=9.5, color=sec, zorder=6,
+                    bbox=dict(boxstyle="square,pad=0.1", facecolor=theme.surface,
+                              edgecolor="none"))
         yy -= 3 * lane + 0.55
     y_axis = yy + 0.3
     ax.plot([a0, a1], [y_axis, y_axis], color=theme.axis, lw=0.8)
     for g in range(0, 101, 25):
         ax.plot([X(g)] * 2, [y_axis, y_axis - 0.06], color=theme.axis, lw=0.8)
-        ax.text(X(g), y_axis - 0.2, f"{g}%", ha="center", va="center", fontsize=10,
+        ax.text(X(g), y_axis - 0.2, f"{g}", ha="center", va="center", fontsize=10,
                 color=muted)
-    ax.text((a0 + a1) / 2, y_axis - 0.45, "share of tasks right (or declined, where no tool "
-            "fits)", ha="center", va="center", fontsize=10.5, color=sec)
-    ax.text(0.2, y_axis - 0.8, "RL - SFT-same reads at a margin of 5 points: match = "
-            "interval inside +/-5; differ = interval off 0; both = both hold; can't tell = "
-            "neither.", ha="left",
-            va="center", fontsize=9.5, color=muted)
-    bottom = y_axis - 1.05
+    ax.text((a0 + a1) / 2, y_axis - 0.45, "first two rows: % of tasks right (or declined, "
+            "where no tool fits); $D_R$: points", ha="center", va="center", fontsize=10.5,
+            color=sec)
+    ax.text(0.2, y_axis - 0.8, "RL - SFT-same is read (primary 5) on the last two rows, at "
+            "a margin of 5 points: match = interval inside +/-5; differ = interval off 0; "
+            "both = both hold;", ha="left", va="center", fontsize=9.5, color=muted)
+    ax.text(0.2, y_axis - 1.02, "can't tell = neither. On the first row it is description "
+            "only.", ha="left", va="center", fontsize=9.5, color=muted)
+    bottom = y_axis - 1.27
     ax.set_ylim(bottom, 9.0)
     fig.set_size_inches(W, 9.0 - bottom)
     return save_both(fig, "main-result", theme, out)
@@ -2314,6 +2709,9 @@ def make_figures(only: str | None = None, *, report: Path = REPORT,
     if "same-shape" in want:
         items = load_same_shape(TASKS_CAPTURE.read_text())
         render("same-shape", figure_same_shape, same_shape_alt(items), items)
+    if "test-set-map" in want:
+        m = load_test_set_map(TASKS_CAPTURE.read_text())
+        render("test-set-map", figure_test_set_map, test_set_map_alt(m), m)
     rf = parse_r5c(text) if {"start-calls", "read-or-flip"} & set(want) else None
     if "start-calls" in want:
         sc = parse_r2b(text)
@@ -2327,8 +2725,10 @@ def make_figures(only: str | None = None, *, report: Path = REPORT,
     if "main-result" in want:
         rc, diffs, levels = parse_r5a(text), parse_r5b(text), parse_r5a_levels(text)
         f5_levels_check(rc, levels)
-        render("main-result", figure_main_result, main_result_alt(rc, diffs, levels), rc,
-               diffs, levels)
+        dr = load_main_dr(text)
+        f5_dr_check(dr, diffs)
+        render("main-result", figure_main_result, main_result_alt(rc, diffs, levels, dr), rc,
+               diffs, levels, dr)
     if "read-or-flip" in want:
         render("read-or-flip", figure_read_or_flip, read_or_flip_alt(rf), rf, nseeds)
     if "stage-two" in want:

@@ -143,3 +143,15 @@ def test_r7b_with_seeds_1_to_3_claims_and_reads_the_ablations_verdict(tmp_path):
     assert row.endswith("claim") and diffs["ours call right"].claim
     assert any(ln.startswith("  verdict at G=16") and "withheld" not in ln for ln in lines)
     assert any(ln.startswith("  D_R at G=16") for ln in lines)
+
+
+def test_bad_declines_counts_declines_the_reward_would_score_0():
+    ours = [{"outcome": "declined", "reward": 1.0}, {"outcome": "declined", "reward": 0.0},
+            {"outcome": "right", "reward": 1.0}]
+    one = [{"outcome": "declined", "reward": 1.0}, {"outcome": "called anyway", "reward": 0.0}]
+    bfcl = [{"outcome": "declined", "reply": "No function fits.", "hit_cap": False},
+            {"outcome": "declined", "reply": "  ", "hit_cap": False},
+            {"outcome": "declined", "reply": "Let me think" * 50, "hit_cap": True},
+            {"outcome": "called anyway", "reply": "<tool_call>", "hit_cap": True}]
+    assert R.bad_declines(R.Scored("x", ours, one, bfcl, None)) == (3, 6)
+    assert len(f"  {R.DECLINES_LABEL:<34} 0 of 7141 (all arms, seeds, sets)") <= 74

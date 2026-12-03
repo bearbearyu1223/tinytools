@@ -491,9 +491,33 @@ LEVEL_ROWS = (("ours, call right", "ours", (tasks.CHOOSE, tasks.TRICKY)),
               ("one tool, fits, right", "onetool", (ot.PLAIN, ot.VERB)))
 
 
+# r5a's last line: held-out declines (no tag) that the reward's rule would score 0.
+DECLINES_LABEL = "declines failing the reward rule"
+
+
 def seed_mean_pct(right_per_seed: list[int], n: int) -> float:
     """The mean over seeds of each seed's share right, in percent. Pure."""
     return sum(100 * k / n for k in right_per_seed) / len(right_per_seed)
+
+
+def bad_declines(sc: Scored) -> tuple[int, int]:
+    """Held-out replies counted as declined (``is_right``'s DECLINED: no tag), and how many
+    of them fail the reward's decline rule (non-empty, ends at <|im_end|>, before the cap).
+    Ours and one-tool rows carry the reward itself (0 fails); BFCL rows carry no end, so
+    an irrelevance decline fails if it hit the cap or is empty. Pure."""
+    from .classify import DECLINED
+
+    n = bad = 0
+    for src in ("ours", "onetool", "bfcl"):
+        for r in getattr(sc, src):
+            if r["outcome"] != DECLINED:
+                continue
+            n += 1
+            if src == "bfcl":
+                bad += bool(r["hit_cap"] or not r["reply"].strip())
+            else:
+                bad += r["reward"] == 0
+    return bad, n
 
 
 def _r5a(rep, arms, seeds_of, ours_t, one_t) -> None:
@@ -532,6 +556,9 @@ def _r5a(rep, arms, seeds_of, ours_t, one_t) -> None:
     rep.blank()
     rep.note("Seed means, % of N (the rows above pooled):")
     rep.table(["level", "N", *[ARM_NAMES[a] for a in present]], rows)
+    got = [bad_declines(sc) for a in present for sc in arms[a]]
+    rep.kv(DECLINES_LABEL, f"{sum(b for b, _ in got)} of {sum(n for _, n in got)} "
+           "(all arms, seeds, sets)")
 
 
 def _diff(qs, key, arms, a, b) -> S.Diff | None:
