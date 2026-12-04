@@ -133,7 +133,7 @@ def test_takeaways_from_the_fixture():
     assert F.f6_title(rf).startswith("After RL the model moved to calling where the tool fits")
     assert F.f5_title(F.parse_r5b(REPORT3)) == (
         "RL beat the start and the shuffle control on all three rows: primaries 1 and 2 and "
-        "the one-tool D_R; SFT on the same prompts scored higher still")
+        "the one-tool $D_R$; SFT on the same prompts scored higher still")
 
 
 @pytest.mark.parametrize("cp,cm,want", [(98, 3, F.READS), (94.5, 76.3, F.REGARDLESS),
@@ -189,12 +189,12 @@ def test_f5_title_names_only_the_rows_rl_won():
     assert all(d[c][k].claim for c in ("RL - start", "RL - control") for k in F.F5_KEYS)
     _no_claim(d, "RL - control", "2 ours no-fit decl")
     assert F.f5_title(d).startswith("RL beat the start and the shuffle control on the tasks "
-                                    "that need a call and the one-tool D_R only; ")
+                                    "that need a call and the one-tool $D_R$ only; ")
     for k in F.F5_KEYS:
         _no_claim(d, "RL - start", k)
     assert F.f5_title(d).startswith("RL did not beat both the start and the shuffle control "
                                     "on any of the three rows: primaries 1 and 2 and the "
-                                    "one-tool D_R; ")
+                                    "one-tool $D_R$; ")
 
 
 # -- F5's D_R row ---------------------------------------------------------------------
@@ -498,11 +498,21 @@ def test_main_result_renders_with_the_dr_row(tmp_path, monkeypatch):
     assert p.exists()
     alt = F.main_result_alt(rc, diffs, levels, _dr(_per()))
     assert "description only" in alt and "[" not in alt
-    # row 1's RL - SFT-same prints no reading word; rows 2 and 3 print theirs
-    sft = [t for t in texts if t.startswith("RL - SFT-same ") and "[" in t]
+    # the figure spells the arm out: no "SFT-same" anywhere a reader sees
+    assert not any("SFT-same" in t for t in texts) and "SFT-same" not in alt
+    # one bracket label per row, RL - SFT on the same prompts: row 1 description only,
+    # rows 2 and 3 their reading
+    sft = [t for t in texts if t.startswith("RL - SFT on the same prompts ") and "[" in t]
     assert len(sft) == 3
-    assert sft[0].endswith("]") and not sft[1].endswith("]") and not sft[2].endswith("]")
-    assert "(row 1's RL - SFT-same is description only)." in " ".join(texts)
+    assert sft[0].endswith("], description only")
+    assert sft[1].endswith("], differ") and sft[2].endswith("], differ")
+    # the lanes from the start print only differences r5b has: none for SFT-same - start
+    assert [t.split(" [")[0].rsplit(" ", 1)[0] for t in texts if "[" in t
+            and not t.startswith("RL - SFT")] == ["RL - start", "control - start"] * 3
+    # the subtitle states each lane's bold rule
+    joined = " ".join(texts)
+    assert "Bold against the start: the interval excludes 0 and every seed pair agrees" in joined
+    assert "a 'differ' or 'both' reading, read from the interval alone" in joined
 
 
 def test_main_result_refuses_a_d_r_off_its_0_to_100_axis(tmp_path):
@@ -665,3 +675,187 @@ def test_figure_start_calls_renders_with_the_leader_pair(theme, tmp_path, monkey
     assert p.exists()
     assert any(t.endswith("the grey point: its two rates.") for t in texts)
     assert sum(t.startswith("seed ") for t in texts) == 2 * len(sc.seeds)
+
+
+# -- main-result's bold rule, the map's footer, three new figures -------
+
+def test_f5_bold_follows_each_lanes_rule():
+    claim = F.DiffRow(-2.0, -3.0, -1.0, 1.0, (-2.0, -3.0, -1.0), "claim")
+    split = F.DiffRow(-2.0, -3.0, -1.0, 1.0, (-2.0, -3.0, +1.0), "both")
+    assert F.f5_bold("RL - start", "2 ours no-fit decl", claim)
+    assert not F.f5_bold("RL - start", "2 ours no-fit decl",
+                         F.DiffRow(-2.0, -3.0, -1.0, 1.0, (-2.0, -3.0, 1.0), "-"))
+    # RL - SFT-same: bold by its reading (the interval alone), as the subtitle says
+    assert F.f5_bold("RL - SFT-same", "2 ours no-fit decl", split)
+    assert not F.f5_bold("RL - SFT-same", "1 ours call right", split)  # description only
+    assert F.f5_sft_text(split, "1 ours call right").endswith("], description only")
+    assert F.f5_sft_text(split, "3 D_R") == ("RL - SFT on the same prompts -2.0 [-3.0, -1.0], "
+                                              "both")
+
+
+def test_f5_subtitle_refuses_if_primary5_reads_row_1(monkeypatch):
+    seeds = {a: (1, 2, 3) for a in F.ARMS}
+    assert "on row 1 it is description only" in F.f5_subtitle(seeds)
+    monkeypatch.setattr(F, "primary5", lambda key: True)
+    with pytest.raises(CaptureError, match="row 1 alone"):
+        F.f5_subtitle(seeds)
+
+
+def test_test_set_map_footer_names_no_receipt_id():
+    import re
+    assert not re.search(r"\(r\d", F.MAP_FOOTER)
+    assert F.MAP_FOOTER == ("Counts: the one-tool test set, as printed by tinytools tasks "
+                            "--onetool.")
+
+
+def test_design_counts_come_from_r5as_n_column():
+    got = F.design_counts(F.parse_r5a(REPORT3))
+    assert got == {"ours_call": 800, "ours_nofit": 200, "onetool_fits": 500,
+                   "onetool_not": 500, "bfcl_call": 540, "bfcl_irr": 216}
+
+
+def _design_runs(tmp, plans=None, group=8, rows=2720):
+    import json as _json
+    for s in (1, 2, 3):
+        for arm in ("rl", "control"):
+            d = tmp / f"A-{arm}-seed{s}"
+            d.mkdir(parents=True)
+            (d / "run.json").write_text(_json.dumps({
+                "settings": {"group": group, "prompts": 16, "steps": 170},
+                "plan_sha256": (plans or {}).get((arm, s), f"plan{s}")}))
+        d = tmp / f"A-sftsame-seed{s}"
+        d.mkdir(parents=True)
+        (d / "train.json").write_text(_json.dumps({
+            "rows": rows, "settings": {"batch_rows": 16, "epochs": 1},
+            "plan_sha256": (plans or {}).get(("sftsame", s), f"plan{s}")}))
+
+
+def test_load_design_reads_every_number_from_the_records(tmp_path):
+    _design_runs(tmp_path)
+    d = F.load_design(REPORT3, runs=tmp_path)
+    assert (d.base_model, d.seeds, d.group, d.prompts, d.steps) == ("Qwen2.5-1.5B", (1, 2, 3),
+                                                                    8, 16, 170)
+    assert (d.sft_rows, d.sft_batch, d.sft_epochs, d.onetool) == (2720, 16, 1, 1000)
+    t = F.design_texts(d)
+    assert t["sftsame"][1] == "the 2,720 prompts RL drew,"
+    assert t["rl"][1] == "8 replies per prompt;"
+    assert F.design_strips(d) == {"control": "170 steps x 16 prompts",
+                                  "rl": "170 steps x 16 prompts",
+                                  "sftsame": "1 epoch, 16 rows a step"}
+    assert F.design_title(d) == "One start, three ways to train from it, three tests"
+    alt = F.design_alt(d)
+    assert "800 need a call, 200 no tool fits" in alt and "2,720" in alt
+
+
+def test_load_design_refuses_records_that_disagree(tmp_path):
+    _design_runs(tmp_path / "a", plans={("control", 2): "other"})
+    with pytest.raises(CaptureError, match="prompt plans for seed 2"):
+        F.load_design(REPORT3, runs=tmp_path / "a")
+    _design_runs(tmp_path / "b", rows=2000)
+    with pytest.raises(CaptureError, match="RL drew 16 x 170"):
+        F.load_design(REPORT3, runs=tmp_path / "b")
+
+
+def test_experiment_design_renders_in_both_themes(tmp_path, monkeypatch):
+    from tinytools.plotting import styled
+    _design_runs(tmp_path / "runs")
+    d = F.load_design(REPORT3, runs=tmp_path / "runs")
+    texts = _texts(monkeypatch)
+    for theme in (LIGHT, DARK):
+        with styled(theme):
+            assert F.figure_experiment_design(theme, d, out=tmp_path).exists()
+    assert "the 2,720 prompts RL drew," in texts and "did the reward matter?" in texts
+
+
+def test_verdict_flow_steps_are_the_verdict_codes_rules_in_order():
+    from tinytools import rlstats as S
+    steps = F.verdict_steps(S.MARGIN)
+    assert [name for name, _, _ in steps] == list(S.VERDICTS)
+    assert steps[-1][1:] == ([], [])  # the last outcome needs nothing
+    labels = S.condition_labels(S.MARGIN)
+    # every condition drawn is one the report prints, in the verdict table's words
+    drawn = {c for _, need, not_all in steps for c in need + not_all}
+    assert drawn <= set(labels.values())
+
+
+def test_each_flowchart_box_is_what_the_verdict_code_returns():
+    # for every rule, conditions that make its box the first to hold give that verdict
+    from tinytools import rlstats as S
+    for k, (name, need, _not_all) in enumerate(S.VERDICT_RULES):
+        held = dict.fromkeys(S.COND_KEYS, False)
+        for key in need:
+            held[key] = True
+        earlier = [r for r in S.VERDICT_RULES[:k] if S.rule_holds(held, r[1], r[2])]
+        assert not earlier, (name, earlier)
+        first = next(n for n, nd, na in S.VERDICT_RULES if S.rule_holds(held, nd, na))
+        assert first == name
+
+
+def test_verdict_rules_drive_the_verdict(monkeypatch):
+    # verdict() reads VERDICT_RULES: reordering the table reorders the verdict
+    from tinytools import rlstats as S
+    up = S.Diff("q", "RL", "start", 30, 10, 8, 30, (15.0, 20.0, 25.0))
+    v = S.VerdictInputs((20.0, 8.0, 32.0, (18.0, 20.0, 22.0)), up,
+                        (60.0, 50.0, 70.0, (58.0, 60.0, 62.0)), 41.5,
+                        S.Diff("q", "RL", "start", 90, 92, -4, 1, (-2.0,) * 3), up, up)
+    assert S.verdict(v).name == S.READ_TOOL
+    monkeypatch.setattr(S, "VERDICT_RULES", (S.VERDICT_RULES[-1],) + S.VERDICT_RULES[:-1])
+    assert S.verdict(v).name == S.INCONCLUSIVE
+
+
+def test_mathify_and_the_flow_render(tmp_path, monkeypatch):
+    from tinytools.plotting import styled
+    assert F.mathify("declined on R falls by under 5 (lower bound)") == (
+        "declined on $R$ falls by under 5 (lower bound)")
+    assert F.mathify("D_R's RL - start interval") == "$D_R$'s RL - start interval"
+    assert F.mathify("c+ on R rising") == "$c_+$ on $R$ rising"
+    assert F.mathify("D_near at RL") == r"$D_{\mathrm{near}}$ at RL"
+    texts = _texts(monkeypatch)
+    for theme in (LIGHT, DARK):
+        with styled(theme):
+            assert F.figure_verdict_flow(theme, 41.5, 5.0, out=tmp_path).exists()
+    assert "read the tool" in texts and "inconclusive" in texts
+    alt = F.verdict_flow_alt(F.verdict_steps(5.0), 41.5, 5.0)
+    assert alt.startswith("Flowchart of four tests in order") and "+41.5" in alt
+
+
+def test_mixed_windows_match_the_train_capture():
+    steps = [json.loads(x) for x in (FIX / "steps-A-rl-seed2.jsonl").read_text().splitlines()]
+    ws = F.mixed_windows(steps)
+    assert [x.step for x in ws] == list(range(10, 171, 10))
+    assert all(x.groups == 160 for x in ws)
+    F.mixed_check(ws, (FIX / "grpo-train-A-rl-seed2.txt").read_text(), "seed 2")
+    bad = [dict(s, mixed=s["mixed"] + 3) if s["step"] == 5 else s for s in steps]
+    with pytest.raises(CaptureError, match="step 10: capture mixed"):
+        F.mixed_check(F.mixed_windows(bad), (FIX / "grpo-train-A-rl-seed2.txt").read_text(),
+                      "seed 2")
+
+
+def _mx(rl_last=1, c_last=8):
+    def run(first, last):
+        return [F.MixedWindow(10, first, 160), F.MixedWindow(20, 30, 160),
+                F.MixedWindow(30, 25, 160), F.MixedWindow(40, 20, 160),
+                F.MixedWindow(50, 15, 160), F.MixedWindow(60, 15, 160),
+                F.MixedWindow(70, last, 160)]
+    return F.Mixed({"rl": {1: run(90, 15 * rl_last), 2: run(80, 20)},
+                    "control": {1: run(85, 80 * c_last // 8), 2: run(80, 75)}}, 16, 8)
+
+
+def test_mixed_title_and_note():
+    mx = _mx()
+    assert F.mixed_title(mx).endswith("under shuffled rewards they didn't")
+    assert F.mixed_note(mx) == "RL seed 1, steps 61-70: 15 of 160 groups mixed, 1.5 a step"
+    assert F.mixed_title(_mx(c_last=2)).endswith("and under shuffled rewards too")
+    assert "1.5 a step" in F.mixed_alt(mx)
+
+
+def test_mixed_groups_renders_and_refuses_a_crowded_note(tmp_path):
+    from tinytools.plotting import styled
+    for theme in (LIGHT, DARK):
+        with styled(theme):
+            assert F.figure_mixed_groups(theme, _mx(), out=tmp_path).exists()
+    crowded = F.Mixed({"rl": {1: [F.MixedWindow(10 * i, 80, 160) for i in range(1, 9)]},
+                       "control": {1: [F.MixedWindow(10 * i, 85, 160) for i in range(1, 9)]}},
+                      16, 8)
+    with styled(LIGHT), pytest.raises(CaptureError, match="no room between the arms"):
+        F.figure_mixed_groups(LIGHT, crowded, out=tmp_path)

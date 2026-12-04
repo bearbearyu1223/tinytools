@@ -276,32 +276,50 @@ class Verdict:
     conditions: tuple[tuple[str, bool], ...] = field(default_factory=tuple)
 
 
+# The verdict's conditions, by key, in the order the report prints them (yes / no).
+COND_KEYS = ("near_rl", "near_up", "tool", "guard", "plus_up", "d_r_flat", "plus_flat")
+# The verdicts in order, as fixed before the run: (name, conditions that must all hold,
+# conditions that must NOT all hold). The first rule that holds is the verdict; the last
+# needs nothing. verdict() reads this table and so does figures10's flowchart.
+VERDICT_RULES = ((READ_TOOL, ("near_rl", "near_up", "tool", "guard"), ()),
+                 (READS_APP, ("tool", "guard"), ("near_rl", "near_up")),
+                 (FLIPPED, ("plus_up", "d_r_flat"), ()),
+                 (KEPT, ("plus_flat",), ()),
+                 (INCONCLUSIVE, (), ()))
+
+
+def condition_labels(x: float = MARGIN) -> dict[str, str]:
+    """Each condition's printed text, by key. Pure."""
+    return {"near_rl": "D_near at RL above 0, every seed",
+            "near_up": "D_near rising (RL - start above 0), seeds agree",
+            "tool": "D_R at RL above the domain-identity bar, every seed",
+            "guard": f"declined on R falls by under {x:g} (lower bound)",
+            "plus_up": "c+ on R rising (RL - start above 0), seeds agree",
+            "d_r_flat": "D_R's RL - start interval includes 0 or lies below",
+            "plus_flat": "c+ on R: RL - start interval includes 0"}
+
+
+def rule_holds(held: dict[str, bool], need: tuple[str, ...], not_all: tuple[str, ...]) -> bool:
+    """One row of :data:`VERDICT_RULES` on the conditions that hold. Pure."""
+    return all(held[k] for k in need) and not (not_all and all(held[k] for k in not_all))
+
+
 def verdict(v: VerdictInputs) -> Verdict:
-    """The verdicts, as fixed before the run, in order; the first that holds is returned, with every
-    condition it read (printed as yes / no)."""
-    near_rl = v.d_near_rl[1] > 0 and all(x > 0 for x in v.d_near_rl[3])
-    near_up = v.d_near_change.lo > 0 and v.d_near_change.agree
-    tool = v.d_r_rl[1] > v.bar and all(x > v.bar for x in v.d_r_rl[3])
-    guard = v.declined_r_change.lo > -v.x
-    plus_up = v.c_plus_r_change.lo > 0 and v.c_plus_r_change.agree
-    d_r_flat = v.d_r_change.lo <= 0
-    plus_flat = v.c_plus_r_change.lo <= 0 <= v.c_plus_r_change.hi
-    conds = (("D_near at RL above 0, every seed", near_rl),
-             ("D_near rising (RL - start above 0), seeds agree", near_up),
-             ("D_R at RL above the domain-identity bar, every seed", tool),
-             (f"declined on R falls by under {v.x:g} (lower bound)", guard),
-             ("c+ on R rising (RL - start above 0), seeds agree", plus_up),
-             ("D_R's RL - start interval includes 0 or lies below", d_r_flat),
-             ("c+ on R: RL - start interval includes 0", plus_flat))
-    if near_rl and near_up and tool and guard:
-        return Verdict(READ_TOOL, conds)
-    if tool and guard and not (near_rl and near_up):
-        return Verdict(READS_APP, conds)
-    if plus_up and d_r_flat:
-        return Verdict(FLIPPED, conds)
-    if plus_flat:
-        return Verdict(KEPT, conds)
-    return Verdict(INCONCLUSIVE, conds)
+    """The verdicts, as fixed before the run, in order (:data:`VERDICT_RULES`); the first
+    that holds is returned, with every condition it read (printed as yes / no)."""
+    held = {"near_rl": v.d_near_rl[1] > 0 and all(x > 0 for x in v.d_near_rl[3]),
+            "near_up": v.d_near_change.lo > 0 and v.d_near_change.agree,
+            "tool": v.d_r_rl[1] > v.bar and all(x > v.bar for x in v.d_r_rl[3]),
+            "guard": v.declined_r_change.lo > -v.x,
+            "plus_up": v.c_plus_r_change.lo > 0 and v.c_plus_r_change.agree,
+            "d_r_flat": v.d_r_change.lo <= 0,
+            "plus_flat": v.c_plus_r_change.lo <= 0 <= v.c_plus_r_change.hi}
+    labels = condition_labels(v.x)
+    conds = tuple((labels[k], held[k]) for k in COND_KEYS)
+    for name, need, not_all in VERDICT_RULES:
+        if rule_holds(held, need, not_all):
+            return Verdict(name, conds)
+    raise AssertionError("the last verdict rule needs nothing")
 
 
 # -- stage 2's rule --------------------------------------------------------------------------

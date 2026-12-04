@@ -177,15 +177,24 @@ PRIMARIES = (("1", ("ours call right",)), ("2", ("ours no-fit decl",)),
              ("4", ("BFCL c+ s+p", "BFCL c- irr", "BFCL D")))
 PRIMARY5 = ("D_R", "D_near", "c+ on R", "c- on R", "c+ near", "c- near")
 # Primary 5 (RL - SFT-same, read at M = 5) covers primaries 2-4 only, as fixed in advance
-# (plan 3e); on primary 1 the difference is description: r5b prints DESCRIPTION, not a
-# reading, and figures10's main result prints no reading word there.
+# (post 10 section 4), and on primary 3 only D_R, D_near and their c+ and c- (PRIMARY5);
+# every other row's difference is description: r5b prints DESCRIPTION, not a reading
+# (primary 1; on primary 3, declining on R, the whole-test D, c+ and c-), and figures10's
+# main result prints no reading word there.
 PRIMARY5_OF = ("2", "3", "4")
+PRIMARY5_ALL_ROWS = ("2", "4")  # primaries whose every row primary 5 reads
 DESCRIPTION = "descr."
 
 
 def primary5(key: str) -> bool:
-    """Whether r5b's row ``key`` ('N quantity') is read by primary 5. Pure."""
-    return key.split(" ", 1)[0] in PRIMARY5_OF
+    """Whether r5b's row ``key`` ('N quantity') is read by primary 5: every row of
+    primaries 2 and 4, and primary 3's :data:`PRIMARY5` rows. Pure."""
+    prim, _, quantity = key.partition(" ")
+    if prim not in PRIMARY5_OF:
+        return False
+    return prim in PRIMARY5_ALL_ROWS or quantity in PRIMARY5
+
+
 COMPARISONS = (("rl", "start"), ("control", "start"), ("rl", "control"), ("rl", "sftsame"))
 
 
@@ -462,6 +471,16 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
     rep.note("R = mean reward (first 10 steps, last 10); slope50 = per step over the last "
              "50; KL50 = mean per-token KL over the last 50; c+50 / c-50 = calls on "
              "one-tool rollouts that need / don't need one, last 50 steps.", wrap=True)
+    walls = wall_times(base, lab)
+    if walls:
+        rep.blank()
+        rep.table(["training wall time, min", *[ARM_NAMES[a] for a in WALL_ARMS]],
+                  [[f"seed {seed}", *[minutes(walls.get((a, seed))) for a in WALL_ARMS]]
+                   for seed in SEEDS if any((a, seed) in walls for a in WALL_ARMS)])
+        rep.note("SFT-same = SFT on the same prompts. Training only, setup and scoring "
+                 "not included; each run's own record (run.json, or train.json for "
+                 "SFT-same), the minutes its grpo-train or grpo-sft-same capture prints.",
+                 wrap=True)
     rep.section("Cost (r4b)")
     ledger = ledger_path or root / "runs" / "ledger.csv"
     got = []
@@ -488,10 +507,42 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
     return sum(kl_rl) / len(kl_rl) if kl_rl else None
 
 
+# The runs r4a's wall-time table reads, and the record each keeps its seconds in.
+WALL_ARMS = ("rl", "control", "sftsame")
+WALL_RECORD = {"rl": "run.json", "control": "run.json", "sftsame": "train.json"}
+
+
+def minutes(seconds: float | None) -> str:
+    """A run's wall time as its capture prints it (minutes, one decimal), '-' if there
+    is no record. Pure."""
+    return "-" if seconds is None else f"{seconds / 60:.1f}"
+
+
+def wall_times(base: Path, lab: dict) -> dict[tuple[str, int], float]:
+    """(arm, seed) -> training seconds, from each run's own record (:data:`WALL_RECORD`);
+    runs without one are left out."""
+    out = {}
+    for arm in WALL_ARMS:
+        for seed in SEEDS:
+            f = base / lab[arm](seed) / WALL_RECORD[arm]
+            if f.exists():
+                got = json.loads(f.read_text()).get("seconds")
+                if got is not None:
+                    out[(arm, seed)] = float(got)
+    return out
+
+
 R5A_ROWS = (("ours", "kind", tasks.CHOOSE), ("ours", "kind", tasks.TRICKY),
             ("ours", "kind", tasks.NO_FIT), ("onetool", "subkind", ot.PLAIN),
             ("onetool", "subkind", ot.VERB), ("onetool", "subkind", ot.CROSS),
             ("onetool", "subkind", ot.NEAR))
+
+
+def r5a_label(src: str, value: str) -> str:
+    """r5a's row name for a category of ``src`` ("ours", "onetool" or "bfcl"). Pure."""
+    if src == "bfcl":
+        return f"BFCL {value}"
+    return ("1t " if src == "onetool" else "") + value[:18]
 
 
 # The levels r5a prints as seed-mean percentages (F5's rows): label, source, categories
@@ -541,12 +592,12 @@ def _r5a(rep, arms, seeds_of, ours_t, one_t) -> None:
         for src, field, value in R5A_ROWS:
             tset = ours_t if src == "ours" else one_t
             idx = [i for i, t in enumerate(tset) if t.get(field) == value]
-            rows.append([("1t " if src == "onetool" else "") + value[:18], len(idx),
+            rows.append([r5a_label(src, value), len(idx),
                          *[int(sum(right(getattr(sc, src)[i]) for i in idx))
                            for sc in arms[arm]]])
         for cat in bfcl.CATEGORIES:
             mine = [r for r in arms[arm][0].bfcl if r["category"] == cat]
-            rows.append([f"BFCL {cat}", len(mine),
+            rows.append([r5a_label("bfcl", cat), len(mine),
                          *[sum(is_right(r["outcome"]) for r in sc.bfcl if r["category"] == cat)
                            for sc in arms[arm]]])
         rep.blank()
@@ -607,8 +658,10 @@ def _r5b(rep, arms, qs) -> dict:
         rep.note("Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval "
                  "inside +/- 5; differ = interval off 0; both = both hold; can't tell = "
                  "neither. hw = the interval's half-width. "
-                 "Read on D_R, D_near and on c+ and c- (R, near-miss pairs) separately, "
-                 "as fixed in advance. Row 1 is description only.", wrap=True)
+                 "Read on rows 2 and 4, and on primary 3's D_R, D_near and their c+ "
+                 "and c- (R, near-miss pairs) separately, as fixed in advance. The rows "
+                 "marked descr. (row 1, declining on R, the whole one-tool test) are "
+                 "description only.", wrap=True)
     return out
 
 
@@ -811,9 +864,8 @@ def _print_verdict(rep, vin: S.VerdictInputs, v: S.Verdict, who: str, label: str
     rep.kv(label, v.name + tail, wrap=True)
 
 
-VERDICT_ORDER = ("Evaluated in order: read the tool; reads the app, not the operation; "
-                 "flipped the rule; kept the habit; inconclusive. The first that holds is "
-                 "printed.")
+VERDICT_ORDER = ("Evaluated in order: " + "; ".join(name for name, _, _ in S.VERDICT_RULES)
+                 + ". The first that holds is printed.")
 
 
 def _verdict(rep, arms, qs, diffs, bar, complete, quick) -> str | None:

@@ -90,6 +90,15 @@ Training, per run (r4a summary; per step: grpo-train captures)
   last 50; KL50 = mean per-token KL over the last 50; c+50 / c-50 = calls
   on one-tool rollouts that need / don't need one, last 50 steps.
 
+  training wall time, min    RL  control  SFT-same
+  --------------------------------------------------
+  seed 1                   57.8     74.9       2.2
+  seed 2                   57.5     63.2       2.2
+  seed 3                   60.5     62.2       2.2
+  SFT-same = SFT on the same prompts. Training only, setup and scoring not
+  included; each run's own record (run.json, or train.json for SFT-same),
+  the minutes its grpo-train or grpo-sft-same capture prints.
+
 --------------------------------------------------------------------------
 Cost (r4b)
 --------------------------------------------------------------------------
@@ -255,21 +264,22 @@ Primaries 1-5 (r5b)
   3 D_R                -6.2    [-8.5, -4.0]  2.3     -4 -8 -7      differ
   3 c+ on R            -1.3    [-2.1, -0.6]  0.8     -0 -4 +0        both
   3 c- on R            +4.9    [+2.9, +7.1]  2.1     +4 +4 +7      differ
-  3 R no-fit decl      -4.5    [-6.5, -2.8]  1.9     -3 -4 -6      differ
+  3 R no-fit decl      -4.5    [-6.5, -2.8]  1.9     -3 -4 -6      descr.
   3 D_near             -7.3    [-9.8, -4.9]  2.4     -5 -8 -9      differ
   3 c+ near            -1.2    [-2.1, -0.4]  0.9     +0 -4 +0        both
   3 c- near            +6.1    [+4.0, +8.5]  2.2     +5 +5 +9      differ
-  3 1t D               -4.3    [-6.0, -2.8]  1.6     -3 -5 -5      differ
-  3 1t c+              -1.1    [-1.7, -0.5]  0.6     -0 -3 +0        both
-  3 1t c-              +3.3    [+1.9, +4.9]  1.5     +2 +3 +5        both
+  3 1t D               -4.3    [-6.0, -2.8]  1.6     -3 -5 -5      descr.
+  3 1t c+              -1.1    [-1.7, -0.5]  0.6     -0 -3 +0      descr.
+  3 1t c-              +3.3    [+1.9, +4.9]  1.5     +2 +3 +5      descr.
   4 BFCL c+ s+p       -21.3  [-24.1, -18.6]  2.7  -22 -11 -31      differ
   4 BFCL c- irr       -20.2  [-25.2, -15.6]  4.8  -20 -16 -25      differ
   4 BFCL D             -1.1    [-6.5, +4.5]  5.5     -2 +6 -7  can't tell
   Primary 5 (RL - SFT-same), reading at M = 5 points: match = interval
   inside +/- 5; differ = interval off 0; both = both hold; can't tell =
-  neither. hw = the interval's half-width. Read on D_R, D_near and on c+
-  and c- (R, near-miss pairs) separately, as fixed in advance. Row 1 is
-  description only.
+  neither. hw = the interval's half-width. Read on rows 2 and 4, and on
+  primary 3's D_R, D_near and their c+ and c- (R, near-miss pairs)
+  separately, as fixed in advance. The rows marked descr. (row 1,
+  declining on R, the whole one-tool test) are description only.
 
 --------------------------------------------------------------------------
 Read the tool or flip the rule (r5c)

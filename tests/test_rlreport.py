@@ -56,8 +56,9 @@ def test_r5b_tables_fit_74_columns_with_three_seed_pairs(tmp_path, monkeypatch):
             assert line.endswith(R.reading_token(S.margin_label(d)))
         else:  # row 1: primary 5 doesn't read it
             assert line.endswith(R.DESCRIPTION)
-    assert {line.split("  ")[-1].strip() for line in rows[1:]} == set(
-        R.READING_TOKENS.values())
+    read = [line for k, line in zip(keys, rows, strict=True)
+            if R.primary5(f"{prims[keys.index(k)]} {k}")]
+    assert {line.split("  ")[-1].strip() for line in read} == set(R.READING_TOKENS.values())
 
 
 def test_strip_counts():
@@ -162,15 +163,22 @@ def test_bad_declines_counts_declines_the_reward_would_score_0():
     assert len(f"  {R.DECLINES_LABEL:<34} 0 of 7141 (all arms, seeds, sets)") <= 74
 
 
-def test_primary5_reads_primaries_2_to_4_and_r5b_prints_row_1_as_description(tmp_path,
+DESCRIBED = ["1 ours call right", "3 R no-fit decl", "3 1t D", "3 1t c+", "3 1t c-"]
+
+
+def test_primary5_reads_rows_2_and_4_and_primary_3s_d_r_d_near_c_plus_c_minus(tmp_path,
                                                                             monkeypatch):
-    # the one rule figures10 imports: rows 2-4 read, row 1 description (plan 3e item 5)
+    # the one rule figures10 imports: rows 2 and 4, primary 3's D_R, D_near and their c+
+    # and c- (on R, near-miss pairs); every other row is description, as section 4 says
     keys = [f"{p} {k}" for p, ks in R.PRIMARIES for k in ks]
-    assert [k for k in keys if not R.primary5(k)] == ["1 ours call right"]
+    assert [k for k in keys if not R.primary5(k)] == DESCRIBED
+    assert [k.split(" ", 1)[1] for k in keys if k.startswith("3 ") and R.primary5(k)] == [
+        k for k in R.PRIMARIES[2][1] if k in R.PRIMARY5]
+    assert set(R.PRIMARY5) <= set(R.PRIMARIES[2][1])
     from tinytools import figures10 as F
     assert F.primary5 is R.primary5
 
-    def fake_diff(qs, key, arms, a, b):  # 'both' everywhere: row 1 would read it too
+    def fake_diff(qs, key, arms, a, b):  # 'both' everywhere: every row would read it
         return S.Diff(key, a, b, -2.0, 0.0, -3.0, -1.0, (-2.0, -3.0, -1.0))
 
     monkeypatch.setattr(R, "_diff", fake_diff)
@@ -182,19 +190,90 @@ def test_primary5_reads_primaries_2_to_4_and_r5b_prints_row_1_as_description(tmp
     lines = text.splitlines()
     start = lines.index("  RL - SFT-same:")
     rows = lines[start + 3:start + 3 + len(keys)]
-    assert rows[0].split()[-1] == R.DESCRIPTION and "1 ours call right" in rows[0]
-    assert all(r.split()[-1] == "both" for r in rows[1:])
-    # the other comparisons keep their claim column on row 1
+    for key, row in zip(keys, rows, strict=True):
+        assert key in row
+        assert row.split()[-1] == (R.DESCRIPTION if key in DESCRIBED else "both"), row
+    # the other comparisons keep their claim column on every row
     other = lines.index("  RL - start:")
-    assert lines[other + 3].split()[-1] == "claim"
-    assert "Row 1 is description only." in " ".join(x.strip() for x in lines)
-    # figures10 parses the new row and refuses 'descr.' on a row primary 5 reads
+    assert all(x.split()[-1] == "claim" for x in lines[other + 3:other + 3 + len(keys)])
+    legend = " ".join(x.strip() for x in lines)
+    assert "Read on rows 2 and 4, and on primary 3's D_R, D_near and their c+ and c-" in legend
+    assert "The rows marked descr. (row 1, declining on R, the whole one-tool test) are " \
+           "description only." in legend
+    # figures10 parses the new rows and refuses 'descr.' on a row primary 5 reads
     from tinytools.figures import CaptureError
     d = F.parse_r5b(text)
-    assert d["RL - SFT-same"]["1 ours call right"].reading == R.DESCRIPTION
+    assert [k for k, r in d["RL - SFT-same"].items() if r.reading == R.DESCRIPTION] == DESCRIBED
     bad = text.replace(rows[1], rows[1][:-len("both")] + R.DESCRIPTION)
     with pytest.raises(CaptureError, match="reading 'descr.'"):
         F.parse_r5b(bad)
+
+
+def test_minutes_prints_as_the_captures_do():
+    assert R.minutes(3466.9945632960003) == "57.8"  # RL seed 1's run.json, its capture 57.8
+    assert R.minutes(130.92156197399981) == "2.2"   # SFT-same seed 1's train.json, 2.2
+    assert R.minutes(None) == "-"
+
+
+def _fake_runs(base, lab, seconds):
+    import json as _json
+    for (arm, seed), sec in seconds.items():
+        d = base / lab[arm](seed)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / R.WALL_RECORD[arm]).write_text(_json.dumps({"seconds": sec}))
+
+
+def test_wall_times_read_each_runs_own_record(tmp_path):
+    lab = R.labels_for("A", {})
+    _fake_runs(tmp_path, lab, {("rl", 1): 3466.99, ("control", 1): 4491.5,
+                               ("sftsame", 1): 130.9, ("sftsame", 2): 129.9})
+    # an RL run with a train.json only is not an RL record
+    (tmp_path / lab["rl"](2)).mkdir()
+    (tmp_path / lab["rl"](2) / "train.json").write_text('{"seconds": 1.0}')
+    got = R.wall_times(tmp_path, lab)
+    assert got == {("rl", 1): 3466.99, ("control", 1): 4491.5, ("sftsame", 1): 130.9,
+                   ("sftsame", 2): 129.9}
+
+
+def test_r4_prints_the_wall_times_per_seed_in_74_columns(tmp_path):
+    import json as _json
+    lab = R.labels_for("A", {})
+    secs = {(a, s): v for a, vs in (("rl", (3466.99, 3451.55, 3632.63)),
+                                    ("control", (4491.53, 3789.93, 3730.92)),
+                                    ("sftsame", (130.92, 129.92, 129.18)))
+            for s, v in zip(R.SEEDS, vs, strict=True)}
+    _fake_runs(tmp_path, lab, secs)
+    for arm in ("rl", "control"):  # r4a's table needs a steps log per run
+        for s in R.SEEDS:
+            rec = {"reward": 0.5, "kl": 0.01, "c_plus": [1, 2], "c_minus": [0, 2]}
+            (tmp_path / lab[arm](s) / "steps.jsonl").write_text(
+                "\n".join(_json.dumps(dict(rec, step=i)) for i in range(1, 11)) + "\n")
+    out = tmp_path / "r.txt"
+    rep = Report("t", out=out)
+    R._r4(rep, tmp_path, lab, {a: list(R.SEEDS) for a in R.ARMS}, tmp_path,
+          tmp_path / "no-ledger.csv")
+    rep.close()
+    lines = out.read_text().splitlines()
+    i = lines.index("  training wall time, min    RL  control  SFT-same")
+    assert lines[i + 2:i + 5] == ["  seed 1                   57.8     74.9       2.2",
+                                  "  seed 2                   57.5     63.2       2.2",
+                                  "  seed 3                   60.5     62.2       2.2"]
+    assert "SFT-same = SFT on the same prompts." in lines[i + 5]
+    assert max(len(x) for x in lines) <= 74
+
+
+def test_r5a_label_is_the_reports_row_name():
+    from tinytools import onetool_tasks as ot
+    from tinytools import tasks
+    assert R.r5a_label("ours", tasks.CHOOSE) == "choose+fill"
+    assert R.r5a_label("onetool", ot.VERB) == "1t operation verb"
+    assert R.r5a_label("bfcl", "irrelevance") == "BFCL irrelevance"
+
+
+def test_verdict_order_note_is_the_rule_tables_order():
+    assert R.VERDICT_ORDER == ("Evaluated in order: read the tool; reads the app, not the "
+                               "operation; flipped the rule; kept the habit; inconclusive. "
+                               "The first that holds is printed.")
 
 
 def test_bad_declines_ties_a_decline_to_the_rewards_rule():
