@@ -117,3 +117,12 @@ def test_d_near_holds_the_domain_fixed():
 def test_the_rule_groups():
     assert list(sc.RULES) == ["verb only", "job identity", "domain identity"]
     assert list(sc.ALL_RULES) == [*sc.RULES, "tool-name overlap", "call iff tricky"]
+
+
+def test_reading_sizes_counts_both_sides_of_r_per_job():
+    # job a: 2 fits, 1 reading-required; job b: 1 fits, 3 reading-required; c has no
+    # doesn't-fit side and get_weather no fits side, so neither is in R
+    tasks = ([task(FITS, "a")] * 2 + [task(NOT_FIT, "a")] + [task(FITS, "b")]
+             + [task(NOT_FIT, "b")] * 3 + [task(FITS, "c"), task(NOT_FIT, "get_weather")])
+    assert sc.reading_sizes(tasks) == [("a", 2, 1), ("b", 1, 3)]
+    assert sum(f + n for _, f, n in sc.reading_sizes(tasks)) == len(sc.reading_subset(tasks))

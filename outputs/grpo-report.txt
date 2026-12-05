@@ -58,8 +58,8 @@ One real group (r1a, r1b)
     mixed                            7 of 16
     mixed, one-tool groups           2 of 4
     mixed, one-tool fits groups      0 of 1
-  Only a mixed group moves the model: in an all-equal group every
-  advantage is 0.
+  Only a mixed group gets a push from the reward: in an all-equal group
+  every advantage is 0.
 
 --------------------------------------------------------------------------
 The start on one-function prompts (r2b)
@@ -89,6 +89,14 @@ Training, per run (r4a summary; per step: grpo-train captures)
   R = mean reward (first 10 steps, last 10); slope50 = per step over the
   last 50; KL50 = mean per-token KL over the last 50; c+50 / c-50 = calls
   on one-tool rollouts that need / don't need one, last 50 steps.
+
+  mixed groups, steps 161-170  seed 1  seed 2  seed 3   pooled  share
+  ---------------------------------------------------------------------
+  RL                           15/160  31/160  15/160   61/480  12.7%
+  control                      98/160  62/160  66/160  226/480  47.1%
+  mixed: a group whose replies don't all get the same reward (the only
+  groups the reward pushes on); pooled: the seeds' mixed groups over their
+  groups.
 
   training wall time, min    RL  control  SFT-same
   --------------------------------------------------

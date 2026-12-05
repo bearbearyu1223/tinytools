@@ -159,6 +159,15 @@ def reading_subset(tasks: Iterable[dict]) -> list[dict]:
             and (t.get("reading_required") or call_expected(t))]
 
 
+def reading_sizes(tasks: Iterable[dict]) -> list[tuple[str, int, int]]:
+    """R's items per job, in :func:`reading_jobs` order: (job, fits items, reading-required
+    doesn't-fit items). Pure."""
+    r = reading_subset(tasks)
+    return [(j, sum(t["tool"] == j and call_expected(t) for t in r),
+             sum(t["tool"] == j and bool(t.get("reading_required")) for t in r))
+            for j in reading_jobs(r)]
+
+
 @dataclass(frozen=True)
 class Stratified:
     jobs: tuple[str, ...]  # the strata: jobs (D_R) or operation families (D_near)

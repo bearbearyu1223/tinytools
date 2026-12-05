@@ -2,11 +2,13 @@
 seeds 1-2 (tests/fixtures/post10/), and the palette checks."""
 
 import json
+import math
 from pathlib import Path
 
 import pytest
 
 from tinytools import figures10 as F
+from tinytools import rlreport as R
 from tinytools.figures import CaptureError
 from tinytools.plotting import DARK, LIGHT
 
@@ -508,10 +510,11 @@ def test_main_result_renders_with_the_dr_row(tmp_path, monkeypatch):
     assert sft[1].endswith("], differ") and sft[2].endswith("], differ")
     # the lanes from the start print only differences r5b has: none for SFT-same - start
     assert [t.split(" [")[0].rsplit(" ", 1)[0] for t in texts if "[" in t
-            and not t.startswith("RL - SFT")] == ["RL - start", "control - start"] * 3
+            and not t.startswith("RL - SFT")] == ["RL - start", "RL - control"] * 3
     # the subtitle states each lane's bold rule
     joined = " ".join(texts)
-    assert "Bold against the start: the interval excludes 0 and every seed pair agrees" in joined
+    assert ("Bold for RL - start and RL - control: the interval excludes 0 and every seed "
+            "pair agrees") in joined
     assert "a 'differ' or 'both' reading, read from the interval alone" in joined
 
 
@@ -711,7 +714,7 @@ def test_test_set_map_footer_names_no_receipt_id():
 def test_design_counts_come_from_r5as_n_column():
     got = F.design_counts(F.parse_r5a(REPORT3))
     assert got == {"ours_call": 800, "ours_nofit": 200, "onetool_fits": 500,
-                   "onetool_not": 500, "bfcl_call": 540, "bfcl_irr": 216}
+                   "onetool_not": 500, "bfcl_call": 540, "bfcl_irr": 216, "bfcl_all": 1116}
 
 
 def _design_runs(tmp, plans=None, group=8, rows=2720):
@@ -859,3 +862,30 @@ def test_mixed_groups_renders_and_refuses_a_crowded_note(tmp_path):
                       16, 8)
     with styled(LIGHT), pytest.raises(CaptureError, match="no room between the arms"):
         F.figure_mixed_groups(LIGHT, crowded, out=tmp_path)
+
+
+def test_main_result_control_lane_prints_rl_minus_control():
+    # the shuffle control's lane carries RL - control (r5b), bold by its claim column;
+    # control - start stays in the alt text
+    d = F.parse_r5b(REPORT3)
+    assert dict(F.F5_START_LANES)["control"] == "RL - control"
+    for key in F.F5_KEYS:
+        row = d["RL - control"][key]
+        assert F.f5_bold("RL - control", key, row) == row.claim
+    assert F.control_within(d) == math.ceil(max(abs(d["control - start"][k].diff)
+                                                for k in F.F5_KEYS))
+    assert "Bold for RL - start and RL - control" in F.f5_subtitle({"rl": (1, 2, 3)})
+
+
+def test_verdict_flow_key_and_subtitle():
+    from tinytools import rlstats as S
+    sub = F.verdict_flow_subtitle(41.5)
+    assert "+41.5" in sub and "against the start or a fixed line" in sub
+    key = F.verdict_flow_key(S.MARGIN)
+    assert key[1].endswith(f"is above -{S.MARGIN:g}.")
+    alt = F.verdict_flow_alt(F.verdict_steps(S.MARGIN), 41.5, S.MARGIN)
+    assert key[0] in alt and key[1] in alt
+
+
+def test_mixed_windows_are_rlreports():
+    assert F.mixed_windows is R.mixed_windows and F.MixedWindow is R.MixedWindow

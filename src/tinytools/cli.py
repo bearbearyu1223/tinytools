@@ -874,6 +874,13 @@ def cmd_tasks_onetool(args) -> None:
     rep.table(["R: tricky values, by job", "fits", "doesn't fit"], rows)
     rep.note("cross-domain items of these jobs are dealt 3 : 1 explicit : tricky,")
     rep.note("as plain fits are; near misses and operation-verb fits are explicit.")
+    sizes = sc.reading_sizes(test)
+    rep.blank()
+    rep.table(["R: items per job", "fits", "doesn't fit"],
+              [*[[j, f, n] for j, f, n in sizes],
+               ["total", sum(f for _, f, _ in sizes), sum(n for _, _, n in sizes)]])
+    rep.note("D_R averages over these jobs, each job weighted the same whatever its")
+    rep.note("size; a pooled rate weights each item the same.")
 
     rep.section("Entity overlap with post 9's train split and one-tool train")
     p9_train = {ot.dated_record_entity(t) for t in post9["train"]}

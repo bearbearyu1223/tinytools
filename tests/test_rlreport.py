@@ -245,7 +245,8 @@ def test_r4_prints_the_wall_times_per_seed_in_74_columns(tmp_path):
     _fake_runs(tmp_path, lab, secs)
     for arm in ("rl", "control"):  # r4a's table needs a steps log per run
         for s in R.SEEDS:
-            rec = {"reward": 0.5, "kl": 0.01, "c_plus": [1, 2], "c_minus": [0, 2]}
+            rec = {"reward": 0.5, "kl": 0.01, "c_plus": [1, 2], "c_minus": [0, 2],
+                   "mixed": s, "groups": 16}
             (tmp_path / lab[arm](s) / "steps.jsonl").write_text(
                 "\n".join(_json.dumps(dict(rec, step=i)) for i in range(1, 11)) + "\n")
     out = tmp_path / "r.txt"
@@ -259,6 +260,9 @@ def test_r4_prints_the_wall_times_per_seed_in_74_columns(tmp_path):
                                   "  seed 2                   57.5     63.2       2.2",
                                   "  seed 3                   60.5     62.2       2.2"]
     assert "SFT-same = SFT on the same prompts." in lines[i + 5]
+    j = lines.index("  mixed groups, steps 1-10  seed 1  seed 2  seed 3  pooled  share")
+    assert lines[j + 2:j + 4] == ["  RL                        10/160  20/160  30/160  60/480  12.5%",
+                                  "  control                   10/160  20/160  30/160  60/480  12.5%"]
     assert max(len(x) for x in lines) <= 74
 
 
@@ -295,3 +299,39 @@ def test_bad_declines_ties_a_decline_to_the_rewards_rule():
     assert good["outcome"] == other["outcome"] == DECLINED
     assert (good["reward"], other["reward"]) == (1.0, 0.0)
     assert R.bad_declines(R.Scored("x", [good, other], [other], [], None)) == (2, 3)
+
+
+def _steps(mixed_per_step, groups=16):
+    return [{"step": k, "mixed": m, "groups": groups}
+            for k, m in enumerate(mixed_per_step, 1)]
+
+
+def test_mixed_windows_pool_ten_steps_and_the_last_window_spans_its_own_steps():
+    ws = R.mixed_windows(_steps([1] * 10 + [2] * 10 + [3] * 5))
+    assert [(w.step, w.mixed, w.groups) for w in ws] == [(10, 10, 160), (20, 20, 160),
+                                                         (25, 15, 80)]
+    last = R.last_mixed({1: _steps([1] * 20), 2: _steps([0] * 10 + [3] * 10)})
+    assert (last.first_step, last.last_step) == (11, 20)
+    assert {s: w.mixed for s, w in last.per_seed.items()} == {1: 10, 2: 30}
+    assert (last.pooled.mixed, last.pooled.groups) == (40, 320)
+    assert R.last_mixed({1: _steps([1] * 25)}).first_step == 21  # a short last window
+    with pytest.raises(ValueError, match="different steps"):
+        R.last_mixed({1: _steps([1] * 20), 2: _steps([1] * 30)})
+
+
+def test_mixed_rows_print_each_seed_and_the_pooled_share(tmp_path, monkeypatch):
+    # the post's numbers: RL 15 / 31 / 15 of 160 in steps 161-170, pooled 61/480 = 12.7%
+    def arm(last10):  # 160 steps with none mixed, then each seed's last-window total
+        return R.last_mixed({s: _steps([0] * 160 + [m // 10 + (k < m % 10) for k in range(10)])
+                             for s, m in last10.items()})
+    rl, control = arm({1: 15, 2: 31, 3: 15}), arm({1: 98, 2: 62, 3: 66})
+    head, rows, seeds = R.mixed_rows({"rl": rl, "control": control})
+    assert head == "mixed groups, steps 161-170" and seeds == [1, 2, 3]
+    assert rows[0] == ["RL", "15/160", "31/160", "15/160", "61/480", "12.7%"]
+    assert rows[1] == ["control", "98/160", "62/160", "66/160", "226/480", "47.1%"]
+    monkeypatch.setenv("TINYTOOLS_STRICT_WIDTH", "1")
+    rep = Report("t", out=tmp_path / "r.txt")
+    R._r4_mixed(rep, {"rl": rl, "control": control})  # raises on a line over 74 columns
+    rep.close()
+    with pytest.raises(ValueError, match="last windows differ"):
+        R.mixed_rows({"rl": rl, "control": R.last_mixed({1: _steps([1] * 20)})})

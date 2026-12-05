@@ -396,8 +396,8 @@ def _r1(rep, base, lab, all_tasks, quick) -> None:
     rep.kv("  mixed", f"{c['mixed']} of {c['groups']}")
     rep.kv("  mixed, one-tool groups", f"{c['one_tool_mixed']} of {c['one_tool']}")
     rep.kv("  mixed, one-tool fits groups", f"{c['fits_mixed']} of {c['fits']}")
-    rep.note("Only a mixed group moves the model: in an all-equal group every advantage "
-             "is 0.", wrap=True)
+    rep.note("Only a mixed group gets a push from the reward: in an all-equal group every "
+             "advantage is 0.", wrap=True)
     del all_tasks, quick
 
 
@@ -432,6 +432,61 @@ def _r2b(rep, starts: list[Scored], seeds: list[int], one_t) -> None:
     del one_t
 
 
+# -- mixed groups over training (r4a's mixed column; figures10's mixed-groups reads it too) ----
+
+MIXED_EVERY = 10  # steps per window, as the grpo-train captures print the mixed column
+
+
+@dataclass(frozen=True)
+class MixedWindow:
+    step: int  # the last step in the window
+    mixed: int
+    groups: int
+
+    @property
+    def pct(self) -> float:
+        return 100 * self.mixed / self.groups
+
+
+def mixed_windows(steps: list[dict], every: int = MIXED_EVERY) -> list[MixedWindow]:
+    """r4a's mixed column: per ``every`` steps, mixed groups and groups pooled. Pure."""
+    out = []
+    for i in range(0, len(steps), every):
+        w = steps[i:i + every]
+        out.append(MixedWindow(w[-1]["step"], sum(r["mixed"] for r in w),
+                               sum(r["groups"] for r in w)))
+    return out
+
+
+@dataclass(frozen=True)
+class LastMixed:
+    """One arm's last window: its steps, each seed's window, and the seeds pooled."""
+
+    first_step: int
+    last_step: int
+    per_seed: dict[int, MixedWindow]
+
+    @property
+    def pooled(self) -> MixedWindow:
+        ws = list(self.per_seed.values())
+        return MixedWindow(self.last_step, sum(w.mixed for w in ws), sum(w.groups for w in ws))
+
+
+def last_mixed(steps_by_seed: dict[int, list[dict]], every: int = MIXED_EVERY) -> LastMixed:
+    """Each seed's last ``every``-step window of mixed groups (refused if the seeds' windows
+    are not the same steps). Pure."""
+    spans = {}
+    per = {}
+    for seed, steps in steps_by_seed.items():
+        k = len(steps) % every or every
+        spans[seed] = (steps[-k]["step"], steps[-1]["step"])
+        per[seed] = mixed_windows(steps, every)[-1]
+    if len(set(spans.values())) != 1:
+        raise ValueError(f"the seeds' last windows are different steps: {spans}")
+    first, last = next(iter(spans.values()))
+    return LastMixed(first, last, per)
+
+
 def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
     """r4a's summary per run and r4b's cost; returns the RL seeds' mean KL over their
     last 50 steps (stage 2's rule 4)."""
@@ -440,6 +495,7 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
     rep.section("Training, per run (r4a summary; per step: grpo-train captures)")
     rows = []
     kl_rl = []
+    steps_of: dict[str, dict[int, list[dict]]] = {"rl": {}, "control": {}}
     for arm in ("rl", "control"):
         firsts, lasts, nsteps = [], [], set()
         for seed in SEEDS:
@@ -447,6 +503,7 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
             if not f.exists():
                 continue
             recs = read_jsonl(f)
+            steps_of[arm][seed] = recs
             last = recs[-50:]
             kl = sum(r["kl"] for r in last) / len(last)
             if arm == "rl":
@@ -471,6 +528,8 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
     rep.note("R = mean reward (first 10 steps, last 10); slope50 = per step over the last "
              "50; KL50 = mean per-token KL over the last 50; c+50 / c-50 = calls on "
              "one-tool rollouts that need / don't need one, last 50 steps.", wrap=True)
+    if all(steps_of.values()):
+        _r4_mixed(rep, {arm: last_mixed(by_seed) for arm, by_seed in steps_of.items()})
     walls = wall_times(base, lab)
     if walls:
         rep.blank()
@@ -505,6 +564,29 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
         rep.kv("total", f"${cents(got):.2f} over "
                f"{sum(float(r['hours']) for r in got):.2f} h")
     return sum(kl_rl) / len(kl_rl) if kl_rl else None
+
+
+def mixed_rows(last: dict[str, LastMixed]) -> tuple[str, list[list[str]], list[int]]:
+    """r4a's last-window mixed table: its heading, one row per arm (each seed's mixed of
+    groups, then the seeds pooled), and the seeds in column order. Pure."""
+    spans = {(m.first_step, m.last_step) for m in last.values()}
+    seeds = {tuple(m.per_seed) for m in last.values()}
+    if len(spans) != 1 or len(seeds) != 1:
+        raise ValueError(f"the arms' last windows differ: {spans}, seeds {seeds}")
+    (first, end), order = spans.pop(), list(seeds.pop())
+    rows = [[ARM_NAMES[arm], *[f"{m.per_seed[s].mixed}/{m.per_seed[s].groups}" for s in order],
+             f"{m.pooled.mixed}/{m.pooled.groups}", f"{m.pooled.pct:.1f}%"]
+            for arm, m in last.items()]
+    return f"mixed groups, steps {first}-{end}", rows, order
+
+
+def _r4_mixed(rep, last: dict[str, LastMixed]) -> None:
+    head, rows, seeds = mixed_rows(last)
+    rep.blank()
+    rep.table([head, *[f"seed {s}" for s in seeds], "pooled", "share"], rows)
+    rep.note("mixed: a group whose replies don't all get the same reward (the only groups "
+             "the reward pushes on); pooled: the seeds' mixed groups over their groups.",
+             wrap=True)
 
 
 # The runs r4a's wall-time table reads, and the record each keeps its seconds in.

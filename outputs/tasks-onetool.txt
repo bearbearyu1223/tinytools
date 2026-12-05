@@ -178,6 +178,29 @@ Shortcut controls: rules that never read the operation
   cross-domain items of these jobs are dealt 3 : 1 explicit : tricky,
   as plain fits are; near misses and operation-verb fits are explicit.
 
+  R: items per job       fits  doesn't fit
+  ------------------------------------------
+  update_calendar_event    18           25
+  get_calendar_event       71           26
+  share_document           18           26
+  factor_polynomial        18           25
+  cancel_calendar_event    18           25
+  create_calendar_event    72           26
+  delete_contact           17           25
+  update_contact           18           25
+  delete_document          18           24
+  integrate                18           25
+  differentiate            18           25
+  create_document          17           25
+  add_contact              18           25
+  rename_document          18           25
+  search_contacts          52            7
+  search_documents         38            8
+  calculator               53            8
+  total                   500          375
+  D_R averages over these jobs, each job weighted the same whatever its
+  size; a pooled rate weights each item the same.
+
 --------------------------------------------------------------------------
 Entity overlap with post 9's train split and one-tool train
 --------------------------------------------------------------------------

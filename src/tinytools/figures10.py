@@ -884,7 +884,8 @@ F5_DR_LABEL = "One-tool test: $D_R$, reading-required subset"
 F5_DR_WORDS = "One-tool test, D_R on the reading-required subset"
 F5_DR_KEY = "3 D_R"
 F5_KEYS = tuple(k for _, _, k, _ in F5_ROWS) + (F5_DR_KEY,)
-# Which rows primary 5 reads (rows 2-4; row 1 is description): rlreport.primary5, the rule
+# Which rows primary 5 reads (primaries 2 and 4, and primary 3's PRIMARY5 rows; the rest are
+# description): rlreport.primary5, the rule
 # r5b prints by.
 
 
@@ -2135,8 +2136,11 @@ def _spread(ys: list[float], ax, min_gap_in: float) -> list[float]:
 SFT_SAME_WORDS = ARM_LABEL["sftsame"]
 F5_SFT_COMP = "RL - SFT-same"  # r5b's block name for primary 5's comparison
 # The lanes that start at the start, with the r5b block each one's difference is drawn
-# from (None: r5b prints no difference from the start for that arm, so none is drawn).
-F5_START_LANES = (("rl", "RL - start"), ("control", "control - start"), ("sftsame", None))
+# from: RL against the start, and on the shuffle control's lane RL against the control (the
+# comparison that says whether the reward mattered; control - start is in the alt text).
+# None: SFT-same's lane prints no difference (its RL - SFT-same is the bracket under it).
+F5_START_LANES = (("rl", "RL - start"), ("control", "RL - control"), ("sftsame", None))
+F5_CONTROL_START = "control - start"  # r5b's block for the control against the start
 
 
 def f5_sft_text(d: DiffRow, key: str) -> str:
@@ -2164,11 +2168,17 @@ def f5_subtitle(seeds: dict[str, list[int]]) -> str:
     return (f"Held-out test sets, one greedy reply per task; each value is the mean of "
             f"{join_words([str(len(s)) for s in set(seeds.values())])} seeds "
             f"(seeds {', '.join(map(str, seeds['rl']))}), each seed a tick. Differences: "
-            f"points, paired by task, 95% bootstrap interval. Bold against the start: the "
-            f"interval excludes 0 and every seed pair agrees in sign. Bold for RL - "
+            f"points, paired by task, 95% bootstrap interval. Bold for RL - start and RL - "
+            f"control: the interval excludes 0 and every seed pair agrees in sign. Bold for RL - "
             f"{SFT_SAME_WORDS} (the thin bracket under each row): a 'differ' or 'both' "
             f"reading, read from the interval alone at a 5-point margin; on row 1 it is "
             f"description only.")
+
+
+def control_within(diffs, keys=F5_KEYS) -> int:
+    """The whole points the shuffle control stays within of the start on F5's rows (the
+    largest |control - start|, rounded up). Pure."""
+    return math.ceil(max(abs(diffs[F5_CONTROL_START][k].diff) for k in keys))
 
 
 def _alt_diffs(diffs, key: str) -> str:
@@ -2179,6 +2189,9 @@ def _alt_diffs(diffs, key: str) -> str:
         d = diffs[comp][key]
         out.append(f"{comp.replace('control', 'shuffle control')} {d.diff:+.1f} points "
                    f"(95% interval {d.lo:+.1f} to {d.hi:+.1f})")
+    d = diffs[F5_CONTROL_START][key]
+    out.append(f"shuffle control - start {d.diff:+.1f} (95% interval {d.lo:+.1f} to "
+               f"{d.hi:+.1f})")
     d = diffs[F5_SFT_COMP][key]
     word = d.reading if primary5(key) else "description only"
     out.append(f"a bracket from RL to {SFT_SAME_WORDS}: RL - {SFT_SAME_WORDS} "
@@ -2204,7 +2217,9 @@ def main_result_alt(rc: RightCounts, diffs, levels, dr: MainDR) -> str:
             "from the start's level (blue dot) to RL (orange dot), to the shuffle control "
             f"(green hollow square) and to {SFT_SAME_WORDS} (purple diamond); seed "
             "means, each seed a small tick; under them a thin bracket joins RL to "
-            f"{SFT_SAME_WORDS}, labelled with their difference. " + ". ".join(parts) + ".")
+            f"{SFT_SAME_WORDS}, labelled with their difference. " + ". ".join(parts)
+            + f". The shuffle control itself stays within {control_within(diffs)} points of "
+            "the start on every row.")
 
 
 def figure_main_result(theme: Theme, rc: RightCounts, diffs, levels, dr: MainDR,
@@ -2802,8 +2817,9 @@ class Design:
     ours_nofit: int
     onetool_fits: int
     onetool_not: int
-    bfcl_call: int
+    bfcl_call: int  # the one-function items that need a call (the transfer read, primary 4)
     bfcl_irr: int
+    bfcl_all: int  # every BFCL item scored (all five categories, less the dev slice)
 
     @property
     def onetool(self) -> int:
@@ -2812,7 +2828,7 @@ class Design:
 
 def design_counts(rc: RightCounts) -> dict[str, int]:
     """The test sets' sizes from r5a's N column, by the report's own row names. Pure."""
-    from . import tasks
+    from . import bfcl, tasks
 
     def n(src, values):
         return rc.n(tuple(RR.r5a_label(src, v) for v in values))
@@ -2820,7 +2836,8 @@ def design_counts(rc: RightCounts) -> dict[str, int]:
             "ours_nofit": n("ours", (tasks.NO_FIT,)),
             "onetool_fits": n("onetool", (ot.PLAIN, ot.VERB)),
             "onetool_not": n("onetool", (ot.CROSS, ot.NEAR)),
-            "bfcl_call": n("bfcl", RR.ONE_FN), "bfcl_irr": n("bfcl", ("irrelevance",))}
+            "bfcl_call": n("bfcl", RR.ONE_FN), "bfcl_irr": n("bfcl", ("irrelevance",)),
+            "bfcl_all": n("bfcl", tuple(bfcl.CATEGORIES))}
 
 
 def one_value(values: dict, what: str):
@@ -2897,8 +2914,9 @@ def design_texts(d: Design) -> dict[str, list[str]]:
                       f"{d.ours_nofit:,} no tool fits"],
         "our one-tool test": ["our one-tool test", f"{d.onetool:,} items:",
                               f"{d.onetool_fits:,} fits, {d.onetool_not:,} doesn't"],
-        "BFCL": ["BFCL", f"{d.bfcl_call:,} need a call,", f"{d.bfcl_irr:,} irrelevance;",
-                 "its items never trained on"],
+        "BFCL": ["BFCL", f"{d.bfcl_all:,} items, never trained on;",
+                 f"transfer read on {d.bfcl_call:,} that need a call",
+                 f"and {d.bfcl_irr:,} irrelevance"],
     }
 
 
@@ -2926,8 +2944,9 @@ def design_alt(d: Design) -> str:
             f"untrained, the baseline (blue). Every model is scored greedy on three tests: "
             f"our tasks ({t['our tasks'][1]} {t['our tasks'][2]}), our one-tool test "
             f"({d.onetool:,} items, {d.onetool_fits:,} where the tool fits and "
-            f"{d.onetool_not:,} where it doesn't) and BFCL ({d.bfcl_call:,} need a call, "
-            f"{d.bfcl_irr:,} irrelevance, its items never trained on). Brackets mark the two "
+            f"{d.onetool_not:,} where it doesn't) and BFCL ({d.bfcl_all:,} items, never "
+            f"trained on; the transfer comparison reads {d.bfcl_call:,} that need a call and "
+            f"{d.bfcl_irr:,} irrelevance). Brackets mark the two "
             f"comparisons: RL against the shuffle control, {DESIGN_QUESTIONS[('control', 'rl')]} "
             f"RL against {ARM_LABEL['sftsame']}, {DESIGN_QUESTIONS[('rl', 'sftsame')]} "
             f"{number_word(len(d.seeds)).capitalize()} seeds; seed N of every arm starts from "
@@ -2953,8 +2972,9 @@ def figure_experiment_design(theme: Theme, d: Design, out: Path | None = None) -
     W, H = 14.6, 8.2
     fig, ax = canvas(W, H)
     y0 = header(ax, 0.2, H - 0.3, design_title(d),
-                "Every arm trains from the same start; only the training signal differs: "
-                "a reward, shuffled rewards, or the right answers shown.", width_in=W - 0.5)
+                f"The {number_word(len(ARMS) - 1)} trained arms start from the same model; "
+                "only the training signal differs: a reward, shuffled rewards, or the right "
+                "answers shown.", width_in=W - 0.5)
     t, strips = design_texts(d), design_strips(d)
     line_h = 0.28
     # the arms column: control, RL, SFT-same (RL in the middle, so each bracket joins
@@ -3076,6 +3096,23 @@ def verdict_flow_title(steps) -> str:
             "whose test holds")
 
 
+def verdict_flow_subtitle(bar: float) -> str:
+    """What each test reads: RL on the one-tool test, against the start (a change) or a
+    fixed line (0, the bar). Pure."""
+    return (f"Each test reads RL on the one-tool test, against the start or a fixed line; "
+            f"'no' passes to the next test. The bar is domain identity's $D_R$, {bar:+.1f}. "
+            f"Each condition is worded as the report prints it.")
+
+
+def verdict_flow_key(x: float) -> list[str]:
+    """The key under the subtitle: what 'every seed' and '(lower bound)' mean in the
+    condition labels (rlstats.verdict's tests 'tool', 'near_rl' and 'guard'). Pure."""
+    return ['"above ..., every seed": the lower end of the 95% interval is above it, and '
+            "so is each seed's own value.",
+            '"(lower bound)": the lower end of the RL - start interval for declining on R '
+            f"is above -{x:g}."]
+
+
 def verdict_flow_alt(steps, bar: float, x: float) -> str:
     parts = []
     for k, (name, need, not_all) in enumerate(steps[:-1], 1):
@@ -3087,9 +3124,10 @@ def verdict_flow_alt(steps, bar: float, x: float) -> str:
     return (f"Flowchart of {number_word(len(steps) - 1)} tests in order, each leading to a "
             "verdict if it holds and to the next test if not: "
             + "; ".join(name for name, _, _ in steps[:-1]) + f"; otherwise {steps[-1][0]}. "
-            f"Every test compares RL with the start on the reading-required subset R; the bar "
-            f"is domain identity's D_R, {bar:+.1f}; X = {x:g} points. " + ". ".join(parts)
-            + ".")
+            f"Each test reads RL on the one-tool test, against the start or a fixed line; the "
+            f"bar is domain identity's D_R, {bar:+.1f}; X = {x:g} points. "
+            + " ".join(verdict_flow_key(x)) + " "
+            + ". ".join(parts) + ".")
 
 
 def figure_verdict_flow(theme: Theme, bar: float, x: float, out: Path | None = None) -> Path:
@@ -3098,11 +3136,14 @@ def figure_verdict_flow(theme: Theme, bar: float, x: float, out: Path | None = N
     steps = verdict_steps(x)
     W = 11.6
     fig, ax = canvas(W, 12.0)
-    y = header(ax, 0.2, 11.7, verdict_flow_title(steps),
-               f"Each test compares RL with the start on the one-tool test's reading-required "
-               f"subset $R$; 'no' passes to the next test. The bar is domain identity's $D_R$, "
-               f"{bar:+.1f}; X = {x:g} points. Each condition is worded as the report prints "
-               f"it.", width_in=W - 0.5)
+    y = header(ax, 0.2, 11.7, verdict_flow_title(steps), verdict_flow_subtitle(bar),
+               width_in=W - 0.5)
+    y -= 0.06
+    for line in verdict_flow_key(x):
+        for part in _wrap_sans(line, W - 0.5, 9.5):
+            ax.text(0.2, y, mathify(part), ha="left", va="center", fontsize=9.5,
+                    color=muted)
+            y -= 0.21
     sx, sw = 0.35, 6.0
     vx, vw = sx + sw + 1.0, 3.6
     lh = 0.27
@@ -3155,7 +3196,6 @@ def figure_verdict_flow(theme: Theme, bar: float, x: float, out: Path | None = N
         top = prev_bottom - 0.5
     ax.set_ylim(bottom - 0.3, 12.0)
     fig.set_size_inches(W, 12.0 - (bottom - 0.3))
-    del muted
     return save_both(fig, "verdict-flow", theme, out)
 
 
@@ -3163,25 +3203,9 @@ def figure_verdict_flow(theme: Theme, bar: float, x: float, out: Path | None = N
 # Mixed groups over training (each run's steps.jsonl, as r4a's capture prints them)
 # --------------------------------------------------------------------------
 
-@dataclass(frozen=True)
-class MixedWindow:
-    step: int  # the last step in the window
-    mixed: int
-    groups: int
-
-    @property
-    def pct(self) -> float:
-        return 100 * self.mixed / self.groups
-
-
-def mixed_windows(steps: list[dict], every: int = 10) -> list[MixedWindow]:
-    """r4a's mixed column: per ``every`` steps, mixed groups and groups pooled. Pure."""
-    out = []
-    for i in range(0, len(steps), every):
-        w = steps[i:i + every]
-        out.append(MixedWindow(w[-1]["step"], sum(r["mixed"] for r in w),
-                               sum(r["groups"] for r in w)))
-    return out
+# MixedWindow and mixed_windows live in rlreport: r4a's last-window table and this figure
+# share them.
+MixedWindow, mixed_windows = RR.MixedWindow, RR.mixed_windows
 
 
 def mixed_check(ws: list[MixedWindow], capture: str, what: str) -> None:
@@ -3283,7 +3307,8 @@ def figure_mixed_groups(theme: Theme, mx: Mixed, out: Path | None = None) -> Pat
              fontweight="bold", color=theme.ink)
     nseeds = {a: len(v) for a, v in mx.runs.items()}
     sub = (f"A group is mixed when its {mx.replies_per_group} replies don't all get the same "
-           f"reward; only mixed groups move the model. Share of each step's "
+           f"reward; only mixed groups give the reward something to push on (the KL term "
+           f"acts on every group). Share of each step's "
            f"{mx.groups_per_step} groups, pooled over 10 steps; {nseeds['rl']} RL and "
            f"{nseeds['control']} control seeds, thin per seed, bold their mean.")
     for k, line in enumerate(_wrap_sans(sub, 11.4, 10.0)):
