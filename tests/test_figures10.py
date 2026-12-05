@@ -348,7 +348,7 @@ def test_parse_r1_strip_refuses_inconsistent_totals():
 
 def test_one_group_title_from_the_report():
     assert F.one_group_title(F.parse_r1(REPORT3)) == (
-        "Only a mixed group like this one teaches: one decline in eight gets +2.47")
+        "Only a mixed group like this one gets a push from the reward: one decline in eight gets +2.47")
 
 
 def test_one_group_title_not_mixed():

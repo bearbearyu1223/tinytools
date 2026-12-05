@@ -1237,7 +1237,7 @@ def one_group_title(g: OneGroup) -> str:
     they get ("one decline in eight gets +2.47"). Pure."""
     rs = [r.reward for r in g.replies]
     if group_state(rs) != "mixed":
-        return "This group is not mixed, so it gives no push: every advantage is 0"
+        return "This group is not mixed, so the reward gives it no push: every advantage is 0"
     won = [r for r in g.replies if r.reward == 1]
     noun = "decline" if g.kind == ot.NOT_FIT else "right call"
     k, n = len(won), len(g.replies)
@@ -1245,7 +1245,7 @@ def one_group_title(g: OneGroup) -> str:
     if len(advs) != 1:
         raise CaptureError("the rewarded replies' advantages differ")
     many = k != 1
-    return (f"Only a mixed group like this one teaches: {number_word(k)} {noun}"
+    return (f"Only a mixed group like this one gets a push from the reward: {number_word(k)} {noun}"
             f"{'s' if many else ''} in {number_word(n)} get{'' if many else 's'} "
             f"{advs.pop()}")
 
