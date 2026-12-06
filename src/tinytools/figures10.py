@@ -2922,9 +2922,12 @@ def design_texts(d: Design) -> dict[str, list[str]]:
 
 def design_strips(d: Design) -> dict[str, str]:
     """Each arm's training budget, under its box. Pure."""
-    loop = f"{d.steps} steps x {d.prompts} prompts"
+    if d.sft_rows % d.sft_batch:
+        raise CaptureError(f"SFT-same rows {d.sft_rows} don't split into batches of {d.sft_batch}")
+    loop = f"{d.steps} steps; batch: {d.prompts} prompts x {d.group} replies"
+    sft_steps = d.sft_epochs * d.sft_rows // d.sft_batch
     return {"control": loop, "rl": loop,
-            "sftsame": f"{d.sft_epochs} epoch, {d.sft_batch} rows a step"}
+            "sftsame": f"{sft_steps} steps; batch: {d.sft_batch} rows ({d.sft_epochs} epoch)"}
 
 
 DESIGN_QUESTIONS = {("control", "rl"): "did the reward matter?",
@@ -2980,7 +2983,7 @@ def figure_experiment_design(theme: Theme, d: Design, out: Path | None = None) -
     # the arms column: control, RL, SFT-same (RL in the middle, so each bracket joins
     # neighbours)
     order = ("control", "rl", "sftsame")
-    ax0, aw = 4.15, 3.3
+    ax0, aw = 4.15, 3.45
     ah = 0.2 + line_h * len(t["rl"]) + 0.36
     agap = 0.42
     top = y0 - 0.55
@@ -2990,8 +2993,10 @@ def figure_experiment_design(theme: Theme, d: Design, out: Path | None = None) -
         box(ax, ax0, yt - ah, aw, ah, pal[arm], lw=1.8)
         ax.plot([ax0 + aw - 0.28], [yt - 0.3], zorder=5, **marker_style(arm, pal))
         _box_lines(ax, ax0, yt, aw, t[arm], ink, sec)
+        if 0.18 + len(strips[arm]) * char_width(9.0) > aw - 0.12:
+            raise CaptureError(f"experiment-design: {arm}'s strip doesn't fit its box")
         ax.text(ax0 + 0.18, yt - ah + 0.22, strips[arm], ha="left", va="center",
-                fontsize=9.5, color=muted, family=MONO, zorder=4)
+                fontsize=9.0, color=muted, family=MONO, zorder=4)
         arm_box[arm] = (yt - ah, yt)
     mid = {a: (lo + hi) / 2 for a, (lo, hi) in arm_box.items()}
     # the start, level with RL

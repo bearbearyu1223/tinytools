@@ -742,9 +742,9 @@ def test_load_design_reads_every_number_from_the_records(tmp_path):
     t = F.design_texts(d)
     assert t["sftsame"][1] == "the 2,720 prompts RL drew,"
     assert t["rl"][1] == "8 replies per prompt;"
-    assert F.design_strips(d) == {"control": "170 steps x 16 prompts",
-                                  "rl": "170 steps x 16 prompts",
-                                  "sftsame": "1 epoch, 16 rows a step"}
+    assert F.design_strips(d) == {"control": "170 steps; batch: 16 prompts x 8 replies",
+                                  "rl": "170 steps; batch: 16 prompts x 8 replies",
+                                  "sftsame": "170 steps; batch: 16 rows (1 epoch)"}
     assert F.design_title(d) == "One start, three ways to train from it, three tests"
     alt = F.design_alt(d)
     assert "800 need a call, 200 no tool fits" in alt and "2,720" in alt
