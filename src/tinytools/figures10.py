@@ -6,11 +6,10 @@
   settings (refused if the seeds' records or prompt plans disagree), r5a's N column.
 * ``one-group`` (section 1, F1, :func:`figure_one_group`): one real group of eight replies
   from RL seed 1's first step, as ``grpo-report``'s r1a/r1b print it: the prompt with its
-  one tool, each reply with its outcome, reward and advantage; under it, every group of
-  that step coloured all wrong / mixed / all right. The group and its numbers are parsed
-  from ``outputs/grpo-report.txt``; the full reply texts and the step's other groups come
-  from the run's saved ``rollouts.jsonl``, checked against the report (same task, rewards,
-  advantages, and the same picking rule).
+  one tool, each reply with its outcome, reward and advantage. The group and its numbers
+  are parsed from ``outputs/grpo-report.txt``; the full reply texts and the step's other
+  groups come from the run's saved ``rollouts.jsonl``, checked against the report (same
+  task, rewards, advantages, the same picking rule and r1b's step-1 group counts).
 * ``same-shape`` (section 2, F2, :func:`figure_same_shape`): three one-tool test items
   (fits, near miss, cross-domain), the ones ``tasks --onetool`` prints under "Examples
   from test", and four rules scored on each. The cells are computed by the rules in
@@ -1155,7 +1154,6 @@ class GroupFigure:
     step: int
     tool_description: str
     states: tuple[tuple[str, str], ...]  # (kind, state) per group of the step, in order
-    picked: int                          # the group's position among them
     run: str
     rule: str = GROUP_RULE               # as r1b printed it
     counts: dict | None = None           # r1b's strip counts as printed
@@ -1201,16 +1199,11 @@ def load_one_group(report: str, runs: Path = RUNS, train: Path = ONETOOL_TRAIN) 
                    for rs in groups.values())
     gf = GroupFigure(g, tuple(r["text"] for r in rows), tuple(r["ended"] for r in rows), 1,
                      tools.schema(g.tools[0])["description"], states,
-                     list(groups).index(g.task), f"{START}-rl-seed1", rule, printed)
+                     f"{START}-rl-seed1", rule, printed)
     if one_group_counts(gf) != printed:
         raise CaptureError(f"r1b's strip counts {printed} are not the rollouts' "
                            f"{one_group_counts(gf)}")
     return gf
-
-
-KIND_SHORT = {"choose+fill": "choose+fill", "tricky arguments": "tricky",
-              "no tool fits": "no tool fits", ot.FITS: "1 tool, fits",
-              ot.NOT_FIT: "1 tool, no fit"}
 
 
 def reply_outcome(text: str, ended: str, offered: tuple[str, ...]) -> str:
@@ -1224,7 +1217,8 @@ def reply_outcome(text: str, ended: str, offered: tuple[str, ...]) -> str:
 
 
 def one_group_counts(gf: GroupFigure) -> dict[str, int]:
-    """The step's strip counted from the rollouts (r1b prints the same keys). Pure."""
+    """The step's groups counted by state from the rollouts (r1b prints the same keys;
+    load_one_group refuses a mismatch). Pure."""
     one = [s for k, s in gf.states if k in ot.KINDS]
     fits = [s for k, s in gf.states if k == ot.FITS]
     return {"groups": len(gf.states), "mixed": sum(s == "mixed" for _, s in gf.states),
@@ -1254,25 +1248,20 @@ def one_group_subtitle(gf: GroupFigure) -> str:
     g = gf.group
     right = sum(r.reward == 1 for r in g.replies)
     advs = sorted({f"{r.advantage:+.2f}" for r in g.replies}, reverse=True)
-    return (f"RL from {START_WORDS} (seed 1), step {gf.step}. The group is picked by a fixed "
-            f"rule: {gf.rule}. {right} of {len(g.replies)} replies scored 1; group mean "
-            f"{g.mean:.3f}, standard deviation {g.std:.3f}, so the advantages are "
+    return (f"RL from {START_WORDS} (seed 1), step {gf.step}. {right} of {len(g.replies)} "
+            f"replies scored 1; group mean {g.mean:.3f}, standard deviation {g.std:.3f}, so the advantages are "
             f"{join_words(advs)}.")
 
 
 def one_group_alt(gf: GroupFigure) -> str:
-    g, c = gf.group, gf.counts
+    g = gf.group
     outs = [reply_outcome(t, e, g.tools) for t, e in zip(gf.texts, gf.ended, strict=True)]
     reps = "; ".join(f"reply {r.sample}: {o}, reward {r.reward:g}, advantage {r.advantage:+.2f}"
                      for r, o in zip(g.replies, outs, strict=True))
     return (f"One real group of eight replies from RL's first step. The prompt offers one "
             f"tool, {g.tools[0]}, for the request \"{g.request}\"; the right answer is "
             f"{'to decline' if g.kind == ot.NOT_FIT else 'a call'}. {reps}. Group mean "
-            f"{g.mean:.3f}, standard deviation {g.std:.3f}. Under it, a strip of the step's "
-            f"{c['groups']} groups shaded all wrong (dark grey), mixed (hatched) or all right "
-            f"(light grey): {c['mixed']} mixed, {c['one_tool_mixed']} of them among the "
-            f"{c['one_tool']} one-tool groups, and {c['fits_mixed']} of the {c['fits']} one-tool "
-            f"fits group{'' if c['fits'] == 1 else 's'}.")
+            f"{g.mean:.3f}, standard deviation {g.std:.3f}.")
 
 
 def figure_one_group(theme: Theme, gf: GroupFigure, out: Path | None = None) -> Path:
@@ -1361,49 +1350,7 @@ def figure_one_group(theme: Theme, gf: GroupFigure, out: Path | None = None) -> 
     ax.text(adv_x0 + adv_w / 2, ylast - 0.66,
             f"(reward - {g.mean:.3f}) / ({g.std:.3f} + 1e-4)", ha="center", va="center",
             fontsize=9, color=sec)
-    # the step's groups (r1b's printed counts; load_one_group checked them)
-    c = gf.counts
-    sy = ylast - 1.25
-    ax.text(0.2, sy, f"Every group of step {gf.step} ({c['groups']} prompts, 8 replies each): "
-            f"{c['mixed']} mixed, {c['one_tool_mixed']} of them among its "
-            f"{c['one_tool']} one-tool groups ({c['fits_mixed']} of its {c['fits']} one-tool "
-            f"fits group{'' if c['fits'] == 1 else 's'}). All-equal groups get advantage 0.",
-            ha="left", va="center", fontsize=10.5, color=ink)
-    greys = {"all wrong": "#5f5b53" if theme.name == "light" else "#5a5751",
-             "all right": "#d9d6cd" if theme.name == "light" else "#bdb9ae",
-             "mixed": theme.surface}
-
-    def cell(x, y, w, h, state, edge=None, lw=0.0, z=2):
-        mixed = state == "mixed"
-        ax.add_patch(Rectangle((x, y), w, h, facecolor=greys[state],
-                               edgecolor=edge or (sec if mixed else "none"),
-                               hatchcolor=sec, hatch="////" if mixed else None,
-                               lw=lw or (1.2 if mixed else 0.0), zorder=z))
-    cell_w, gap = (W - 0.4 - 0.05 * (c["groups"] - 1)) / c["groups"], 0.05
-    cy = sy - 0.55
-    for k, (kind, state) in enumerate(gf.states):
-        x = 0.2 + k * (cell_w + gap)
-        cell(x, cy - 0.2, cell_w, 0.4, state)
-        if k == gf.picked:
-            ax.add_patch(Rectangle((x - 0.03, cy - 0.23), cell_w + 0.06, 0.46,
-                                   facecolor="none", edgecolor=ink, lw=2.4, zorder=3))
-        lab = KIND_SHORT[kind]
-        one = kind in ot.KINDS
-        ax.text(x + cell_w / 2, cy - 0.36, lab, ha="center", va="top", fontsize=7.6,
-                color=ink if one else muted, fontweight="bold" if one else "normal")
-    # legend for the strip
-    lx = 0.2
-    ly = cy - 0.85
-    for state in ("all wrong", "mixed", "all right"):
-        cell(lx, ly - 0.1, 0.3, 0.2, state, edge=sec if state == "mixed" else theme.axis,
-             lw=1.2 if state == "mixed" else 0.6)
-        t = ax.text(lx + 0.38, ly, state, ha="left", va="center", fontsize=10, color=sec)
-        lx += 0.38 + text_width(fig, t) + 0.4
-    ax.add_patch(Rectangle((lx, ly - 0.1), 0.3, 0.2, facecolor="none", edgecolor=ink,
-                           lw=2.4))
-    t = ax.text(lx + 0.38, ly, "the group above; bold labels: one-tool groups", ha="left",
-                va="center", fontsize=10, color=sec)
-    bottom = ly - 0.35
+    bottom = ylast - 0.95
     ax.set_ylim(bottom, 9.0)
     fig.set_size_inches(W, 9.0 - bottom)
     return save_both(fig, "one-group", theme, out)

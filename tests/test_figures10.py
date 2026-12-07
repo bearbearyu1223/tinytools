@@ -359,6 +359,39 @@ def test_one_group_title_not_mixed():
     assert F.one_group_title(flat).startswith("This group is not mixed")
 
 
+def _one_group_figure():
+    """A GroupFigure from REPORT3's r1a/r1b alone (reply texts = the printed shorts)."""
+    g = F.parse_r1(REPORT3)
+    rule, counts = F.parse_r1_strip(REPORT3)
+    n = len(g.replies)
+    return F.GroupFigure(g, tuple(r.short for r in g.replies), ("stop",) * n, 1,
+                         "Look up events.", (("choose+fill", "mixed"),), "rl-seed1",
+                         rule, counts)
+
+
+def test_one_group_subtitle_drops_the_rule():
+    sub = F.one_group_subtitle(_one_group_figure())
+    assert sub.endswith("1 of 8 replies scored 1; group mean 0.125, standard deviation "
+                        "0.354, so the advantages are -0.35 and +2.47.")
+    assert "picked" not in sub and F.GROUP_RULE not in sub
+
+
+@pytest.mark.parametrize("theme", [LIGHT, DARK])
+def test_one_group_has_no_strip_or_key(tmp_path, monkeypatch, theme):
+    from tinytools.plotting import styled
+    gf = _one_group_figure()
+    texts = _texts(monkeypatch)
+    with styled(theme):
+        assert F.figure_one_group(theme, gf, out=tmp_path).exists()
+    assert "advantage" in texts and "8 replies (temperature 1)" in texts
+    for gone in ("Every group of step", "all wrong", "mixed", "all right", "the group above",
+                 "1 tool, fits", "1 tool, no fit", "choose+fill", "tricky"):
+        # the title says "a mixed group"; nothing else may name a group state
+        assert not any(gone in t for t in texts if t != F.one_group_title(gf.group)), gone
+    alt = F.one_group_alt(gf)
+    assert "strip" not in alt and "all wrong" not in alt
+
+
 def test_parse_r5a_levels_and_check():
     lv = F.parse_r5a_levels(REPORT3)
     assert lv["ours, call right"] == (800, {"start": 86.6, "rl": 95.4, "control": 85.3,
