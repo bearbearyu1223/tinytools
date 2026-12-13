@@ -10,6 +10,10 @@
   are parsed from ``outputs/grpo-report.txt``; the full reply texts and the step's other
   groups come from the run's saved ``rollouts.jsonl``, checked against the report (same
   task, rewards, advantages, the same picking rule and r1b's step-1 group counts).
+* ``advantage-steps`` (section 1, "The GRPO loop, step by step",
+  :func:`figure_advantage_steps`): F1's group as a calculation in three stages (rewards; the
+  group's mean and standard deviation; advantages), recomputed by
+  :func:`grpo.group_advantages` on the rewards and refused if any value differs from r1b's.
 * ``same-shape`` (section 2, F2, :func:`figure_same_shape`): three one-tool test items
   (fits, near miss, cross-domain), the ones ``tasks --onetool`` prints under "Examples
   from test", and four rules scored on each. The cells are computed by the rules in
@@ -103,8 +107,9 @@ POST_ASSETS = (ROOT.parent / "bearbearyu1223.github.io" / "assets" / "picture"
 START = "A"  # the start the main runs use (grpo-report's run labels: A-<arm>-seedN)
 START_WORDS = "base + SFT"  # start A, as the post names it
 
-NAMES = ("experiment-design", "one-group", "same-shape", "test-set-map", "start-calls",
-         "verdict-flow", "training", "mixed-groups", "main-result", "read-or-flip", "stage-two")
+NAMES = ("experiment-design", "one-group", "advantage-steps", "same-shape", "test-set-map",
+         "start-calls", "verdict-flow", "training", "mixed-groups", "main-result",
+         "read-or-flip", "stage-two")
 KV_START = 37  # Report.kv: two spaces, a 34-column label, a space
 
 
@@ -1354,6 +1359,184 @@ def figure_one_group(theme: Theme, gf: GroupFigure, out: Path | None = None) -> 
     ax.set_ylim(bottom, 9.0)
     fig.set_size_inches(W, 9.0 - bottom)
     return save_both(fig, "one-group", theme, out)
+
+
+# --------------------------------------------------------------------------
+# The GRPO loop, step by step: F1's group, rewards -> mean and std -> advantages
+# --------------------------------------------------------------------------
+
+MINUS = "−"  # a real minus sign, as the post prints negative numbers
+
+
+def signed(x: float, places: int = 2) -> str:
+    """``+2.47`` / ``−0.35``: the sign always shown, a real minus sign. Pure."""
+    return f"{x:+.{places}f}".replace("-", MINUS)
+
+
+@dataclass(frozen=True)
+class AdvantageSteps:
+    rewards: tuple[float, ...]
+    mean: float
+    std: float          # the sample std (n - 1), as grpo.group_advantages takes it
+    eps: float          # grpo.EPS, added to the std before dividing
+    advantages: tuple[float, ...]
+    words: tuple[str, ...]  # per reply: "declined" or "called"
+
+
+def advantage_steps(gf: GroupFigure) -> AdvantageSteps:
+    """F1's group recomputed by the training code's own :func:`grpo.group_advantages`
+    (refused if the mean, std or any advantage differs from what r1b printed, or a reply
+    is neither a decline nor a call of a contacts tool that wasn't offered)."""
+    import torch
+
+    from . import grpo
+
+    g = gf.group
+    rewards = torch.tensor([[r.reward for r in g.replies]], dtype=torch.float64)
+    advs = grpo.group_advantages(rewards)[0].tolist()
+    mean = rewards.mean().item()
+    std = rewards.std().item()
+    if f"{mean:.3f}" != f"{g.mean:.3f}" or f"{std:.3f}" != f"{g.std:.3f}":
+        raise CaptureError(f"advantage-steps: mean, std {mean:.3f}, {std:.3f} are not r1b's "
+                           f"{g.mean:.3f}, {g.std:.3f}")
+    if any(f"{a:+.2f}" != f"{r.advantage:+.2f}" for a, r in zip(advs, g.replies, strict=True)):
+        raise CaptureError("advantage-steps: group_advantages disagrees with r1b's advantages")
+    words = []
+    for r, text, ended in zip(g.replies, gf.texts, gf.ended, strict=True):
+        out = reply_outcome(text, ended, g.tools)
+        if out == "declines" and r.reward == 1:
+            words.append("declined")
+        elif (r.reward == 0 and out.startswith("calls ") and out.endswith("(not offered)")
+              and "contact" in out):
+            words.append("called")
+        else:
+            raise CaptureError(f"advantage-steps: reply {r.sample} ({out}, reward "
+                               f"{r.reward:g}) is not a rewarded decline or an unrewarded "
+                               "call of a contacts tool")
+    return AdvantageSteps(tuple(float(r.reward) for r in g.replies), mean, std, grpo.EPS,
+                          tuple(advs), tuple(words))
+
+
+def advantage_steps_title(s: AdvantageSteps) -> str:
+    """Rewarded replies against the rest: the fewer side gets the bigger advantage. Pure."""
+    k, n = sum(r == 1 for r in s.rewards), len(s.rewards)
+    if k in (0, n):
+        return "When every reply scores the same, every advantage is 0"
+    right = "The one right reply gets" if k == 1 else f"The {number_word(k)} right replies get"
+    wrong = ("the one wrong one" if n - k == 1 else f"the {number_word(n - k)} wrong ones")
+    if k < n - k:
+        return f"{right} a big push; {wrong} a small pull"
+    if k > n - k:
+        return f"{right} a small push; {wrong} a big pull"
+    return f"{right} a push; {wrong} a pull of the same size"
+
+
+def advantage_steps_lines(s: AdvantageSteps) -> list[tuple[str, str]]:
+    """Stage 2's worked lines, (the replies' word, arithmetic), one per distinct reward,
+    highest first. Pure."""
+    seen: dict[float, tuple[str, float]] = {}
+    for r, a, w in zip(s.rewards, s.advantages, s.words, strict=True):
+        seen.setdefault(r, (w, a))
+    return [(w, f"({r:g} {MINUS} {s.mean:.3f}) / {s.std:.3f} = {signed(a)}")
+            for r, (w, a) in sorted(seen.items(), reverse=True)]
+
+
+def advantage_steps_alt(s: AdvantageSteps) -> str:
+    k, n = sum(r == 1 for r in s.rewards), len(s.rewards)
+    good = next(a for r, a in zip(s.rewards, s.advantages, strict=True) if r == 1)
+    bad = next(a for r, a in zip(s.rewards, s.advantages, strict=True) if r == 0)
+    return (f"Three steps from rewards to advantages for one group of {n} replies. Rewards: "
+            f"{k} reply declined and scores 1, {n - k} called a contacts tool that wasn't "
+            f"offered and score 0. Compare with the group: mean {s.mean:.3f}, standard "
+            f"deviation {s.std:.3f}; advantage = (reward - mean) / standard deviation. "
+            f"Advantages: the decline gets {good:+.2f}, each call {bad:+.2f}.")
+
+
+def figure_advantage_steps(theme: Theme, s: AdvantageSteps, out: Path | None = None) -> Path:
+    check_palette(theme)
+    ink, sec, muted = theme.ink, theme.secondary, theme.muted
+    # As in F1: colour is reward here, not arm; the rewarded reply in ink, the rest grey.
+    n = len(s.rewards)
+    bw, bg = 0.54, 0.07                 # a reply's box (or bar) and the gap between
+    row = n * bw + (n - 1) * bg
+    mid_w, gap = 3.75, 0.7              # stage 2's box; the arrow lanes
+    x1 = 0.25
+    x2 = x1 + row + gap
+    x3 = x2 + mid_w + gap
+    W = x3 + row + 0.25
+    H = 4.0
+    fig, ax = canvas(W, H)
+    header(ax, x1, H - 0.3, advantage_steps_title(s))
+    head_y = H - 0.85
+    for x, label in ((x1, "1  Rewards"), (x2, "2  Compare with the group"),
+                     (x3, "3  Advantages")):
+        ax.text(x, head_y, label, ha="left", va="center", fontsize=11.5, fontweight="bold",
+                color=ink)
+    amax = max(abs(a) for a in s.advantages) or 1.0
+    up = 1.3                            # the biggest advantage's bar, inches
+    zero = head_y - 0.5 - up * max(max(s.advantages), 0) / amax
+    lo = zero - up * max(-min(s.advantages), 0) / amax - 0.3  # under the lowest label
+    yc = (head_y - 0.3 + lo) / 2        # stages 1 and 2 centre on stage 3's extent
+    # 1: the rewards
+    bh = 0.78
+    for k, (r, word) in enumerate(zip(s.rewards, s.words, strict=True)):
+        x = x1 + k * (bw + bg)
+        good = r == 1
+        box(ax, x, yc - bh / 2, bw, bh, ink if good else theme.axis,
+            fill=tint(theme) if good else "none", lw=2.0 if good else 1.0, r=0.06)
+        ax.text(x + bw / 2, yc + 0.13, f"{r:g}", ha="center", va="center", fontsize=15,
+                fontweight="bold" if good else "normal", color=ink if good else sec, zorder=4)
+        ax.text(x + bw / 2, yc - 0.22, word, ha="center", va="center", fontsize=7.5,
+                color=ink if good else muted, fontweight="bold" if good else "normal",
+                zorder=4)
+    ax.text(x1, yc - bh / 2 - 0.25, "called = called a contacts tool, which wasn't offered",
+            ha="left", va="center", fontsize=9, color=muted)
+    ax.text(x1, yc + bh / 2 + 0.2, f"{n} replies to one prompt, scored 1 or 0", ha="left",
+            va="center", fontsize=9.5, color=sec)
+    # 2: mean, std and the rule
+    lines = advantage_steps_lines(s)
+    mh = 2.05
+    box(ax, x2, yc - mh / 2, mid_w, mh, theme.axis, fill=tint(theme), lw=1.0, r=0.1)
+    yy = yc + mh / 2 - 0.27
+    for label, value in (("group mean", f"{s.mean:.3f}"),
+                         ("standard deviation", f"{s.std:.3f}")):
+        ax.text(x2 + 0.2, yy, label, ha="left", va="center", fontsize=10.5, color=sec)
+        ax.text(x2 + mid_w - 0.2, yy, value, ha="right", va="center", fontsize=13,
+                fontweight="bold", color=ink)
+        yy -= 0.34
+    yy -= 0.06
+    ax.plot([x2 + 0.2, x2 + mid_w - 0.2], [yy + 0.12, yy + 0.12], color=theme.axis, lw=0.9)
+    ax.text(x2 + 0.2, yy - 0.08, f"advantage = (reward {MINUS} mean) / standard deviation",
+            ha="left", va="center", fontsize=10, color=ink)
+    yy -= 0.42
+    for who, sums in lines:
+        ax.text(x2 + 0.2, yy, who, ha="left", va="center", fontsize=10, color=sec)
+        ax.text(x2 + mid_w - 0.2, yy, sums, ha="right", va="center", fontsize=10,
+                color=ink, fontweight="bold" if who == "declined" else "normal")
+        yy -= 0.28
+    # 3: the advantages, one bar per reply in the same order
+    ax.plot([x3 - 0.05, x3 + row + 0.05], [zero, zero], color=sec, lw=1.0, zorder=3)
+    for k, (r, a) in enumerate(zip(s.rewards, s.advantages, strict=True)):
+        x = x3 + k * (bw + bg)
+        h = up * a / amax
+        good = r == 1
+        ax.add_patch(Rectangle((x, min(zero, zero + h)), bw, abs(h),
+                               facecolor=ink if a > 0 else muted, edgecolor="none", zorder=2))
+        ax.text(x + bw / 2, zero + h + (0.14 if a > 0 else -0.14), signed(a), ha="center",
+                va="center", fontsize=12 if good else 8.5,
+                fontweight="bold" if good else "normal", color=ink if good else sec)
+        if a > 0:  # the word under the bar, on the row the negative bars' labels use
+            ax.text(x + bw / 2, zero - up * max(-min(s.advantages), 0) / amax - 0.14,
+                    s.words[k], ha="center", va="center", fontsize=8.5, fontweight="bold",
+                    color=ink)
+    ax.text(x3 + row + 0.1, zero, "0", ha="left", va="center", fontsize=9, color=muted)
+    # arrows between the stages
+    for xa, xb in ((x1 + row, x2), (x2 + mid_w, x3)):
+        arrow(ax, xa + 0.12, yc, xb - 0.12, yc, sec, lw=1.6)
+    bottom = min(lo - 0.1, yc - mh / 2 - 0.1, yc - bh / 2 - 0.45)
+    ax.set_ylim(bottom, H)
+    fig.set_size_inches(W, H - bottom)
+    return save_both(fig, "advantage-steps", theme, out)
 
 
 # --------------------------------------------------------------------------
@@ -3352,10 +3535,14 @@ def make_figures(only: str | None = None, *, report: Path = REPORT,
     if "experiment-design" in want:
         d = load_design(text)
         render("experiment-design", figure_experiment_design, design_alt(d), d)
-    if "one-group" in want:
+    if {"one-group", "advantage-steps"} & set(want):
         with styled(THEMES[0]):
             gf = load_one_group(text)
+    if "one-group" in want:
         render("one-group", figure_one_group, one_group_alt(gf), gf)
+    if "advantage-steps" in want:
+        steps = advantage_steps(gf)
+        render("advantage-steps", figure_advantage_steps, advantage_steps_alt(steps), steps)
     if "same-shape" in want:
         items = load_same_shape(TASKS_CAPTURE.read_text())
         render("same-shape", figure_same_shape, same_shape_alt(items), items)

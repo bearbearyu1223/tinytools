@@ -922,3 +922,91 @@ def test_verdict_flow_key_and_subtitle():
 
 def test_mixed_windows_are_rlreports():
     assert F.mixed_windows is R.mixed_windows and F.MixedWindow is R.MixedWindow
+
+
+# -- advantage-steps (the GRPO loop, step by step) -------------------------------------
+
+def _steps_figure():
+    """REPORT3's group with full reply texts in the rollouts' shape (r1b prints shorts)."""
+    import dataclasses
+    gf = _one_group_figure()
+    names = ["add_contact", None, "create_contact", "create_contact", "create_contact",
+             "create_contact", "update_contact", "create_contact"]
+    texts = tuple("The given question lacks the parameters the function needs." if n is None
+                  else f'<tool_call>\n{{"name": "{n}", "arguments": {{"name": "Farid"}}}}\n'
+                  "</tool_call>" for n in names)
+    return dataclasses.replace(gf, texts=texts, ended=("im_end",) * len(texts))
+
+
+def test_signed_uses_a_real_minus():
+    assert F.signed(2.4718) == "+2.47"
+    assert F.signed(-0.3535) == "−0.35"
+    assert "-" not in F.signed(-1.0)
+
+
+def test_advantage_steps_recomputes_r1b():
+    s = F.advantage_steps(_steps_figure())
+    assert s.rewards == (0, 1, 0, 0, 0, 0, 0, 0)
+    assert (f"{s.mean:.3f}", f"{s.std:.3f}") == ("0.125", "0.354")
+    assert [F.signed(a) for a in s.advantages] == ["−0.35", "+2.47"] + ["−0.35"] * 6
+    # the sample std (n - 1): sqrt(8 * 0.125 * 0.875 / 7)
+    assert s.std == pytest.approx(math.sqrt(0.875 / 7))
+    assert s.words == ("called", "declined") + ("called",) * 6
+    assert F.advantage_steps_lines(s) == [
+        ("declined", "(1 − 0.125) / 0.354 = +2.47"),
+        ("called", "(0 − 0.125) / 0.354 = −0.35")]
+    assert F.advantage_steps_title(s) == (
+        "The one right reply gets a big push; the seven wrong ones a small pull")
+
+
+def test_advantage_steps_refuses_a_wrong_advantage():
+    import dataclasses
+    gf = _steps_figure()
+    g = gf.group
+    bad = dataclasses.replace(g, replies=(dataclasses.replace(g.replies[0], advantage=-0.4),)
+                              + g.replies[1:])
+    with pytest.raises(CaptureError, match="group_advantages"):
+        F.advantage_steps(dataclasses.replace(gf, group=bad))
+
+
+def test_advantage_steps_refuses_an_unexpected_reply():
+    import dataclasses
+    gf = _steps_figure()
+    texts = list(gf.texts)
+    texts[0] = '<tool_call>\n{"name": "get_calendar_event", "arguments": {}}\n</tool_call>'
+    with pytest.raises(CaptureError, match="reply 0"):
+        F.advantage_steps(dataclasses.replace(gf, texts=tuple(texts)))
+
+
+def _adv(rewards):
+    n, k = len(rewards), sum(rewards)
+    return F.AdvantageSteps(tuple(rewards), k / n, 0.5, 1e-4, (0.0,) * n, ("x",) * n)
+
+
+@pytest.mark.parametrize("rewards,want", [
+    ([1, 1, 0, 0, 0, 0, 0, 0],
+     "The two right replies get a big push; the six wrong ones a small pull"),
+    ([1, 1, 1, 1, 1, 1, 1, 0],
+     "The seven right replies get a small push; the one wrong one a big pull"),
+    ([1, 1, 1, 1, 0, 0, 0, 0], "The four right replies get a push; the four wrong ones a pull of "
+                               "the same size"),
+    ([0] * 8, "When every reply scores the same, every advantage is 0"),
+])
+def test_advantage_steps_title_branches(rewards, want):
+    assert F.advantage_steps_title(_adv(rewards)) == want
+
+
+@pytest.mark.parametrize("theme", [LIGHT, DARK])
+def test_figure_advantage_steps_renders(tmp_path, monkeypatch, theme):
+    from tinytools.plotting import styled
+    s = F.advantage_steps(_steps_figure())
+    texts = _texts(monkeypatch)
+    with styled(theme):
+        path = F.figure_advantage_steps(theme, s, out=tmp_path)
+    assert path.name == f"advantage-steps-{theme.name}.png" and path.exists()
+    for want in ("1  Rewards", "2  Compare with the group", "3  Advantages", "0.125", "0.354",
+                 "+2.47", "−0.35", "declined"):
+        assert want in texts, want
+    assert texts.count("−0.35") == 7
+    assert not any("-0.35" in t for t in texts)
+    assert "advantage-steps" in F.NAMES
