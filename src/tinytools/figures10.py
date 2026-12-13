@@ -52,6 +52,15 @@
   ablation, each seed a tick, ablation - main RL and its interval beside each row; all
   parsed from r7b, cross-checked against r5a's per-seed counts. With fewer than seeds 1-3
   r7b says "interim, no claim", and so does the subtitle.
+* ``k-compare`` (the follow-up "Why not more inner steps?", :func:`figure_k_compare`): main
+  RL seed 1 (K = 1) against the same run with three gradient steps per batch (K = 3), mean
+  reward per step (left) and against wall-clock minutes (right), each step light and each
+  10-step window bold, as F4. From both runs' ``steps.jsonl`` (``outputs/grpo/``), loaded
+  and checked by :mod:`tinytools.k3compare` (refused unless the only difference is the
+  inner steps); refused if the K = 3 run or main RL seeds 1-3 are not there. The title is
+  :func:`k_compare_title`'s rule on grpo-k3-compare's section 3 measures (per step; the
+  level reached when the shorter run ended), a direction only outside seeds 1-3's spread.
+  One seed each, and the subtitle says so.
 
 Colours, one per entity in every figure: blue the start, orange RL (GRPO), green the shuffle
 control, purple SFT on the same prompts, a darker orange stage 2's ablation of RL (with
@@ -109,7 +118,7 @@ START_WORDS = "base + SFT"  # start A, as the post names it
 
 NAMES = ("experiment-design", "one-group", "advantage-steps", "same-shape", "test-set-map",
          "start-calls", "verdict-flow", "training", "mixed-groups", "main-result",
-         "read-or-flip", "stage-two")
+         "read-or-flip", "stage-two", "k-compare")
 KV_START = 37  # Report.kv: two spaces, a 34-column label, a space
 
 
@@ -2226,16 +2235,20 @@ def _xaxes_ydata(ax):
     return blended_transform_factory(ax.transAxes, ax.transData)
 
 
-def _end_labels(ax, steps, group, head: str, theme: Theme) -> None:
+def _end_labels(ax, steps, group, head: str, theme: Theme, ends=None) -> None:
     """Direct labels right of the last window, spread so they don't collide, under a
-    small heading saying what the end values are."""
+    small heading saying what the end values are. ``ends``: per label, the x its leader
+    line starts from, or None for no leader (a line that ended earlier, marked where it
+    ended); default ``steps[-1]`` for all."""
     ys = _spread([g[0] for g in group], ax, min_gap_in=0.2)
     x = 1.0 + 0.12 / (ax.get_position().width * ax.figure.get_figwidth())  # 0.12 in out
-    for (yv, label, c), yl in zip(group, ys, strict=True):
-        ax.annotate(label, (steps[-1], yv), xytext=(x, yl),
+    for i, ((yv, label, c), yl) in enumerate(zip(group, ys, strict=True)):
+        at = steps[-1] if ends is None else ends[i]
+        ax.annotate(label, (steps[-1] if at is None else at, yv), xytext=(x, yl),
                     textcoords=("axes fraction", "data"), ha="left", va="center",
                     fontsize=10, color=c, annotation_clip=False,
-                    arrowprops=dict(arrowstyle="-", color=c, lw=0.6, shrinkA=2, shrinkB=2))
+                    arrowprops=None if at is None else
+                    dict(arrowstyle="-", color=c, lw=0.6, shrinkA=2, shrinkB=2))
     lo, hi = ax.get_ylim()
     ax.text(x, hi + 0.02 * (hi - lo), head, ha="left", va="bottom", fontsize=9,
             color=theme.muted, clip_on=False, transform=_xaxes_ydata(ax))
@@ -3491,6 +3504,191 @@ def figure_mixed_groups(theme: Theme, mx: Mixed, out: Path | None = None) -> Pat
 
 
 # --------------------------------------------------------------------------
+# The follow-up: K = 1 against K = 3
+# --------------------------------------------------------------------------
+
+K_LABEL = {1: "K = 1 (main RL)", 3: "K = 3"}
+# Retired (code review, 2026-12-12): a fixed 0.01 tie band sat under seed noise; the title
+# now reads seeds 1-3's own spread (k_floor). Kept only because the review's tests name it.
+K_TIE = 0.01
+
+
+@dataclass(frozen=True)
+class KRun:
+    steps: list[int]
+    reward: list[float]  # per step
+    minutes: list[float]  # k3compare.cum_minutes: training minutes at each step's end
+    windows: list  # k3compare.TrainWindow, 10 steps each
+    records: list[dict]  # the step records (k3compare's measures read them)
+
+    @property
+    def total_min(self) -> float:
+        return self.minutes[-1]
+
+
+@dataclass(frozen=True)
+class KCompare:
+    k1: KRun
+    k3: KRun
+    floor: object = None  # k3compare.Floor; None: read from RUNS' seeds (k_floor)
+
+
+def k_run(steps: list[dict]) -> KRun:
+    """One run's curves from its step records. Pure."""
+    from . import k3compare as KC
+
+    return KRun([r["step"] for r in steps], [r["reward"] for r in steps],
+                KC.cum_minutes(steps), KC.train_windows(steps), steps)
+
+
+def k_floor(kc: KCompare, runs: Path = RUNS):
+    """The seed control for ``kc``'s measures: ``kc.floor``, else main RL seeds 1-3 from
+    ``runs`` on the same steps and minute (a CaptureError if they are not all there)."""
+    from . import k3compare as KC
+
+    if kc.floor is not None:
+        return kc.floor
+    ld = KC.leads(kc.k1.records, kc.k3.records)
+    try:
+        return KC.seed_floor(KC.load_seed_steps(runs), ld.steps, ld.minute)
+    except KC.CompareError as e:
+        raise CaptureError(f"k-compare: {e}") from e
+
+
+def load_k_compare(runs: Path = RUNS, quick: bool = False) -> KCompare:
+    """Main RL seed 1 and its K = 3 run from ``runs``, with the seed 1-3 control; a
+    CaptureError if the K = 3 run or a seed run is not there, or the two are not K = 1
+    and K = 3 of the same run."""
+    from . import k3compare as KC
+
+    l1, l3 = KC.labels(quick)
+    if not (runs / l3 / "run.json").exists():
+        raise CaptureError(f"k-compare: {l3} is not in {runs} (take the K = 3 run in first)")
+    try:
+        k1, k3 = KC.load_pair_dirs(runs / l1, runs / l3, l1, l3, quick, rollouts=False)
+    except KC.CompareError as e:
+        raise CaptureError(f"k-compare: {e}") from e
+    kc = KCompare(k_run(k1.steps), k_run(k3.steps))
+    return KCompare(kc.k1, kc.k3, k_floor(kc, runs))
+
+
+def k_leads(kc: KCompare) -> tuple[float, float, float]:
+    """(K = 3 - K = 1 in mean reward over the steps both ran; K = 3 - K = 1 in the level
+    reached when the shorter run's training ended, as grpo-k3-compare's section 3 prints
+    it; those minutes). Pure."""
+    from . import k3compare as KC
+
+    ld = KC.leads(kc.k1.records, kc.k3.records)
+    if ld.per_minute is None:
+        raise CaptureError(f"k-compare: a run had finished no step by {ld.minute:.1f} min")
+    return ld.per_step, ld.per_minute, ld.minute
+
+
+def _lead_word(d: float, spread: float) -> str:
+    from . import k3compare as KC
+
+    return "level" if KC.within(d, spread) else ("ahead" if d > 0 else "behind")
+
+
+def k_compare_title(kc: KCompare) -> str:
+    """The takeaway, by a rule on the numbers (:func:`k_leads`): K = 3 is "ahead" or
+    "behind" per step (mean reward over the same steps) and per minute (the level reached
+    when the shorter run ended) only when the difference is larger than main RL seeds
+    1-3's own spread on that measure (:func:`k_floor`), otherwise "level". Pure but for
+    reading the seeds when ``kc`` carries no floor."""
+    s, m, _ = k_leads(kc)
+    fl = k_floor(kc)
+    ws, wm = _lead_word(s, fl.step_spread), _lead_word(m, fl.minute_spread)
+    if ws == wm == "level":
+        return "K = 3 and K = 1 earn about the same reward, per step and per minute (one seed)"
+    if ws == wm:
+        return (f"K = 3 is {ws} of K = 1 per step and per minute of training (one seed)"
+                if ws == "ahead" else
+                "K = 3 is behind K = 1 per step and per minute of training (one seed)")
+    say = {"ahead": "ahead of", "behind": "behind", "level": "level with"}
+    return (f"Per step K = 3 is {say[ws]} K = 1; per minute of training it is "
+            f"{say[wm]} it (one seed)")
+
+
+def k_compare_subtitle(kc: KCompare) -> str:
+    _, _, t = k_leads(kc)
+    fl = k_floor(kc)
+    return (f"RL seed 1, the same first batch, one seed each; training took "
+            f"{kc.k1.total_min:.0f} min at K = 1 and {kc.k3.total_min:.0f} min at K = 3 "
+            f"(generation + update). Per step: mean reward over the same steps; per minute: "
+            f"the reward level reached at {t:.0f} min, when the shorter run ended. 'Level' "
+            f"= within the spread of main RL seeds 1-3 ({fl.step_spread:.3f} per step, "
+            f"{fl.minute_spread:.3f} at {t:.0f} min).")
+
+
+def k_compare_alt(kc: KCompare) -> str:
+    s, m, t = k_leads(kc)
+    fl = k_floor(kc)
+
+    def run(k, r):
+        w = r.windows
+        return (f"{K_LABEL[k]}: mean reward {w[0].reward:.3f} in steps {w[0].first}-"
+                f"{w[0].last} to {w[-1].reward:.3f} in steps {w[-1].first}-{w[-1].last}, "
+                f"{len(r.steps)} steps in {r.total_min:.1f} min")
+    return ("Two line charts of mean reward, K = 1 (main RL) in orange and K = 3 in dark "
+            "orange with X markers. Left: against the training step; right: against "
+            "cumulative training minutes. " + "; ".join(run(k, r) for k, r in
+                                                        ((1, kc.k1), (3, kc.k3)))
+            + f". Over the same steps K = 3 minus K = 1 is {s:+.3f} (main RL seeds 1-3 "
+            f"spread {fl.step_spread:.3f}); in the level reached at {t:.0f} min it is "
+            f"{m:+.3f} (seeds' spread {fl.minute_spread:.3f}). One seed each.")
+
+
+def figure_k_compare(theme: Theme, kc: KCompare | None, out: Path | None = None) -> Path:
+    if kc is None or kc.k3 is None:
+        raise CaptureError("k-compare: no K = 3 run to draw")
+    pal = check_palette(theme)
+    fig = plt.figure(figsize=(12.0, 6.4))
+    left = fig.add_axes((0.07, 0.12, 0.36, 0.56))
+    right = fig.add_axes((0.55, 0.12, 0.36, 0.56), sharey=left)
+    fig.text(0.015, 0.95, k_compare_title(kc), ha="left", va="center", fontsize=13.5,
+             fontweight="bold", color=theme.ink)
+    for k, line in enumerate(_wrap_sans(k_compare_subtitle(kc), 11.4, 10.0)):
+        fig.text(0.015, 0.895 - 0.04 * k, line, ha="left", va="center", fontsize=10,
+                 color=theme.secondary)
+    for ax, xkey, xlabel in ((left, "steps", "training step"),
+                             (right, "minutes", "training minutes (generation + update)")):
+        ends, last_x = [], []
+        for k, r, colour, mk in ((1, kc.k1, pal["rl"], None), (3, kc.k3, pal["abl"], "X")):
+            xs = r.steps if xkey == "steps" else r.minutes
+            ax.plot(xs, r.reward, color=colour, lw=0.8, alpha=0.3, zorder=2)
+            wx = [w.last if xkey == "steps" else r.minutes[w.last - 1] for w in r.windows]
+            ax.plot(wx, [w.reward for w in r.windows], color=colour, lw=2.6, zorder=3,
+                    marker=mk, ms=6)
+            ends.append((r.windows[-1].reward, f"K = {k} {r.windows[-1].reward:.3f}", colour))
+            last_x.append(wx[-1])
+        top = max(max(kc.k1.steps), max(kc.k3.steps)) if xkey == "steps" else \
+            max(kc.k1.total_min, kc.k3.total_min)
+        ax.set_xlim(0, top * 1.02)
+        ax.set_ylim(0, 1.02)
+        unit = "min" if xkey == "minutes" else "steps"
+        for (_, _, colour), x_end, k in zip(ends, last_x, (1, 3), strict=True):
+            if x_end < top:  # this run ended earlier: a dotted line where it did
+                ax.axvline(x_end, color=colour, lw=0.9, ls=(0, (2, 2)), zorder=1)
+                ax.text(x_end, 0.03, f" K = {k} done ({x_end:.0f} {unit})", ha="left",
+                        va="bottom", fontsize=9, color=colour)
+        last_x = [x if x >= top else None for x in last_x]  # no leader across the other
+        ax.set_xlabel(xlabel)
+        ax.set_title("per step" if xkey == "steps" else "per minute of training", loc="left",
+                     fontsize=12, pad=6)
+        _end_labels(ax, [top], ends, "last 10 steps", theme, ends=last_x)
+    left.set_ylabel("mean reward (share of replies scored 1)")
+    plt.setp(right.get_yticklabels(), visible=False)
+    leg = [Line2D([], [], color=pal["rl"], lw=2.6, label=K_LABEL[1]),
+           Line2D([], [], color=pal["abl"], lw=2.6, marker="X", ms=6, label=K_LABEL[3]),
+           Line2D([], [], color=theme.secondary, lw=0.8, alpha=0.5, label="one step"),
+           Line2D([], [], color=theme.secondary, lw=2.6, label="mean of 10 steps")]
+    fig.legend(handles=leg, loc="upper left", bbox_to_anchor=(0.06, 0.80), ncol=4,
+               fontsize=10)
+    return save_both(fig, "k-compare", theme, out)
+
+
+# --------------------------------------------------------------------------
 # The command
 # --------------------------------------------------------------------------
 
@@ -3580,6 +3778,15 @@ def make_figures(only: str | None = None, *, report: Path = REPORT,
         st = parse_r7b(text)
         f7_check(st, parse_r5a(text))
         render("stage-two", figure_stage_two, stage_two_alt(st), st)
+    if "k-compare" in want:
+        from .k3compare import labels
+
+        if only is None and not (RUNS / labels(False)[1] / "run.json").exists():
+            # the whole set before the follow-up lands; by name it is refused (the loader)
+            _say("k-compare: skipped, the K = 3 run is not in outputs/grpo/ yet")
+        else:
+            kc = load_k_compare()
+            render("k-compare", figure_k_compare, k_compare_alt(kc), kc)
     return written
 
 

@@ -410,9 +410,9 @@ def test_the_k3_experiment_runs_rl_seed_1_with_k3_and_fits_post_10s_cap():
     assert rlrun.run_label("A", "rl", 1, G.ablation_name(
         replace(G.MAIN, **G.FOLLOWUPS["k3"]))) == "A-rl-k3-seed1"
     assert L.POST_CAP_USD == 50.0
-    ledger = ROOT / "runs" / "ledger.csv"
-    if not ledger.exists():
-        pytest.skip("no ledger")
+    # the ledger as committed before the K = 3 launch (a fixed copy: the live one gains the
+    # run itself, and any later or failed run, which this check must not depend on)
+    ledger = ROOT / "tests" / "fixtures" / "post10" / "ledger-before-k3.csv"
     types = {exp.instance_type: {"instance_type": {"price_cents_per_hour": 199},
                                  "regions_with_capacity_available": [{"name": "us-x"}]}}
     est = L.make_estimate(exp, types, L.read_ledger(ledger))

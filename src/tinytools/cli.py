@@ -41,6 +41,7 @@ Commands (``tinytools <command> --help`` for each one's flags):
     grpo-report     post 10: r1-r5 and stage 2's rule, from saved replies
     grpo-kl32       post 10: rule 4's KL, a finished run vs its start in float32
     grpo-kl32-check post 10: grpo-kl32's validation on the quick start
+    grpo-k3-compare post 10's follow-up: main RL seed 1 (K = 1) vs K = 3
     milestone1      post 10: the dress rehearsal; --estimate: hours and cost
 
 Every command prints a report on stdout (progress goes to stderr) and saves the
@@ -2438,6 +2439,12 @@ def cmd_grpo_score(args) -> None:
                                skip_done=args.skip_done))
 
 
+def cmd_grpo_k3_compare(args) -> None:
+    from . import k3compare
+
+    sys.exit(k3compare.run_compare(ROOT, args.quick, args.tree, args.sets))
+
+
 def cmd_grpo_report(args) -> None:
     from . import rlreport
 
@@ -2820,6 +2827,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sets", choices=["test", "dev"], default="test")
     s.add_argument("--ledger", type=Path, default=None, help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_grpo_report)
+
+    s = sub.add_parser("grpo-k3-compare", help="post 10's follow-up: main RL seed 1 (K = 1) "
+                       "vs A-rl-k3-seed1 (K = 3), from saved files (no model)")
+    s.add_argument("--quick", action="store_true", help="the quick tree")
+    s.add_argument("--tree", default="grpo", help="outputs/<tree>/ (default: grpo)")
+    s.add_argument("--sets", choices=["test", "dev"], default="test")
+    s.set_defaults(fn=cmd_grpo_k3_compare)
 
     s = sub.add_parser("figures10", help="post 10's figures F1-F7 from grpo-report, "
                        "tasks --onetool and the runs' saved files (no model)")
