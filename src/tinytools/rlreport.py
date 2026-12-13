@@ -530,6 +530,17 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
              "one-tool rollouts that need / don't need one, last 50 steps.", wrap=True)
     if all(steps_of.values()):
         _r4_mixed(rep, {arm: last_mixed(by_seed) for arm, by_seed in steps_of.items()})
+    if any(steps_of.values()) and all("short_declines" in r and "json_costumes" in r
+                                      for by_seed in steps_of.values()
+                                      for recs in by_seed.values() for r in recs):
+        rep.blank()
+        rep.table(["shortcuts, all steps", "declines", f"<{G.SHORT_DECLINE} tok", "bare JSON"],
+                  shortcut_rows(steps_of))
+        rep.note(f"Exact counts over every step: declines = rewarded declines (no-call "
+                 f"tasks); of them, those under {G.SHORT_DECLINE} tokens, and calls written as bare JSON "
+                 "without its tags (the two loopholes r4a watches). The grpo-train captures "
+                 "print these per 10 steps as whole percents, which round a single one to "
+                 "0%.", wrap=True)
     walls = wall_times(base, lab)
     if walls:
         rep.blank()
@@ -565,6 +576,28 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
         rep.kv("total", f"${cents(got):.2f} over "
                f"{sum(float(r['hours']) for r in got):.2f} h")
     return sum(kl_rl) / len(kl_rl) if kl_rl else None
+
+
+def shortcut_rows(steps_of: dict[str, dict[int, list[dict]]]) -> list[list]:
+    """r4a's two watched loopholes, counted exactly over every step: one row per arm and
+    seed, then each arm's seeds pooled; the decline count is the denominator. Pure."""
+    def total(recs, key):
+        return sum(r[key][0] for r in recs), sum(r[key][1] for r in recs)
+
+    rows = []
+    for arm, by_seed in steps_of.items():
+        pool = [0, 0, 0]
+        for seed, recs in sorted(by_seed.items()):
+            short_n, decl = total(recs, "short_declines")
+            bare_n, decl_b = total(recs, "json_costumes")
+            if decl != decl_b:
+                raise ValueError(f"{arm} {seed}: decline counts differ ({decl}, {decl_b})")
+            rows.append([f"{ARM_NAMES[arm]} {seed}", f"{decl:,}", f"{short_n}", f"{bare_n}"])
+            pool = [pool[0] + decl, pool[1] + short_n, pool[2] + bare_n]
+        if len(by_seed) > 1:
+            rows.append([f"{ARM_NAMES[arm]} pooled", f"{pool[0]:,}", f"{pool[1]}",
+                         f"{pool[2]}"])
+    return rows
 
 
 def mixed_rows(last: dict[str, LastMixed]) -> tuple[str, list[list[str]], list[int]]:

@@ -98,6 +98,22 @@ Training, per run (r4a summary; per step: grpo-train captures)
   groups the reward pushes on); pooled: the seeds' mixed groups over their
   groups.
 
+  shortcuts, all steps  declines  <5 tok  bare JSON
+  ---------------------------------------------------
+  RL 1                     5,683       1          0
+  RL 2                     5,737       1          0
+  RL 3                     5,372       0          0
+  RL pooled               16,792       2          0
+  control 1                2,583      17          4
+  control 2                1,526       0          0
+  control 3                1,884       1          0
+  control pooled           5,993      18          4
+  Exact counts over every step: declines = rewarded declines (no-call
+  tasks); of them, those under 5 tokens, and calls written as bare JSON
+  without its tags (the two loopholes r4a watches). The grpo-train
+  captures print these per 10 steps as whole percents, which round a
+  single one to 0%.
+
   training wall time, min    RL  control  SFT-same
   --------------------------------------------------
   seed 1                   57.8     74.9       2.2

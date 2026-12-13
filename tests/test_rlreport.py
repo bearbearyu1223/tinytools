@@ -335,3 +335,20 @@ def test_mixed_rows_print_each_seed_and_the_pooled_share(tmp_path, monkeypatch):
     rep.close()
     with pytest.raises(ValueError, match="last windows differ"):
         R.mixed_rows({"rl": rl, "control": R.last_mixed({1: _steps([1] * 20)})})
+
+
+def test_shortcut_rows_count_each_loophole_exactly_and_pool_the_seeds():
+    # A single short decline among hundreds is what the captures' whole percents round to 0%.
+    def recs(per_step):  # per_step: (short, bare, declines) for each step
+        return [{"step": i + 1, "short_declines": [s, d], "json_costumes": [b, d]}
+                for i, (s, b, d) in enumerate(per_step)]
+
+    steps_of = {"rl": {1: recs([(0, 0, 30)] * 122 + [(1, 0, 33)] + [(0, 0, 30)] * 47),
+                       2: recs([(0, 0, 20)] * 170)},
+                "control": {1: recs([(2, 1, 15)] * 3)}}
+    rows = R.shortcut_rows(steps_of)
+    assert rows == [["RL 1", "5,103", "1", "0"], ["RL 2", "3,400", "0", "0"],
+                    ["RL pooled", "8,503", "1", "0"], ["control 1", "45", "6", "3"]]
+    bad = {"rl": {1: [{"step": 1, "short_declines": [0, 3], "json_costumes": [0, 4]}]}}
+    with pytest.raises(ValueError, match="decline counts differ"):
+        R.shortcut_rows(bad)
