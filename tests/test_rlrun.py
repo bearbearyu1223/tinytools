@@ -324,7 +324,7 @@ def test_the_settings_block_fits_74_columns(tmp_path):
                              tokenizer_line=lambda: "Qwen/Qwen2.5-1.5B-Instruct @ 989aa7980e4c")
     rep = Report("t", out=tmp_path / "r.txt")
     for arm in ("rl", "control", "sftsame"):
-        for name, change in [("", {})] + list(G.STAGE2.items()):
+        for name, change in [("", {})] + list(G.DESIGNS.items()):
             rlrun._setup(rep, replace(G.MAIN, **change), "A-rl-partial-seed3", arm,
                          torch.device("cpu"), "deterministic algorithms on, cuBLAS :4096:8",
                          64, loaded, {"train.jsonl": "d" * 64, "onetool-train.jsonl": "e" * 64},
@@ -461,3 +461,113 @@ def test_the_stage_2_design_is_rederived_from_settings():
     no_field["settings"] = dict(no_field["settings"], beta=0.0)
     assert rlrun.run_ablation(no_field) == "beta0"
     assert rlrun.rl_run_problems(no_field, **ok)
+    k3 = _rl()
+    del k3["ablation"]
+    k3["settings"] = dict(k3["settings"], inner_steps=3)
+    assert rlrun.run_ablation(k3) == "k3"
+    assert any("design 'k3'" in x for x in rlrun.rl_run_problems(k3, **ok))  # not SFT-same's
+
+
+# -- the k3 follow-up: every inner step logged ------------------------------------------------
+
+
+def _k3_update(lr: float = 1e-2):
+    m = tiny_model()
+    w = _wrapped(m)
+    prompts, replies = rows()
+    opt = torch.optim.AdamW([p for p in m.parameters() if p.requires_grad], lr=lr)
+    s = G.Settings(token_budget=40, inner_steps=3)
+    hist, _ = rlrun.grpo_update(m, w, opt, prompts, replies,
+                                [1.0, -1.0, 0.5, -0.5, 0.0, 0.0], s, 0, "cpu")
+    return hist, opt
+
+
+def test_every_inner_step_is_logged_and_the_ratio_moves_after_the_first():
+    hist, opt = _k3_update()
+    inner = rlrun.inner_terms(hist)
+    assert len(inner) == 3
+    assert set(inner[0]) == {"kl", "loss", "ratio_min", "ratio_max", "clipped"}
+    assert inner[0]["ratio_min"] == inner[0]["ratio_max"] == 1.0  # step 1: 1 by construction
+    for x in inner[1:]:
+        assert x["ratio_min"] < 1.0 < x["ratio_max"]
+        assert x["kl"] > 0.0
+    assert json.loads(json.dumps(inner)) == inner  # a steps.jsonl field as it is
+    # the optimizer took one step per inner step: what the checkpoint check counts
+    steps = {int(v["step"]) for v in opt.state_dict()["state"].values()}
+    assert steps == {3}
+
+
+def _record(step, inner=None):
+    rec = {"step": step, "reward": 0.5, "groups": 16, "mixed": 8, "kl": 0.01,
+           "ratio_min": 1.0, "ratio_max": 1.0, "clipped": 0.0, "c_plus": [5, 10],
+           "c_minus": [1, 10], "short_declines": [0, 10], "json_costumes": [0, 10],
+           "capped_calls": [0, 10]}
+    if inner is not None:
+        rec["inner"] = inner
+    return rec
+
+
+def _inner(step):
+    return [{"kl": 0.01, "loss": 0.1, "ratio_min": 1.0, "ratio_max": 1.0, "clipped": 0.0},
+            {"kl": 0.02, "loss": -0.05, "ratio_min": 0.9 - step / 1000,
+             "ratio_max": 1.1 + step / 1000, "clipped": 0.01 * step},
+            {"kl": 0.03, "loss": -0.2, "ratio_min": 0.7, "ratio_max": 1.4 + step / 100,
+             "clipped": 0.2}]
+
+
+def test_r4a_inner_rows_are_window_min_max_and_means():
+    window = [_record(i, _inner(i)) for i in (1, 2)]
+    assert rlrun.r4a_inner_rows(window) == [
+        [2, 2, "0.0200", "0.8980", "1.1020", "1.5%", "-0.0500"],
+        [2, 3, "0.0300", "0.7000", "1.4200", "20.0%", "-0.2000"]]
+    assert rlrun._signed4(-4e-10) == "+0.0000" and rlrun._signed4(-0.01) == "-0.0100"
+    assert rlrun.inner_steps_of(window) == 3
+    assert rlrun.inner_steps_of([_record(1)]) == 1 and rlrun.inner_steps_of([]) == 1
+    with pytest.raises(ValueError):
+        rlrun.inner_steps_of([_record(1), _record(2, _inner(2))])
+
+
+def test_r4a_prints_inner_steps_2_to_k_only_when_k_is_above_1(tmp_path):
+    def printed(records, every):
+        out = tmp_path / "r.txt"
+        rep = Report("t", out=out)  # tests raise on a line over 74 columns
+        rlrun.print_r4a(rep, records, every)
+        rep.close()
+        return out.read_text()
+
+    k1 = printed([_record(i + 1) for i in range(170)], 10)
+    k3 = printed([_record(i + 1, _inner(i + 1)) for i in range(170)], 10)
+    assert k3.startswith(k1)  # the K = 1 tables are untouched, the inner rows come after
+    extra = k3[len(k1):].splitlines()
+    assert "inner" in extra[1] and "Inner steps 2-3" in k3
+    rows = [x.split() for x in extra if x[:6].strip().isdigit()]
+    assert [(r[0], r[1]) for r in rows[:4]] == [("10", "2"), ("10", "3"), ("20", "2"),
+                                                 ("20", "3")]
+    assert len(rows) == 2 * 17
+    assert "inner" not in k1 and "Inner steps" not in k1
+
+
+# The committed K = 1 captures (main RL and control, seeds 1-3; stage 2's G = 16): their
+# training section, reprinted from the run's own steps.jsonl and run.json, byte for byte.
+CAPTURES = sorted(ROOT.glob("runs/2026-11-25-post10-*/outputs/grpo-train-A-*.txt"))
+
+
+@pytest.mark.parametrize("cap", CAPTURES, ids=lambda p: p.stem)
+def test_k1_training_section_is_byte_identical_to_the_committed_capture(cap, tmp_path):
+    label = cap.stem.removeprefix("grpo-train-")
+    d = cap.parent / "grpo" / label
+    if not (d / "steps.jsonl").exists():
+        pytest.skip(f"{d}/steps.jsonl is not here")
+    records = [json.loads(x) for x in (d / "steps.jsonl").read_text().split("\n") if x]
+    run = json.loads((d / "run.json").read_text())
+    s = rlrun.settings_of(run)
+    assert s.inner_steps == 1 and rlrun.inner_steps_of(records) == 1
+    out = tmp_path / "r.txt"
+    rep = Report("t", out=out)
+    rlrun.print_training(rep, records, s, run["arm"], False, run["shuffle_ok"],
+                         run["device"], run["memory_bytes"], run["determinism_note"],
+                         run["seconds"])
+    rep.close()
+    got = out.read_text()
+    assert "Training, step by step (r4a)" in got and got.count("\n") > 40
+    assert got in cap.read_text()

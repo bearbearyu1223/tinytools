@@ -15,7 +15,8 @@ Commands (``cli.py`` wires them):
 each at T = 1 from the **live adapter** (the merged start + the new LoRA, through the
 batched engine, ``engine.generate(keep_ids=True)``: the token ids and the log-probability
 each was drawn with), each reply's reward (:func:`grpo.reward`), the control's shuffle,
-the advantages, then ``inner_steps`` (1) gradient steps on the whole batch. The update's
+the advantages, then ``inner_steps`` (1; 3 in the ``k3`` follow-up) gradient steps on the
+whole batch. The update's
 forward pass is right-padded prompt + reply, one explicit 4-D attention mask per
 micro-batch (``train.attention_mask_4d``, as post 9's trainer), log-probs of the reply
 tokens only (``-cross_entropy`` on their positions, float32). **The old log-probs are the
@@ -24,7 +25,10 @@ the ratio is exactly 1 there and the clip can't bind; r4a prints ratio min / max
 clipped share to show it. How far the update's probabilities are from the ones the engine
 sampled with (KV cache, left padding, the same weights) is logged separately as the
 **sampler gap** (largest and mean |log-prob difference| per step): that is the
-off-policy-ness the ratio does not see (sources check, "ratio is 1").
+off-policy-ness the ratio does not see (sources check, "ratio is 1"). With more than one
+inner step the record also keeps every inner step's terms (``inner``: KL, loss, ratio
+min / max, clipped share; K = 1 records have no such field) and r4a prints inner steps 2
+to K, where the ratio is no longer 1 by construction.
 
 **The reference** is the merged start: every new adapter's scaling set to 0 (``base(x) +
 0``), so no second copy of the weights. Its log-probs are computed under ``no_grad``
@@ -282,6 +286,12 @@ def _f4(x: float) -> str:
     return "0.0000" if t == "-0.0000" else t
 
 
+def _signed4(x: float) -> str:
+    """Four decimals with a sign, a rounding-to-zero value shown as +0.0000."""
+    t = f"{x:+.4f}"
+    return "+0.0000" if t == "-0.0000" else t
+
+
 KEY_SHORT = {"attendees": "att", "duration_minutes": "dur", "start_time": "start",
              "new_title": "new", "expression": "expr", "polynomial": "poly"}
 
@@ -306,7 +316,7 @@ def _setup(rep, s: G.Settings, label: str, arm: str, device, determinism: str, b
     rep.kv("arm", {"rl": "GRPO, real reward", "control": "GRPO, rewards shuffled in "
                    "groups", "sftsame": "SFT on the same prompts"}[arm])
     if ablation:
-        rep.kv("stage-2 design", ablation)
+        rep.kv("stage-2 design" if ablation in G.STAGE2 else "follow-up design", ablation)
     rep.kv("G replies per prompt, P prompts", f"{s.group}, {s.prompts} ({s.rollouts} replies)")
     rep.kv("steps", s.steps)
     rep.kv("lr (AdamW, constant)", f"{s.lr:g}, betas {s.betas[0]:g}/{s.betas[1]:g}, "
@@ -364,6 +374,41 @@ def r4a_rewarded_row(window: list[dict]) -> list:
     return [window[-1]["step"], sd[1], _pct(*sd), _pct(*jc), cc[1], _pct(*cc)]
 
 
+INNER_HEAD = ["step", "inner", "KL", "r min", "r max", "clip", "loss"]
+
+
+def inner_terms(history: list) -> list[dict]:
+    """Each inner step's logged terms (a step record's ``inner`` list, K > 1 only): the
+    KL, the loss, the ratio's range and the clipped share, as :func:`_combine` gives
+    them. Pure."""
+    return [{"kl": h.kl, "loss": float(h.loss), "ratio_min": h.ratio_min,
+             "ratio_max": h.ratio_max, "clipped": h.clipped} for h in history]
+
+
+def inner_steps_of(records: list[dict]) -> int:
+    """How many inner steps the records logged (1 when none has an ``inner`` list);
+    raises if they disagree. Pure."""
+    ks = {len(r.get("inner", [None])) for r in records}
+    if len(ks) > 1:
+        raise ValueError(f"step records log different inner step counts: {sorted(ks)}")
+    return ks.pop() if ks else 1
+
+
+def r4a_inner_rows(window: list[dict]) -> list[list]:
+    """r4a's inner-step rows for one window: one row per inner step 2..K (step 1 is the
+    main table's), the KL and loss their mean over the window, the ratio its min / max,
+    the clipped share its mean. Pure."""
+    rows = []
+    for k in range(1, len(window[0]["inner"])):
+        xs = [r["inner"][k] for r in window]
+        rows.append([window[-1]["step"], k + 1, _f4(_mean([x["kl"] for x in xs])),
+                     f"{min(x['ratio_min'] for x in xs):.4f}",
+                     f"{max(x['ratio_max'] for x in xs):.4f}",
+                     f"{100 * _mean([x['clipped'] for x in xs]):.1f}%",
+                     _signed4(_mean([x["loss"] for x in xs]))])
+    return rows
+
+
 def print_r4a(rep, records: list[dict], every: int) -> None:
     windows = [records[i:i + every] for i in range(0, len(records), every)]
     rep.table(R4A_HEAD, [r4a_row(w) for w in windows])
@@ -380,6 +425,15 @@ def print_r4a(rep, records: list[dict], every: int) -> None:
              "by the rule, a call on the tag-free reading). calls = rewarded replies to "
              "call tasks; at the cap = of them, cut off at the token cap (they keep the "
              "reward, as the scorer gives it).", wrap=True)
+    k = inner_steps_of(records)
+    if k > 1:  # K = 1 prints nothing more: its output is unchanged
+        rep.blank()
+        rep.table(INNER_HEAD, [row for w in windows for row in r4a_inner_rows(w)])
+        rep.note(f"Inner steps 2-{k}: the same batch again after each gradient step. The "
+                 "ratio is to inner step 1's probabilities (the main table's rows, where "
+                 "it is 1), so here it can move and the clip can bind. KL and loss their "
+                 "mean, r min / r max over every reply token, clip = tokens where the "
+                 "clip was active.", wrap=True)
 
 
 # -- grpo-train ---------------------------------------------------------------------------------
@@ -697,6 +751,38 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
     tmp.replace(out / "adapter.safetensors")
     peak = peak_memory_bytes(device)
 
+    print_training(rep, records, s, arm, quick, shuffle_ok, device.type, peak, relax_note,
+                   seconds)
+    run = {"label": label, "arm": arm, "seed": seed, "start": start_name,
+           "ablation": ablation, "settings": _jsonable(asdict(s)),
+           "start_check": dict(loaded.verified.lines()),
+           "start_tensor_digest": loaded.verified.tensor_digest,
+           "dtype": str(start_dtype).removeprefix("torch."),
+           "reference_sha256": reference_sha,
+           "train_files": shas, "plan_sha256": digest, "init_sha256": init_sha,
+           "adapter_sha256": T.tensors_sha256(state), "engine_batch": batch,
+           "device": device.type, "seconds": seconds, "memory_bytes": peak,
+           "memory_measure": memory_label(device.type), "shuffle_ok": shuffle_ok,
+           "tokenizer": loaded.tokenizer, "tokenizer_revision": loaded.tokenizer_commit,
+           "resumed_after": resumed, "determinism_note": relax_note, "tag": tag}
+    T.write_json(out / "run.json", run)
+    import shutil
+
+    for name in (CHECKPOINT, ".checkpoint.old"):  # finished: the adapter is the result
+        if (out / name).exists():
+            shutil.rmtree(out / name)
+    rep.close()
+    lm = opt = loaded = wrapped = None  # noqa: F841 - free the model for the next run
+    _free(device)
+    return 0
+
+
+def print_training(rep, records: list[dict], s: G.Settings, arm: str, quick: bool,
+                   shuffle_ok: bool, device_type: str, peak: int | None, relax_note: str,
+                   seconds: float) -> None:
+    """grpo-train's "Training, step by step (r4a)" section, from the step records and
+    the run's totals (all a finished run's run.json keeps: a test reprints committed
+    captures' sections from them)."""
     rep.section("Training, step by step (r4a)")
     print_r4a(rep, records, 1 if quick else LOG_EVERY)
     tail = [r["reward"] for r in records[-50:]]
@@ -721,32 +807,10 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
     rep.kv("s/step median, p95", f"{_quantile(gen_s, 0.5):.1f}, {_quantile(gen_s, 0.95):.1f}")
     rep.kv("generation vs update, total s", f"{sum(r['gen_seconds'] for r in records):.0f}, "
            f"{sum(r['update_seconds'] for r in records):.0f}")
-    rep.kv(memory_label(device.type), "n/a" if peak is None else f"{peak / 2**30:.1f} GiB")
+    rep.kv(memory_label(device_type), "n/a" if peak is None else f"{peak / 2**30:.1f} GiB")
     if relax_note:
         rep.kv("determinism note", relax_note, wrap=True)
     rep.kv("wall time", f"{seconds / 60:.1f} min")
-    run = {"label": label, "arm": arm, "seed": seed, "start": start_name,
-           "ablation": ablation, "settings": _jsonable(asdict(s)),
-           "start_check": dict(loaded.verified.lines()),
-           "start_tensor_digest": loaded.verified.tensor_digest,
-           "dtype": str(start_dtype).removeprefix("torch."),
-           "reference_sha256": reference_sha,
-           "train_files": shas, "plan_sha256": digest, "init_sha256": init_sha,
-           "adapter_sha256": T.tensors_sha256(state), "engine_batch": batch,
-           "device": device.type, "seconds": seconds, "memory_bytes": peak,
-           "memory_measure": memory_label(device.type), "shuffle_ok": shuffle_ok,
-           "tokenizer": loaded.tokenizer, "tokenizer_revision": loaded.tokenizer_commit,
-           "resumed_after": resumed, "determinism_note": relax_note, "tag": tag}
-    T.write_json(out / "run.json", run)
-    import shutil
-
-    for name in (CHECKPOINT, ".checkpoint.old"):  # finished: the adapter is the result
-        if (out / name).exists():
-            shutil.rmtree(out / name)
-    rep.close()
-    lm = opt = loaded = wrapped = None  # noqa: F841 - free the model for the next run
-    _free(device)
-    return 0
 
 
 def memory_at_cap(root: Path, quick: bool, start: str, seed: int, s: G.Settings,
@@ -852,7 +916,7 @@ def _one_step(step, plan, pools, tok, lm, wrapped, opt, s, seed, arm, batch, end
     capped = [c for g in gen.items for c in g.capped]
     cp, cm = G.call_rates(kinds, texts)
     first = hist[0]
-    rec = {"step": step + 1, "reward": sum(flat_r) / len(flat_r),
+    rec: dict = {"step": step + 1, "reward": sum(flat_r) / len(flat_r),
            "reward_by_kind": {k: _mean_or_none([r for kk, r in zip(
                kinds, flat_r, strict=True) if kk == k]) for k in G.ALL_KINDS},
            "groups": len(rewards), "mixed": G.mixed(rewards),
@@ -870,6 +934,8 @@ def _one_step(step, plan, pools, tok, lm, wrapped, opt, s, seed, arm, batch, end
            "sampler_gap_max": gap_max, "sampler_gap_mean": gap_mean,
            "gen_seconds": t_gen, "update_seconds": t_upd,
            "tasks": [t["id"] for t in batch_tasks], "prompt_ids": prompt_ids}
+    if s.inner_steps > 1:  # K = 1's record keeps its old shape (inner step 1 is above)
+        rec["inner"] = inner_terms(hist)
     if note:
         rec["relaxed"] = note
     rolls = []
@@ -979,7 +1045,8 @@ def rl_run_problems(rl: dict, *, seed: int, start: str, train_files: dict,
     except ValueError as e:
         design = str(e)
     if design:
-        out.append(f"its settings are stage-2 design {design!r}, not the main run's")
+        kind = "stage-2 design" if design in G.STAGE2 else "design"
+        out.append(f"its settings are {kind} {design!r}, not the main run's")
     if rl.get("seed") != seed:
         out.append(f"its seed is {rl.get('seed')}, not {seed}")
     if rl.get("start") != start:

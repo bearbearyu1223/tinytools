@@ -262,6 +262,23 @@ def test_stage_2_designs_are_one_switch_each():
     assert G.ablation_name(G.QUICK, G.QUICK) == ""
 
 
+def test_the_k3_follow_up_is_one_switch_and_not_a_stage_2_design():
+    from dataclasses import replace
+
+    assert G.FOLLOWUPS == {"k3": {"inner_steps": 3}}
+    assert G.DESIGNS == {**G.STAGE2, **G.FOLLOWUPS} and "k3" not in G.STAGE2
+    assert set(G.STAGE2) == {"partial", "g16", "beta0"}  # stage 2 unchanged
+    assert G.ablation_name(replace(G.MAIN, inner_steps=3)) == "k3"
+    assert G.ablation_name(replace(G.QUICK, inner_steps=3), G.QUICK) == "k3"
+    with pytest.raises(ValueError):
+        G.ablation_name(replace(G.MAIN, inner_steps=2))
+    with pytest.raises(ValueError):
+        G.ablation_name(replace(G.MAIN, inner_steps=3, beta=0.0))
+    k3 = replace(G.MAIN, **G.FOLLOWUPS["k3"])
+    assert (k3.lr, k3.steps, k3.prompts, k3.group, k3.clip, k3.beta, k3.reward) == (
+        3e-5, 170, 16, 8, 0.2, 0.04, G.STRICT)
+
+
 def test_main_settings_are_plan_3cs():
     s = G.MAIN
     assert (s.group, s.prompts, s.clip, s.beta, s.inner_steps) == (8, 16, 0.2, 0.04, 1)

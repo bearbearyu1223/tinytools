@@ -2410,9 +2410,9 @@ def cmd_grpo_train(args) -> None:
         "fits_weight": args.fits_weight, "token_budget": args.token_budget}.items()
         if v is not None}
     if args.ablation:
-        from .grpo import STAGE2
+        from .grpo import DESIGNS
 
-        for k, v in STAGE2[args.ablation].items():
+        for k, v in DESIGNS[args.ablation].items():
             if overrides.get(k, v) != v:
                 sys.exit(f"--ablation {args.ablation} sets {k} {v}; the command says "
                          f"{overrides[k]}")
@@ -2775,9 +2775,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--token-budget", type=int, default=None,
                    help="update micro-batches, rows x longest row (default 8192; --quick 4096)")
     s.add_argument("--batch-size", type=int, default=None, help=BATCH_HELP)
-    s.add_argument("--ablation", choices=["partial", "g16", "beta0"], default=None,
+    s.add_argument("--ablation", choices=["partial", "g16", "beta0", "k3"], default=None,
                    help="a stage-2 design: partial = --reward partial; g16 = "
-                        "--group 16 --prompts 8; beta0 = --beta 0")
+                        "--group 16 --prompts 8; beta0 = --beta 0; or the follow-up "
+                        "k3 = 3 inner steps per batch")
     s.add_argument("--deadline-epoch", type=float, default=None,
                    help="Unix time: stop cleanly before it, checkpoint saved (exit 75); "
                         "the same command resumes")
@@ -2808,8 +2809,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="test: ours, one-tool and BFCL eval; dev: Milestone 1's dev sets")
     s.add_argument("--groups", action="store_true",
                    help="also the train-sample groups (8 at T=1, all five kinds)")
-    s.add_argument("--ablation", choices=["partial", "g16", "beta0"], default=None,
-                   help="a stage-2 run of the arm")
+    s.add_argument("--ablation", choices=["partial", "g16", "beta0", "k3"], default=None,
+                   help="a stage-2 (or follow-up k3) run of the arm")
     s.add_argument("--batch-size", type=int, default=None, help=BATCH_HELP)
     s.set_defaults(fn=cmd_grpo_score)
 
@@ -2834,8 +2835,8 @@ def build_parser() -> argparse.ArgumentParser:
                        "replies (kl32.json)")
     start_flags(s)
     s.add_argument("--arm", choices=["rl", "control"], default="rl")
-    s.add_argument("--ablation", choices=["partial", "g16", "beta0"], default=None,
-                   help="a stage-2 run of the arm")
+    s.add_argument("--ablation", choices=["partial", "g16", "beta0", "k3"], default=None,
+                   help="a stage-2 (or follow-up k3) run of the arm")
     s.set_defaults(fn=cmd_grpo_kl32)
 
     s = sub.add_parser("grpo-kl32-check", help="grpo-kl32's validation on the quick start "

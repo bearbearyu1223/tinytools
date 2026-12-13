@@ -82,7 +82,7 @@ DECLINE_SENTENCE = "None of the tools I have can do that."  # kept as final (202
 @dataclass(frozen=True)
 class Settings:
     """One GRPO run's settings. :data:`MAIN` is the pre-registered table; stage 2's three
-    designs are :data:`STAGE2`, each one field changed."""
+    designs are :data:`STAGE2`, the follow-ups :data:`FOLLOWUPS`, each one field changed."""
 
     group: int = 8  # G: replies per prompt
     prompts: int = 16  # P: prompts per step
@@ -126,19 +126,28 @@ STAGE2 = {
     "g16": {"group": 16, "prompts": 8},  # 128 rollouts per step, as the main run
     "beta0": {"beta": 0.0},
 }
+# Follow-ups after stage 2 (not stage-2 designs: r7a never picks them, r7b refuses them);
+# one switch each, as stage 2's. k3: three gradient steps per batch (plan
+# followup-k3-inner-steps; 2026-12-12).
+FOLLOWUPS = {
+    "k3": {"inner_steps": 3},
+}
+DESIGNS = {**STAGE2, **FOLLOWUPS}  # every one-switch design grpo-train --ablation takes
+DESIGN_KEYS = ("reward", "group", "prompts", "beta", "inner_steps")
 
 
 def ablation_name(s: Settings, base: Settings = MAIN) -> str:
-    """Which stage-2 design ``s`` is ("" for the main run's settings); raises if ``s``
-    differs from ``base`` in a way no single design accounts for."""
-    keys = ("reward", "group", "prompts", "beta")
+    """Which one-switch design (:data:`DESIGNS`) ``s`` is ("" for the main run's
+    settings); raises if ``s`` differs from ``base`` in a way no single design accounts
+    for."""
+    keys = DESIGN_KEYS
     got = {k: getattr(s, k) for k in keys}
     if got == {k: getattr(base, k) for k in keys}:
         return ""
-    for name, change in STAGE2.items():
+    for name, change in DESIGNS.items():
         if got == {k: change.get(k, getattr(base, k)) for k in keys}:
             return name
-    raise ValueError(f"settings {got} are neither the main run's nor one stage-2 design")
+    raise ValueError(f"settings {got} are neither the main run's nor one design")
 
 
 # -- which tasks want a call --------------------------------------------------------------

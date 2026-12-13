@@ -37,6 +37,12 @@ def test_checkpoint_problems_catch_another_run_and_a_torn_copy():
     assert rlrun.checkpoint_problems(st, _expect(), "d", set()) == []  # no Adam step yet
 
 
+def test_checkpoint_problems_count_inner_steps_at_k3():
+    st = dict(_expect(), step=20, inner_steps=3, adapter_digest="d")
+    assert rlrun.checkpoint_problems(st, _expect(), "d", {60}) == []
+    assert rlrun.checkpoint_problems(st, _expect(), "d", {20})  # K = 1's count is wrong here
+
+
 def test_a_checkpoint_replaces_the_last_atomically(tmp_path):
     state = {"m.A": torch.ones(2, 2), "m.B": torch.zeros(2, 2)}
     for step in (1, 2):
@@ -208,7 +214,7 @@ def test_step_differences_ignore_timings():
 
 POST10 = ("milestone1", "post10-seed1", "post10-seed2", "post10-seed3",
           "post10-stage2-seed1", "post10-stage2-seed2", "post10-stage2-seed3",
-          "post10-killtest")
+          "post10-killtest", "post10-k3-seed1")
 
 
 @pytest.mark.parametrize("name", POST10)
@@ -379,3 +385,77 @@ def test_milestone1_a_already_calls_never_measures_b(monkeypatch, tmp_path):
     assert ("score", "B", "start") not in calls
     assert rec["gate"]["branch"] == "A already calls" and rec["gate"]["start"] == "A"
     assert "BFCL transfer only" in text
+
+
+def test_the_k3_experiment_runs_rl_seed_1_with_k3_and_fits_post_10s_cap():
+    """post10-k3-seed1: train then score A-rl-k3-seed1; its fetch globs name that run only;
+    its worst case fits what the ledger leaves of post 10's cap (unchanged)."""
+    from tinytools import lambda_run as L
+
+    path = ROOT / "experiments" / "post10-k3-seed1.toml"
+    exp = L.parse_experiment(path.read_text(), "post10-k3-seed1")
+    raw = tomllib.loads(path.read_text())
+    assert (exp.max_hours, exp.expected_hours, raw["cap_usd"]) == (3.0, 1.9, 6)
+    train = [c for c in exp.commands if "grpo-train" in c]
+    score = [c for c in exp.commands if "grpo-score" in c]
+    assert len(train) == len(score) == 1
+    for c in train + score:
+        assert "--start A --seed 1 --arm rl --ablation k3" in c and "--skip-done" in c
+    assert "--deadline-epoch" in train[0]
+    assert exp.commands.index(train[0]) < exp.commands.index("echo TINYTOOLS_FETCH_NOW") \
+        < exp.commands.index(score[0])
+    assert all("A-rl-k3-seed1" in p for p in exp.fetch)
+    from dataclasses import replace
+
+    assert rlrun.run_label("A", "rl", 1, G.ablation_name(
+        replace(G.MAIN, **G.FOLLOWUPS["k3"]))) == "A-rl-k3-seed1"
+    assert L.POST_CAP_USD == 50.0
+    ledger = ROOT / "runs" / "ledger.csv"
+    if not ledger.exists():
+        pytest.skip("no ledger")
+    types = {exp.instance_type: {"instance_type": {"price_cents_per_hour": 199},
+                                 "regions_with_capacity_available": [{"name": "us-x"}]}}
+    est = L.make_estimate(exp, types, L.read_ledger(ledger))
+    assert est.worst == 5.97 and est.within_cap and est.refusal() is None
+
+
+def test_the_k3_experiments_commands_parse_and_set_inner_steps_only(monkeypatch):
+    """Each command of post10-k3-seed1 parses; grpo-train --ablation k3 passes
+    inner_steps 3 and nothing else; grpo-score and grpo-kl32 name A-rl-k3-seed1."""
+    import shlex
+
+    from tinytools import cli, kl32
+    from tinytools import lambda_run as L
+
+    exp = L.parse_experiment((ROOT / "experiments" / "post10-k3-seed1.toml").read_text(),
+                             "post10-k3-seed1")
+    parser = cli.build_parser()
+    seen = {}
+    monkeypatch.setattr(rlrun, "run_grpo", lambda root, quick, start, seed, arm, overrides,
+                        batch, **kw: seen.setdefault("train", (start, seed, arm, overrides,
+                                                               batch, kw["skip_done"])) and 0)
+    monkeypatch.setattr(rlscore, "run_score", lambda root, quick, start, seed, arm, *a, **kw:
+                        seen.setdefault("score", (start, seed, arm, kw["ablation"])) and 0)
+    monkeypatch.setattr(kl32, "run_kl32", lambda root, quick, start, seed, arm, **kw:
+                        seen.setdefault("kl32", kw["ablation"]) and 0)
+    for c in exp.commands:
+        if c.startswith(("echo", "export")):
+            continue
+        words = shlex.split(c.replace('"$TINYTOOLS_DEADLINE_EPOCH"', "1700000000"))
+        args = parser.parse_args(words[3:])
+        if words[3] in ("grpo-train", "grpo-score"):
+            with pytest.raises(SystemExit):
+                args.fn(args)
+    assert seen["train"] == ("A", 1, "rl", {"inner_steps": 3}, 64, True)
+    assert seen["score"] == ("A", 1, "rl", "k3")
+    args = parser.parse_args(["grpo-kl32", "--start", "A", "--seed", "1", "--ablation", "k3"])
+    with pytest.raises(SystemExit):
+        args.fn(args)
+    assert seen["kl32"] == "k3"
+    for abl in ("partial", "g16", "beta0"):  # stage 2's three, as before
+        seen.pop("train")
+        args = parser.parse_args(["grpo-train", "--start", "A", "--seed", "1", "--arm", "rl",
+                                  "--ablation", abl])
+        with pytest.raises(SystemExit):
+            args.fn(args)
+        assert seen["train"][3] == G.STAGE2[abl]
