@@ -13,3 +13,50 @@ runs/2026-11-25-post10-seed3/outputs/grpo/A-sftsame-seed3/adapter.safetensors fi
 runs/2026-11-25-post10-stage2-seed1/outputs/grpo/A-rl-g16-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
 runs/2026-11-25-post10-stage2-seed2/outputs/grpo/A-rl-g16-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
 runs/2026-11-25-post10-stage2-seed3/outputs/grpo/A-rl-g16-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+
+# Lambda: run receipts stay on the laptop (git archive skips them), as on branch post11 (19a97f0),
+# except post 10's RL start A, post 9's base-arm SFT, read on the instance (rlstart.MANIFESTS).
+# A directory marked export-ignore hides everything under it, so each one is listed.
+runs/2026-11-22-main export-ignore
+runs/2026-11-22-milestone0 export-ignore
+runs/2026-11-23-base export-ignore
+runs/2026-11-23-main export-ignore
+runs/2026-11-24-onetool export-ignore
+runs/2026-11-25-milestone1 export-ignore
+runs/2026-11-25-post10-killtest export-ignore
+runs/2026-11-25-post10-seed1 export-ignore
+runs/2026-11-25-post10-seed1-2 export-ignore
+runs/2026-11-25-post10-seed2 export-ignore
+runs/2026-11-25-post10-seed3 export-ignore
+runs/2026-11-25-post10-stage2-seed1 export-ignore
+runs/2026-11-25-post10-stage2-seed2 export-ignore
+runs/2026-11-25-post10-stage2-seed3 export-ignore
+runs/ledger.csv export-ignore
+runs/2026-11-23-base-2/log.txt export-ignore
+runs/2026-11-23-base-2/run.json export-ignore
+runs/2026-11-23-base-2/outputs/bfcl-Qwen2.5-1.5B-eval-greedy-limitall-replies.jsonl export-ignore
+runs/2026-11-23-base-2/outputs/bfcl-Qwen2.5-1.5B-eval-greedy-limitall.txt export-ignore
+runs/2026-11-23-base-2/outputs/engine-check-quick.txt export-ignore
+runs/2026-11-23-base-2/outputs/score-Qwen2.5-1.5B-test-greedy-limitall-replies.jsonl export-ignore
+runs/2026-11-23-base-2/outputs/score-Qwen2.5-1.5B-test-greedy-limitall.txt export-ignore
+runs/2026-11-23-base-2/outputs/score-Qwen2.5-1.5B-train-sample-samples8-t1-limitall-replies.jsonl export-ignore
+runs/2026-11-23-base-2/outputs/score-Qwen2.5-1.5B-train-sample-samples8-t1-limitall.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-base.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-check-base.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-data.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-pair-seed1-base.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-pair-seed2-base.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-pair-seed3-base.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-score-untrained-base.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-score-untrained-gen-seed1-base.txt export-ignore
+runs/2026-11-23-base-2/outputs/sft-train-real-seed1-repeat-base.txt export-ignore
+runs/2026-11-23-base-2/outputs/toolace-convert.txt export-ignore
+runs/2026-11-23-base-2/outputs/base/checks.json export-ignore
+runs/2026-11-23-base-2/outputs/base/control-seed1 export-ignore
+runs/2026-11-23-base-2/outputs/base/control-seed2 export-ignore
+runs/2026-11-23-base-2/outputs/base/control-seed3 export-ignore
+runs/2026-11-23-base-2/outputs/base/r1-prompt.txt export-ignore
+runs/2026-11-23-base-2/outputs/base/real-seed1-repeat export-ignore
+runs/2026-11-23-base-2/outputs/base/setup.json export-ignore
+runs/2026-11-23-base-2/outputs/base/untrained export-ignore
+runs/2026-11-23-base-2/outputs/base/untrained-gen-seed1 export-ignore
