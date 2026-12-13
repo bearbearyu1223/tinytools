@@ -255,29 +255,55 @@ def floor(step_spread, minute_spread):
 
 
 @pytest.mark.parametrize("k1, k3, s1, s3, want", [
-    ([0.5] * 20, [0.6] * 20, 60, 60, "K = 3 is ahead of K = 1 per step and per minute"),
+    ([0.5] * 20, [0.6] * 20, 60, 60, "More GRPO updates improve learning per step and per minute"),
     # K = 3 takes 3 min a step: at K = 1's end (20 min) it has done 6 steps
     ([0.5] * 10 + [0.9] * 10, [0.6] * 6 + [0.95] * 14, 60, 180,
-     "Per step K = 3 is ahead of K = 1; per minute of training it is behind it"),
+     "More GRPO updates improve learning per step, but slow it per minute"),
     # K = 3 at 2 min a step: 10 steps (0.95) by K = 1's end, same 20-step mean (0.7)
     ([0.5] * 10 + [0.9] * 10, [0.95] * 10 + [0.45] * 10, 60, 120,
-     "Per step K = 3 is level with K = 1; per minute of training it is ahead of it"),
-    ([0.5] * 20, [0.505] * 20, 60, 60, "K = 3 and K = 1 earn about the same reward"),
-    ([0.6] * 20, [0.5] * 20, 60, 60, "K = 3 is behind K = 1 per step and per minute"),
+     "More GRPO updates improve learning per minute, but not per step"),
+    # ahead per step; at K = 1's end (20 min) K = 3's 10 steps of 0.9 match K = 1's 0.9
+    ([0.5] * 10 + [0.9] * 10, [0.9] * 20, 60, 120,
+     "More GRPO updates improve learning per step, but not per minute"),
+    ([0.5] * 20, [0.505] * 20, 60, 60,
+     "More GRPO updates change learning neither per step nor per minute"),
+    ([0.6] * 20, [0.5] * 20, 60, 60, "More GRPO updates slow learning per step and per minute"),
 ])
 def test_k_compare_title_picks_wording_from_the_numbers(k1, k3, s1, s3, want):
     kc = F.KCompare(krun(k1, s1), krun(k3, s3), floor(0.02, 0.02))
-    assert F.k_compare_title(kc).startswith(want)
-    assert F.k_compare_title(kc).endswith("(one seed)")
+    assert F.k_compare_title(kc) == want
 
 
 def test_k_compare_title_reads_the_seed_spread():
     kc = F.KCompare(krun([0.5] * 20, 60), krun([0.53] * 20, 60), floor(0.05, 0.05))
-    assert F.k_compare_title(kc).startswith("K = 3 and K = 1 earn about the same")
+    assert F.k_compare_title(kc).startswith("More GRPO updates change learning neither")
     kc = F.KCompare(kc.k1, kc.k3, floor(0.02, 0.02))
-    assert F.k_compare_title(kc).startswith("K = 3 is ahead")
+    assert F.k_compare_title(kc).startswith("More GRPO updates improve learning per step")
+    # only the per-minute spread covers the difference: no direction per minute
+    kc = F.KCompare(kc.k1, kc.k3, floor(0.02, 0.05))
+    assert F.k_compare_title(kc) == ("More GRPO updates improve learning per step, but not "
+                                     "per minute")
     # a difference equal to the spread is within it (a seed against another reads level)
     assert K.within(-0.0125, 0.0125) and not K.within(0.0126, 0.0125)
+
+
+def test_k_compare_subtitle_and_equal_time_note():
+    r1, r3 = krun([0.5] * 10 + [0.9] * 10, 60), krun([0.7] * 4 + [0.3] * 2 + [0.1] * 14, 180)
+    kc = F.KCompare(r1, r3, floor(0.0, 0.5), 128, True)
+    assert F.k_compare_subtitle(kc) == ("K = 1 vs. K = 3 \u00b7 Same initial batch \u00b7 One "
+                                        "seed per setting \u00b7 128 replies per batch")
+    assert "Initial batches differ" in F.k_compare_subtitle(
+        F.KCompare(r1, r3, floor(0.0, 0.5), 128, False))
+    with pytest.raises(CaptureError, match="batch"):
+        F.k_compare_subtitle(F.KCompare(r1, r3, floor(0.0, 0.5)))
+    # level at minute 20: K = 1 0.9 (20 steps), K = 3 (0.7*4 + 0.3*2)/6 (6 steps)
+    ld = F.k_equal_time(kc)
+    assert (ld.k1_at.steps, ld.k3_at.steps) == (20, 6)
+    d = (0.7 * 4 + 0.3 * 2) / 6 - 0.9
+    assert F.k_equal_time_note(kc) == (f"Difference \u2212{abs(d):.3f}, within the seed "
+                                       "spread (0.500)")
+    kc = F.KCompare(r1, r3, floor(0.0, 0.1), 128, True)
+    assert "outside the seed spread (0.100)" in F.k_equal_time_note(kc)
 
 
 def test_k_leads_per_minute_is_the_level_section_3_prints():
@@ -345,7 +371,11 @@ def test_k_compare_renders(tmp_path, theme):
     with styled(theme):
         p = F.figure_k_compare(theme, kc, out=tmp_path / "fig")
     assert p.exists() and p.name == f"k-compare-{theme.name}.png"
-    assert "One seed each" in F.k_compare_alt(kc)
+    alt = F.k_compare_alt(kc)
+    assert "One seed each" in alt and "blue" in alt and "diamonds" in alt
+    assert alt.startswith(F.k_compare_title(kc))
+    # the batch from run.json's settings; the step-1 check from the rollouts
+    assert kc.batch == 16 * 8 and kc.same_first is True
 
 
 def test_no_finished_step_by_the_shorter_runs_end():
