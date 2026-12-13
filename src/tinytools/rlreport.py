@@ -557,7 +557,8 @@ def _r4(rep, base, lab, seeds_of, root, ledger_path=None) -> float | None:
         def cents(rows):
             return sum(round(float(r["cost_usd"]) * 100) for r in rows) / 100
         for label, pattern, cap in (("seed experiments", r"post10-seed\d", S.MAIN_CAP),
-                                    ("stage 2", r"post10-stage2-seed\d", S.STAGE2_CAP)):
+                                    ("stage 2", r"post10-stage2-seed\d", S.STAGE2_CAP),
+                                    ("K = 3 follow-up", r"post10-k3-seed\d", S.K3_CAP)):
             mine = [r for r in got if re.fullmatch(pattern, r["experiment"])]
             if mine:
                 rep.kv(label, f"${cents(mine):.2f} of ${cap:.0f}")

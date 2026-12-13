@@ -447,6 +447,8 @@ WRAP_H = 0.1  # report, last fetch, terminate
 KL32_H = 0.2
 MAIN_CAP = 34.0
 STAGE2_CAP = 15.0
+# The K = 3 follow-up's cap (experiments/post10-k3-seed1.toml's cap_usd, raised from 6 after run #1).
+K3_CAP = 7.0
 MILESTONE1_CAP = 6.0
 SAFETY = 1.1  # on the GRPO hours: the p95 already covers slow steps; 10% on top
 
