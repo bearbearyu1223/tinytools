@@ -14,3 +14,4 @@ run,experiment,post,commit,instance_type,price_usd_per_hour,launched_at,ended_at
 2026-11-25-post10-stage2-seed1,post10-stage2-seed1,10,553599d5a2d0,gpu_1x_a100_sxm4,1.99,2026-11-26T04:27:46+00:00,2026-11-26T05:41:26+00:00,1.2278,2.4433,ok
 2026-11-25-post10-stage2-seed2,post10-stage2-seed2,10,8f785463cacd,gpu_1x_a100_sxm4,1.99,2026-11-26T05:41:52+00:00,2026-11-26T06:43:54+00:00,1.0338,2.0572,ok
 2026-11-25-post10-stage2-seed3,post10-stage2-seed3,10,64ab6b980e07,gpu_1x_a100_sxm4,1.99,2026-11-26T06:44:21+00:00,2026-11-26T07:48:35+00:00,1.0704,2.1301,ok
+2026-12-12-post10-k3-seed1,post10-k3-seed1,10,04150f1f664c,gpu_1x_a100_sxm4,1.99,2026-12-13T04:38:25+00:00,2026-12-13T05:09:30+00:00,0.5181,1.0310,failed: RuntimeError: setup did not finish within 25 minutes (copying the repo timed out)

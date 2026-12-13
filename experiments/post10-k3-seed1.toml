@@ -19,7 +19,7 @@ post = 10
 instance_type = "gpu_1x_a100_sxm4"   # 40 GB
 max_hours = 3.0                      # 3.0 x $1.99 = $5.97 <= cap_usd
 expected_hours = 1.9
-cap_usd = 6
+cap_usd = 7                          # raised from 6 (Han, 2026-12-12 22:30) after run #1 failed in setup ($1.03)
 commands = [
   "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
   "uv run tinytools tasks",
