@@ -2,11 +2,13 @@
 
 Companion project for posts 9-12 of the LLM Architecture Refresh series: teaching a
 small model to call tools (SFT on ToolACE, scored on BFCL), then RL with execution
-rewards. Post 9 is published:
-[Teaching a Small Model to Call Tools](https://bearbearyu1223.github.io/posts/llm-architectures-teaching-tool-calls/).
-Post 10 (GRPO on tool calls) is in progress. So far: data, evaluation, the SFT training sets, a
-batched generation engine, Milestone 0 (below) with its Lambda runner, and post 9's SFT trainer,
-merged-adapter scoring and report (`sft-*`, "Post 9's main run" below).
+rewards. Posts 9 and 10 are published:
+[Teaching a Small Model to Call Tools](https://bearbearyu1223.github.io/posts/llm-architectures-teaching-tool-calls/)
+and [Rewarding Tool Calls](https://bearbearyu1223.github.io/posts/llm-architectures-rewarding-tool-calls/).
+So far: data, evaluation, the SFT training sets, a batched generation engine, Milestone 0
+(below) with its Lambda runner, post 9's SFT trainer, merged-adapter scoring and report
+(`sft-*`, "Post 9's main run" below), and post 10's GRPO training, scoring and report
+(`grpo-*`, "Post 10" below).
 
 ## Quick start
 
@@ -118,7 +120,7 @@ NAME` renders one figure.
 | Command | Figures |
 |---|---|
 | `figures` | Post 9's, to `figures/`: tool-call-round-trip, two-checks, untrained-outcomes, toolace-funnel, what-sft-trains, sft-effects, group-movements, base-vs-instruct, onetool-rerun, untrained-accuracy, group-shares, tied-rows, delta-training, four-rows, decline-wording, loss-dumbbell |
-| `figures10` | Post 10's F1-F7 from grpo-report, `tasks --onetool` and the runs' saved files: one-group, same-shape, start-calls, training, main-result, read-or-flip, stage-two. `--out DIR` (default: the post's asset folder in the blog repo) |
+| `figures10` | Post 10's 13, from grpo-report, `tasks --onetool` and the runs' saved files (k-compare: the two runs grpo-k3-compare checks): experiment-design, one-group, advantage-steps, same-shape, test-set-map, start-calls, verdict-flow, training, mixed-groups, main-result, read-or-flip, stage-two, k-compare. `--out DIR` (default: the post's asset folder in the blog repo) |
 
 ### GPU runs on Lambda
 
@@ -161,9 +163,13 @@ mps > cpu); `TINYTOOLS_QUIET=1` silences progress.
 
 The trained adapters listed in `.gitattributes` are stored in Git LFS: post 9's real-arm
 adapters for the main (Instruct) and base runs, seeds 1-3, and post 10's GRPO adapters (with
-their SFT-same comparisons and stage 2's G = 16 runs). Run `git lfs install` before
-`git clone`, or `git lfs pull` after cloning. Without Git LFS those files are small pointer
-files, and loading them fails.
+their SFT-same comparisons, stage 2's G = 16 runs and the K = 3 follow-up's RL seed 1). Run
+`git lfs install` before `git clone`, or `git lfs pull` after cloning. Without Git LFS those
+files are small pointer files, and loading them fails (the tests that read them skip).
+
+Clone the repo rather than using GitHub's "Download ZIP": the ZIP leaves out `runs/` (marked
+`export-ignore` so the Lambda runner's copy stays small; `docs/lambda-playbook.md`), so it
+has no run receipts and the links in `outputs/grpo/` point nowhere.
 
 ## Milestone 0: choosing the model
 
@@ -671,7 +677,9 @@ result:
 
 ## Post 10: rewarding tool calls with GRPO
 
-Work in progress for an upcoming post: numbers and commands here may still change.
+The commands and runs behind
+[post 10](https://bearbearyu1223.github.io/posts/llm-architectures-rewarding-tool-calls/); the
+post's "Reproducing the experiment" lists each capture and the command that writes it.
 
 Post 8's GRPO loop pointed at tool calls. The start is post 9's base + SFT (start
 A: Qwen2.5-1.5B with the base arm's SFT adapter and embedding rows merged, checked against
@@ -687,6 +695,11 @@ rules and the budget), `rlreport.py` (the report), `milestone1.py`.
   match runs it, so a phone with spaces, a title in another case or "15:00:00" counts right
   and a value that changes what the call does counts wrong (exact match, the evaluation
   metric, is unchanged).
+* **Names.** The post's words and the code's: start A is "the start"; `rl` is RL; `sftsame` is
+  "SFT on the same prompts"; `control` is the shuffle control (rewards shuffled within each
+  group); `g16` is stage 2's "16 replies per prompt" (`G=16` in the printouts); `k3` is the
+  follow-up's three inner steps per batch (K = 3). A run is `A-<arm>[-<design>]-seed<N>`,
+  e.g. `A-rl-g16-seed2`.
 * **Commands** (each writes its capture under `outputs/`; `--quick` runs the pipeline on
   0.5B stand-ins, `outputs/*-quick*`, not results):
   ```
@@ -698,18 +711,47 @@ rules and the budget), `rlreport.py` (the report), `milestone1.py`.
   uv run tinytools grpo-train --seed N --arm rl               # GRPO; --arm control shuffles
   uv run tinytools grpo-sft-same --seed N                     # SFT on RL seed N's prompts
   uv run tinytools grpo-score --seed N --arm rl               # (and control, sftsame)
+  uv run tinytools grpo-kl32 --seed N --arm rl                # the KL to the start over the
+                                              # last 50 steps, in float32 (stage 2's rule 4)
   uv run tinytools grpo-report                # r1-r5, the verdict, r7a (no model)
+  uv run tinytools grpo-k3-compare            # the K = 3 follow-up against main RL seed 1
+                                              # (no model)
+  uv run tinytools figures10                  # the post's 13 figures (no model)
   ```
-  Stage 2: `grpo-train --ablation partial|g16|beta0` (one switch each, designs fixed before the main runs).
-* **Captures.** `grpo-check.txt` (r3a-b); `milestone1.txt` (r2c: gate, KL floor, lr pick,
-  control, mini SFT-same, s/step p95, memory at the cap, reply lengths, determinism, steps
-  from the p95 and the gate on them) with `milestone1.json` and
-  `grpo-report-milestone1.txt` (the report on Milestone 1's dev scorings);
+  Stage 2: `grpo-train --ablation partial|g16|beta0` and `grpo-score` with the same flag (one
+  switch each, designs fixed before the main runs; `grpo-report`'s rule picked `g16` and wrote
+  it to `outputs/grpo/stage2-design.txt`). The follow-up: `grpo-train --ablation k3` (three
+  inner steps per batch, nothing else changed), then `grpo-score` and `grpo-kl32` with
+  `--ablation k3`, and `grpo-k3-compare`.
+* **The K = 3 comparison in quick mode.** `outputs/grpo-quick/` holds older quick runs
+  committed under other settings, so the two quick runs go in a tree of their own
+  (`--tree k3cmp`, `outputs/k3cmp-quick/`, gitignored). After `toolace-convert`,
+  `sft-data --seeds 1`, `tasks` and `tasks --onetool`:
+  ```
+  uv run tinytools sft-train --quick --profile base --arm real --seed 1   # quick start A
+  uv run tinytools grpo-train --quick --tree k3cmp --seed 1 --arm rl
+  uv run tinytools grpo-train --quick --tree k3cmp --seed 1 --arm rl --ablation k3
+  uv run tinytools grpo-score --quick --tree k3cmp --seed 1 --arm rl
+  uv run tinytools grpo-score --quick --tree k3cmp --seed 1 --arm rl --ablation k3
+  uv run tinytools grpo-k3-compare --quick --tree k3cmp
+  ```
+  The runs' captures stay in the tree; the comparison writes
+  `outputs/grpo-k3-compare-k3cmp-quick.txt`. About 18 minutes on an M-series Mac (MPS),
+  most of it the two training runs.
+* **Captures.** `grpo-check.txt` (r3a-b); Milestone 1's `milestone1.txt` (r2c: gate, KL
+  floor, lr pick, control, mini SFT-same, s/step p95, memory at the cap, reply lengths,
+  determinism, steps from the p95 and the gate on them) with `milestone1.json` and
+  `grpo-report-milestone1.txt`, in `runs/2026-11-25-milestone1/outputs/`;
   `milestone1-estimate.txt`; per run `grpo-train-<run>.txt` (r3a, r4a), `grpo-sft-same-
-  <run>.txt`, `grpo-score-<run>-test.txt`; `grpo-report.txt` (r1a-b, r2b's start rows, r4a
-  summary, r4b, r5a-d, the two-level verdict, the sensitivity row without the 73 whole-task
-  repeats, r7a). Runs live in `outputs/grpo/<run>/` (`steps.jsonl`, `rollouts.jsonl`,
-  `adapter.safetensors`, `run.json`, `score-test/`).
+  <run>.txt`, `grpo-score-<run>-test.txt` and `grpo-kl32-<run>.txt`, in its run folder;
+  `grpo-report.txt` (r1a-b, r2b's start rows, r4a summary, r4b, r5a-d, the two-level verdict,
+  the sensitivity row without the 73 whole-task repeats, r7a, r7b); `grpo-k3-compare.txt`
+  (the follow-up: the runs' one difference, training per 10 steps, reward against wall
+  time, K = 3's inner steps, held-out results, the float32 KL, short rewarded declines).
+  Each run lives in `runs/<date>-<experiment>/outputs/grpo/<run>/` (`steps.jsonl`,
+  `rollouts.jsonl`, `adapter.safetensors`, `run.json`, `score-test/`, and for RL
+  `kl32.json`); `outputs/grpo/<run>` is a link to it, which is what `grpo-report`,
+  `grpo-k3-compare` and `figures10` read.
 * **Checkpoints, the deadline, resuming.** `grpo-train` writes
   `checkpoint/` every 10 steps (adapter, optimizer, step, RNG; into a temporary directory,
   then renamed into place) and prints `TINYTOOLS_FETCH_NOW` so the Lambda runner copies it.
@@ -721,10 +763,11 @@ rules and the budget), `rlreport.py` (the report), `milestone1.py`.
   the capture says where (as post 9's trainer). A finished run removes its checkpoint.
 * **A stopped experiment can't simply be rerun under the same name.**
   `lambda_run` charges `cap_usd` cumulatively per experiment name, and refuses a launch
-  whose worst case (max_hours x price) is more than that cap has left: post10-seed1 stopped
-  at its deadline has been charged ~$11.6 of its $12, so launching it again ($11.94 worst
-  case) is refused. To resume one: commit the fetched `outputs/grpo/<run>/` (checkpoint
-  included), then either add a separate resume experiment (e.g.
+  whose worst case (max_hours x price) is more than that cap has left: had post10-seed1
+  stopped at its deadline, ~$11.6 of its $12 would be charged, and launching it again
+  ($11.94 worst case) would be refused. To resume one: copy the fetched
+  `runs/<date>-<exp>/outputs/grpo/<run>/` (checkpoint included) to `outputs/grpo/<run>/` as
+  files, not a link (the runner's copy skips `runs/`), and commit it; then either add a separate resume experiment (e.g.
   `experiments/post10-seed1-resume.toml`: its own name and cap, max_hours sized to what is
   left, the same commands, which pass what finished with `--skip-done` and continue from the
   checkpoint) or commit an edit to the stopped experiment's `cap_usd` or `max_hours` so its
@@ -742,11 +785,41 @@ rules and the budget), `rlreport.py` (the report), `milestone1.py`.
   10, so its comparison with the run's step-10 checkpoint checks determinism and resume.
   The lr-1e-9 KL is not a rounding floor (the update is below a bf16 ulp); stage 2's rule
   4 was fixed before the main runs.
-* **Experiments** (`experiments/`): `milestone1.toml` (cap $6, max 3 h),
+* **Experiments** (`experiments/`): `milestone1.toml` (cap $7, max 3.5 h),
   `post10-seed{1,2,3}.toml` (one per seed: the start scored, RL, SFT-same, control, each
-  scored; cap $12, max 6 h), `post10-stage2-seed{1,2,3}.toml` (the design `grpo-report`
-  wrote to `outputs/grpo/stage2-design.txt`; cap $6, max 3 h) and `post10-killtest.toml`
-  (the first real run's kill test). Steps are set from Milestone 1's p95 so no experiment
-  passes max_hours 6, the main run fits $34 and stage 2 $15 (`milestone1 --estimate`: 160
-  steps at 35 s/step, 90 at 58). Stage 2 needs the runner's $50 post cap raised to $65 for
-  post 10.
+  scored, then RL's float32 KL; cap $12, max 6 h), `post10-stage2-seed{1,2,3}.toml` (the
+  design `grpo-report` wrote to `outputs/grpo/stage2-design.txt`; cap $6, max 3 h),
+  `post10-k3-seed1.toml` (RL seed 1 with `--ablation k3`, scored, its float32 KL; cap $7,
+  max 3 h) and `post10-killtest.toml` (the first real run's kill test). Steps are set from
+  Milestone 1's p95, 33.3 s a step on the A100: there, max_hours 6 and the main run's $34
+  allow 180 steps and stage 2's $15 allows 170, so every run trains 170 (`grpo.MAIN`;
+  `milestone1.txt`, section 7). The runner's cap per post is $50 (`lambda_run.POST_CAP_USD`);
+  post 10 cost $30.64 over 15.66 h in all (`runs/ledger.csv`; `grpo-report.txt`, r4b).
+* **Rerunning post 10 on Lambda, in order.** The steps the author's runs took, adapted to a
+  fresh account (`docs/lambda-playbook.md` has the detail):
+  1. `git lfs install`, then `git clone` this repo (not the ZIP) and `uv sync`. The
+     instance gets start A's adapters from the copy the runner makes, so they must be real
+     files here, not LFS pointers.
+  2. Copy `lambda.env.example` to `lambda.env`, fill in the keys, and run
+     `scripts/lambda.sh doctor`.
+  3. Start your own spend record: the caps are charged from `runs/ledger.csv`, which holds
+     this repo's runs, so every post 10 experiment has already spent part of its cap and a
+     rerun under its name is refused. `git mv runs/ledger.csv runs/ledger-original.csv`
+     and commit; the runner starts a new `runs/ledger.csv`.
+  4. Remove the links to this repo's runs, `git rm outputs/grpo/A-* outputs/milestone1.json`,
+     and commit. The runner copies only committed files and skips `runs/`, so on the
+     instance those links point nowhere, and a run that writes to one fails.
+  5. `scripts/lambda.sh estimate milestone1`, then `scripts/lambda.sh run milestone1
+     --approve <USD>`. The steps are fixed in `grpo.MAIN` (170); Milestone 1 prints what
+     your machine's p95 would allow.
+  6. `post10-seed1`, `post10-seed2`, `post10-seed3` the same way. After each, link its
+     runs, e.g. `ln -s ../../runs/<date>-post10-seed1/outputs/grpo/A-rl-seed1
+     outputs/grpo/A-rl-seed1` (the start, rl, sftsame and control), and commit them with
+     `run.json`, `runs/ledger.csv` and a `runs/<date>-<experiment> export-ignore` line in
+     `.gitattributes`.
+  7. `uv run tinytools grpo-report`, then commit `outputs/grpo/stage2-design.txt`: stage 2
+     reads it on the instance, and only committed files get there.
+  8. `post10-stage2-seed1`, `-seed2`, `-seed3`; link `A-rl-<design>-seedN` the same way;
+     `grpo-report` again.
+  9. Optional, the follow-up: `post10-k3-seed1`, link `A-rl-k3-seed1`, then
+     `uv run tinytools grpo-k3-compare`. `figures10 --out DIR` redraws the figures.
