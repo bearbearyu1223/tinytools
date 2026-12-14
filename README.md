@@ -120,7 +120,7 @@ NAME` renders one figure.
 | Command | Figures |
 |---|---|
 | `figures` | Post 9's, to `figures/`: tool-call-round-trip, two-checks, untrained-outcomes, toolace-funnel, what-sft-trains, sft-effects, group-movements, base-vs-instruct, onetool-rerun, untrained-accuracy, group-shares, tied-rows, delta-training, four-rows, decline-wording, loss-dumbbell |
-| `figures10` | Post 10's 13, from grpo-report, `tasks --onetool` and the runs' saved files (k-compare: the two runs grpo-k3-compare checks): experiment-design, one-group, advantage-steps, same-shape, test-set-map, start-calls, verdict-flow, training, mixed-groups, main-result, read-or-flip, stage-two, k-compare. `--out DIR` (default: the post's asset folder in the blog repo) |
+| `figures10` | Post 10's 14, from grpo-report, `tasks --onetool` and the runs' saved files (k-compare: the two runs grpo-k3-compare checks): experiment-design, one-group, advantage-steps, execution-match, same-shape, test-set-map, start-calls, verdict-flow, training, mixed-groups, main-result, read-or-flip, stage-two, k-compare. `--out DIR` (default: the post's asset folder in the blog repo) |
 
 ### GPU runs on Lambda
 
@@ -716,7 +716,7 @@ rules and the budget), `rlreport.py` (the report), `milestone1.py`.
   uv run tinytools grpo-report                # r1-r5, the verdict, r7a (no model)
   uv run tinytools grpo-k3-compare            # the K = 3 follow-up against main RL seed 1
                                               # (no model)
-  uv run tinytools figures10                  # the post's 13 figures (no model)
+  uv run tinytools figures10                  # the post's 14 figures (no model)
   ```
   Stage 2: `grpo-train --ablation partial|g16|beta0` and `grpo-score` with the same flag (one
   switch each, designs fixed before the main runs; `grpo-report`'s rule picked `g16` and wrote
