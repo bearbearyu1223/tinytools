@@ -374,6 +374,9 @@ def test_one_group_subtitle_drops_the_rule():
     assert sub.endswith("1 of 8 replies scored 1; group mean 0.125, standard deviation "
                         "0.354, so the advantages are -0.35 and +2.47.")
     assert "picked" not in sub and F.GROUP_RULE not in sub
+    # the post calls the start "the start" (round-5 review), never "base + SFT"
+    assert sub.startswith("RL seed 1, step 1, sampled from the start. ")
+    assert "base + SFT" not in sub.lower()
 
 
 @pytest.mark.parametrize("theme", [LIGHT, DARK])
@@ -1010,3 +1013,105 @@ def test_figure_advantage_steps_renders(tmp_path, monkeypatch, theme):
     assert texts.count("−0.35") == 7
     assert not any("-0.35" in t for t in texts)
     assert "advantage-steps" in F.NAMES
+
+
+# -- read-or-flip: our panel's arrows (round-5 review) -----------------------------------
+
+def test_read_or_flip_bows_rl_and_sft_apart_on_ours():
+    # both bow below the top edge (negative rad on a right-to-left arrow), by different
+    # amounts, so their arrows no longer lie on top of each other
+    assert set(F.OURS_BOW) == {"rl", "sftsame"}
+    assert all(b < 0 for b in F.OURS_BOW.values())
+    assert abs(F.OURS_BOW["rl"] - F.OURS_BOW["sftsame"]) >= 0.1
+
+
+@pytest.mark.parametrize("theme", [LIGHT, DARK])
+def test_read_or_flip_renders_with_bowed_arrows(tmp_path, monkeypatch, theme):
+    from tinytools.plotting import styled
+    rf = F.parse_r5c(REPORT3)
+    rads = []
+    real = F.save_both
+
+    def keep(fig, name, theme_, out=None):
+        for k, ax in enumerate(fig.axes):
+            rads.extend((k, t.arrow_patch.get_connectionstyle().rad) for t in ax.texts
+                        if getattr(t, "arrow_patch", None) is not None
+                        and t.get_text() == "")  # the arrows from the start, not leaders
+        return real(fig, name, theme_, out)
+    monkeypatch.setattr(F, "save_both", keep)
+    with styled(theme):
+        assert F.figure_read_or_flip(theme, rf, 3, out=tmp_path).exists()
+    ours = sorted({r for k, r in rads if k == 0})
+    bfcl = {r for k, r in rads if k == 1}
+    assert ours == sorted({0.0, *F.OURS_BOW.values()})  # the control's short arrow straight
+    assert bfcl == {0.0}  # BFCL's panel unchanged
+
+
+# -- execution-match -----------------------------------------------------------------
+
+CHECK_DEMO_TEXT = (Path(__file__).parents[1] / "outputs" / "check-demo.txt").read_text()
+
+
+def test_state_key_fields_follow_state_key():
+    from tinytools.checkers import state_key
+    ev = {"id": "evt-1", "date": "D", "start_time": "S", "duration_minutes": 7,
+          "title": "T", "attendees": ["A"]}
+    (row,) = state_key([ev])
+    assert row == ("D", "S", 7, "t", ("a",))
+    assert len(F.STATE_KEY_FIELDS) == len(row)
+    assert F.STATE_KEY_FIELDS[:3] == ("date", "start time", "duration")
+
+
+def test_load_execution_match_runs_both_calls():
+    from tinytools import tools
+    em = F.load_execution_match(CHECK_DEMO_TEXT)
+    assert em.request.startswith('Put "Budget sync" on my calendar for 2026-03-17 at 15:00')
+    ref, mod = em.calls["reference"]["arguments"], em.calls["model"]["arguments"]
+    assert ref["start_time"] == "15:00" and mod["start_time"] == "16:00"
+    assert {k: v for k, v in ref.items() if k != "start_time"} == \
+        {k: v for k, v in mod.items() if k != "start_time"}
+    assert (em.exact, em.execution, em.reward) == (False, False, 0.0)
+    fresh = tools.fresh_state()
+    assert em.world == {"calendar": len(fresh.calendar), "contacts": len(fresh.contacts),
+                        "documents": len(fresh.documents)}
+    assert em.same == len(fresh.calendar)  # every old event, untouched in both
+    assert F.em_differences(em) == [("start time", "15:00", "16:00")]
+    for lane, start in (("reference", "15:00"), ("model", "16:00")):
+        new = [e for e in em.day_events[lane] if e["id"] == em.new_id[lane]]
+        assert [(e["title"], e["start_time"]) for e in new] == [("Budget sync", start)]
+        assert em.other_days + len(em.day_events[lane]) == len(fresh.calendar) + 1
+
+
+def test_load_execution_match_refuses_a_change_that_is_no_change(monkeypatch):
+    monkeypatch.setattr(F, "EM_CHANGE", ("start_time", "15:00"))
+    with pytest.raises(CaptureError, match="no start_time other than"):
+        F.load_execution_match(CHECK_DEMO_TEXT)
+
+
+def test_em_call_text_is_the_call_and_spans_the_value():
+    call = {"name": "create_calendar_event",
+            "arguments": {"title": "Budget sync", "start_time": "16:00", "n": 90}}
+    text = F.em_call_text(call)
+    assert json.loads(text) == call
+    a, b = F.em_value_span(text, "start_time", "16:00")
+    assert text[a:b] == '"16:00"'
+    with pytest.raises(CaptureError):
+        F.em_value_span(text, "start_time", "15:00")
+
+
+@pytest.mark.parametrize("theme", [LIGHT, DARK])
+def test_execution_match_renders(tmp_path, monkeypatch, theme):
+    from tinytools.plotting import styled
+    em = F.load_execution_match(CHECK_DEMO_TEXT)
+    texts = _texts(monkeypatch)
+    with styled(theme):
+        path = F.figure_execution_match(theme, em, out=tmp_path)
+    assert path.name == f"execution-match-{theme.name}.png" and path.exists()
+    assert F.em_title(em) in texts and "differ by one event" in F.em_title(em)
+    for want in ("1  The reference call", "2  The model's call", "execution match: no",
+                 "reward 0", "start time 15:00 vs 16:00", "Budget sync", "16:00", "15:00",
+                 f"{em.same} events the same,", f"and {em.other_days} events on other days"):
+        assert want in texts, want
+    alt = F.execution_match_alt(em)
+    assert "execution match is no and the reward is 0" in alt
+    assert "execution-match" in F.NAMES

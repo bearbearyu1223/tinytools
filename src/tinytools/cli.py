@@ -2841,9 +2841,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sets", choices=["test", "dev"], default="test")
     s.set_defaults(fn=cmd_grpo_k3_compare)
 
-    s = sub.add_parser("figures10", help="post 10's 13 figures from grpo-report, "
-                       "tasks --onetool and the runs' saved files (k-compare: the two runs "
-                       "grpo-k3-compare checks) (no model)")
+    s = sub.add_parser("figures10", help="post 10's 14 figures from grpo-report, "
+                       "tasks --onetool, check-demo and the runs' saved files (k-compare: "
+                       "the two runs grpo-k3-compare checks; execution-match: runs two "
+                       "calls on the made-up world) (no model)")
     s.add_argument("--only", default=None, help="one figure by name (default: all)")
     s.add_argument("--report", type=Path, default=None,
                    help="grpo-report capture (default: outputs/grpo-report.txt)")

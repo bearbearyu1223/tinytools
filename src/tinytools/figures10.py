@@ -14,6 +14,13 @@
   :func:`figure_advantage_steps`): F1's group as a calculation in three stages (rewards; the
   group's mean and standard deviation; advantages), recomputed by
   :func:`grpo.group_advantages` on the rewards and refused if any value differs from r1b's.
+* ``execution-match`` (section 1, "Checking a tool call by what it does",
+  :func:`figure_execution_match`): the post's create_calendar_event example in two lanes,
+  the reference call and the model's call (start 16:00 for 15:00), each run on a fresh copy
+  of the made-up world, then compared. The request and reference are ``check-demo``'s
+  captured call; the calendars, the comparison, the verdict and the reward come from running
+  both calls with :func:`tools.execute`, :func:`checkers.check_reply` and :func:`grpo.reward`
+  (refused if the checker compared anything but the calendars drawn).
 * ``same-shape`` (section 2, F2, :func:`figure_same_shape`): three one-tool test items
   (fits, near miss, cross-domain), the ones ``tasks --onetool`` prints under "Examples
   from test", and four rules scored on each. The cells are computed by the rules in
@@ -45,8 +52,9 @@
   from RL to SFT on the same prompts with RL - SFT-same, which carries a reading only on
   the rows primary 5 reads. The subtitle states each lane's bold rule.
 * ``read-or-flip`` (section 5, F6, :func:`figure_read_or_flip`): F3's axes, every arm's seed
-  mean from r5c, arrows from the start; BFCL's two references (untrained Instruct, the
-  one-tool rerun) in grey.
+  mean from r5c, arrows from the start (on ours, RL's and SFT-same's bow below the top
+  edge by different amounts, :data:`OURS_BOW`, since both end in the top left corner); BFCL's
+  two references (untrained Instruct, the one-tool rerun) in grey.
 * ``stage-two`` (section 6, F7, :func:`figure_stage_two`): what stage 2's one change did:
   one dumbbell row per primary 1-4 quantity (the verdict's among them), main RL against the
   ablation, each seed a tick, ablation - main RL and its interval beside each row; all
@@ -68,7 +76,8 @@
 Colours, one per entity in every figure: blue the start, orange RL (GRPO), green the shuffle
 control, purple SFT on the same prompts, a darker orange stage 2's ablation of RL (with
 its own marker, an X), grey reference points (untrained Instruct solid, the
-one-tool rerun hollow). The exception is k-compare, two runs of RL alone: slot 1 blue for
+one-tool rerun hollow). execution-match has no arms: neutral greys, and one highlighter
+accent (:data:`EM_ACCENT`) where its two lanes differ. The other exception is k-compare, two runs of RL alone: slot 1 blue for
 K = 1 and slot 2 orange for K = 3 (the author's review). :func:`palette_problems` checks them on
 both surfaces (contrast with the surface; pairwise distance in normal vision and simulated
 protan, deutan and tritan vision); rendering stops if a check fails.
@@ -102,10 +111,10 @@ from . import rlreport as RR
 from . import shortcuts as SC
 from .classify import TAG
 from .figures import (
-    ARROW_FONT, MONO, CaptureError, arrow, box, canvas, char_width, kv, note_index,
+    ARROW_FONT, MONO, CaptureError, arrow, box, canvas, char_width, kv, mono, note_index,
     number_word, section, table, text_width, tint,
 )
-from .plotting import THEMES, Theme, save_both, styled
+from .plotting import THEMES, Theme, ink_for, save_both, styled
 from .rlreport import GROUP_RULE, R7B_TITLE, primary5
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -120,8 +129,8 @@ POST_ASSETS = (ROOT.parent / "bearbearyu1223.github.io" / "assets" / "picture"
 START = "A"  # the start the main runs use (grpo-report's run labels: A-<arm>-seedN)
 START_WORDS = "base + SFT"  # start A, as the post names it
 
-NAMES = ("experiment-design", "one-group", "advantage-steps", "same-shape", "test-set-map",
-         "start-calls", "verdict-flow", "training", "mixed-groups", "main-result",
+NAMES = ("experiment-design", "one-group", "advantage-steps", "execution-match", "same-shape",
+         "test-set-map", "start-calls", "verdict-flow", "training", "mixed-groups", "main-result",
          "read-or-flip", "stage-two", "k-compare")
 KV_START = 37  # Report.kv: two spaces, a 34-column label, a space
 
@@ -1266,7 +1275,7 @@ def one_group_subtitle(gf: GroupFigure) -> str:
     g = gf.group
     right = sum(r.reward == 1 for r in g.replies)
     advs = sorted({f"{r.advantage:+.2f}" for r in g.replies}, reverse=True)
-    return (f"RL from {START_WORDS} (seed 1), step {gf.step}. {right} of {len(g.replies)} "
+    return (f"RL seed 1, step {gf.step}, sampled from the start. {right} of {len(g.replies)} "
             f"replies scored 1; group mean {g.mean:.3f}, standard deviation {g.std:.3f}, so the advantages are "
             f"{join_words(advs)}.")
 
@@ -1550,6 +1559,336 @@ def figure_advantage_steps(theme: Theme, s: AdvantageSteps, out: Path | None = N
     ax.set_ylim(bottom, H)
     fig.set_size_inches(W, H - bottom)
     return save_both(fig, "advantage-steps", theme, out)
+
+
+# --------------------------------------------------------------------------
+# Execution match: the reference call and the model's call, each on a fresh world
+# --------------------------------------------------------------------------
+
+CHECK_DEMO = OUTPUTS / "check-demo.txt"
+# The post's failing create_calendar_event example (its table of what execution match
+# compares): the reference books 15:00, the model's call 16:00. This one argument is the
+# only value typed here; the request and the reference call are check-demo's
+# create_calendar_event call as captured, and everything drawn after them comes from
+# running both calls with the tools, the checker and the reward the training uses.
+EM_CHANGE = ("start_time", "16:00")
+# checkers.state_key's fields, in its order (tests check the order against an event)
+STATE_KEY_FIELDS = ("date", "start time", "duration", "title", "attendees")
+EM_LANES = (("reference", "1  The reference call"), ("model", "2  The model's call"))
+# The post's table, the other tools' rows, in its words
+EM_OTHERS = ("Other tools are checked on what they did too: the searches by the set of "
+             "records found; the calculator by the number and the expression; the math "
+             "tools by the answer and the polynomial passed in; the nine operations that "
+             "change records by the whole world after the call.")
+# The one accent: where the two lanes differ. A highlighter yellow, no arm's colour (this
+# figure has no arms); its ink comes from plotting.ink_for.
+EM_ACCENT = {"light": "#f2c94c", "dark": "#d9b23a"}
+
+
+@dataclass(frozen=True)
+class ExecMatch:
+    request: str
+    calls: dict[str, dict]           # lane -> {"name", "arguments"}
+    changed: str                     # the argument the model's call changes
+    world: dict[str, int]            # a fresh copy's records: calendar, contacts, documents
+    day: str                         # the date both calls book
+    day_events: dict[str, list[dict]]  # lane -> that day's events after the call, by start
+    new_id: dict[str, str]           # lane -> the id of the event the call added
+    other_days: int                  # events on other days after the call (same in both)
+    same: int                        # events equal in both calendars, as compared
+    only: dict[str, list[tuple]]     # lane -> compared events only that lane's calendar has
+    exact: bool
+    execution: bool
+    reward: float
+
+
+def em_differences(em: ExecMatch) -> list[tuple[str, str, str]]:
+    """(field, reference's value, model's value) for each field where the one event only
+    the reference's calendar has differs from the one only the model's has. Pure."""
+    if len(em.only["reference"]) != 1 or len(em.only["model"]) != 1:
+        raise CaptureError("the calendars do not differ by exactly one event each way")
+    a, b = em.only["reference"][0], em.only["model"][0]
+    return [(f, str(x), str(y)) for f, x, y in zip(STATE_KEY_FIELDS, a, b, strict=True)
+            if x != y]
+
+
+def load_execution_match(capture: str) -> ExecMatch:
+    """check-demo's create_calendar_event call (request and reference), the model's call
+    with :data:`EM_CHANGE` applied, both run on fresh copies of the made-up world by
+    :func:`tools.execute`, compared by :func:`checkers.check_reply` and rewarded by
+    :func:`grpo.reward`. Refused unless the checker compared exactly the calendars drawn
+    and only the call's day differs."""
+    from collections import Counter
+
+    from . import checkers as CK
+    from . import grpo
+    from . import tools
+    from .figures import parse_check_demo
+
+    found = [c for c in parse_check_demo(capture) if c.reference[0] == "create_calendar_event"]
+    if len(found) != 1:
+        raise CaptureError(f"check-demo: {len(found)} create_calendar_event calls, want 1")
+    c = found[0]
+    name, ref_args = c.reference
+    key, value = EM_CHANGE
+    if key not in ref_args or ref_args[key] == value:
+        raise CaptureError(f"check-demo's reference has no {key} other than {value!r}")
+    calls = {"reference": {"name": name, "arguments": ref_args},
+             "model": {"name": name, "arguments": {**ref_args, key: value}}}
+    fresh = tools.fresh_state()
+    world = {"calendar": len(fresh.calendar), "contacts": len(fresh.contacts),
+             "documents": len(fresh.documents)}
+    after, new_id, keys = {}, {}, {}
+    for lane, call in calls.items():
+        state = tools.fresh_state()
+        result = tools.execute(name, call["arguments"], state)
+        if "created" not in result:
+            raise CaptureError(f"the {lane} call did not create an event: {result}")
+        new_id[lane] = result["created"]["id"]
+        after[lane] = state.calendar
+        keys[lane] = CK.state_key(state.calendar)
+    raw = f"{TAG}\n{CK.call_text(name, calls['model']['arguments'])}\n</tool_call>"
+    check = CK.check_reply(raw, calls["reference"])
+    if (check.reference_run is None or check.reply_run is None
+            or check.reference_run.compared != keys["reference"]
+            or check.reply_run.compared != keys["model"]):
+        raise CaptureError("the checker compared calendars other than the ones drawn")
+    reward = grpo.reward({"id": "execution-match", "kind": ot.FITS,
+                          "reference": calls["reference"]}, raw, grpo.ENDED_TURN)
+    days = {after[lane][-1]["date"] for lane in calls}
+    if len(days) != 1:
+        raise CaptureError(f"the two calls booked different days: {sorted(days)}")
+    day = days.pop()
+    day_events = {lane: sorted((e for e in after[lane] if e["date"] == day),
+                               key=lambda e: (e["start_time"], e["title"])) for lane in calls}
+    others = {lane: CK.state_key([e for e in after[lane] if e["date"] != day])
+              for lane in calls}
+    if others["reference"] != others["model"]:
+        raise CaptureError("the calendars differ on another day than the call's")
+    ca, cb = Counter(keys["reference"]), Counter(keys["model"])
+    em = ExecMatch(request=c.request, calls=calls, changed=key, world=world, day=day,
+                   day_events=day_events, new_id=new_id, other_days=len(others["model"]),
+                   same=sum((ca & cb).values()),
+                   only={"reference": sorted((ca - cb).elements()),
+                         "model": sorted((cb - ca).elements())},
+                   exact=check.exact, execution=check.execution, reward=reward)
+    if em.execution or not em_differences(em):
+        raise CaptureError("the model's call matches the reference: nothing to draw")
+    return em
+
+
+def em_call_text(call: dict) -> str:
+    """A call as JSON, one argument a line (``json.loads`` gives the call back). Pure."""
+    args = ",\n".join(f"   {json.dumps(k)}: {json.dumps(v)}"
+                      for k, v in call["arguments"].items())
+    return f'{{"name": {json.dumps(call["name"])},\n "arguments": {{\n{args}}}}}'
+
+
+def em_value_span(text: str, key: str, value) -> tuple[int, int]:
+    """Where ``value`` of ``"key": value`` sits in :func:`em_call_text`'s text. Pure."""
+    head = f"{json.dumps(key)}: "
+    i = text.find(head + json.dumps(value))
+    if i < 0 or text.find(head + json.dumps(value), i + 1) >= 0:
+        raise CaptureError(f"{key}={value!r} is not in the call text exactly once")
+    return i + len(head), i + len(head) + len(json.dumps(value))
+
+
+def _em_differ_words(em: ExecMatch) -> str:
+    return "; ".join(f"{f} {a} vs {b}" for f, a, b in em_differences(em))
+
+
+def em_title(em: ExecMatch) -> str:
+    """The takeaway, its second half from the run. Pure."""
+    n = len(em.only["model"])
+    return (f"A call is right when it leaves the made-up world as the reference call does: "
+            f"here the calendars differ by {number_word(n)} event{'s' * (n != 1)}, so the "
+            f"reply scores {em.reward:g}")
+
+
+def em_subtitle(em: ExecMatch) -> str:
+    return (f"{em.calls['reference']['name']}, the post's example: the model's call is the "
+            f"reference's with {em.changed} {em.calls['model']['arguments'][em.changed]}. "
+            f"Both run with the tools the reward uses, each on its own fresh copy of the "
+            f"made-up world.")
+
+
+def execution_match_alt(em: ExecMatch) -> str:
+    ref, mod = (em.calls[k]["arguments"] for k in ("reference", "model"))
+    n = len(em.only["model"])
+
+    def cal(lane):
+        return ", ".join(f"{e['title']} at {e['start_time']}" for e in em.day_events[lane])
+    return (f"Diagram. The request \"{em.request}\" Two lanes: the reference call and the "
+            f"model's call to {em.calls['reference']['name']}, identical except the model's "
+            f"{em.changed} is {mod[em.changed]} where the reference's is {ref[em.changed]}. "
+            f"Each runs on a fresh copy of the made-up world ({em.world['calendar']} events, "
+            f"{em.world['contacts']} contacts, {em.world['documents']} documents) and "
+            f"leaves a calendar; on {em.day} the reference's has {cal('reference')}, the "
+            f"model's {cal('model')}. A compare box checks the whole calendar, every "
+            f"event's {join_words(list(STATE_KEY_FIELDS))}: {em.same} events the same, "
+            f"{number_word(n)} different ({_em_differ_words(em)}), so execution match is "
+            f"{'yes' if em.execution else 'no'} and the reward is {em.reward:g}. A footer "
+            f"says how the other tools are compared.")
+
+
+def _sans_width(fig, text: str, size: float, bold: bool = False) -> float:
+    """A string's rendered width in inches (the house sans), measured off the figure."""
+    t = fig.text(0, 0, text, fontsize=size, fontweight="bold" if bold else "normal")
+    w = text_width(fig, t)
+    t.remove()
+    return w
+
+
+def figure_execution_match(theme: Theme, em: ExecMatch, out: Path | None = None) -> Path:
+    ink, sec, muted, edge = theme.ink, theme.secondary, theme.muted, theme.axis
+    accent = EM_ACCENT[theme.name]
+    band = tint(theme)
+    W, H = 12.8, 9.0
+    fig, ax = canvas(W, H)
+    y = header(ax, 0.25, H - 0.3, em_title(em), em_subtitle(em), width_in=W - 0.5)
+
+    # the request
+    req_h = 0.46
+    top = y - 0.12
+    req = ax.text(0.45, top - req_h / 2, "request", ha="left", va="center", fontsize=10,
+                  fontweight="bold", color=sec)
+    rx = 0.45 + text_width(fig, req) + 0.2
+    t = ax.text(rx, top - req_h / 2, em.request, ha="left", va="center", fontsize=10.5,
+                color=ink)
+    box(ax, 0.25, top - req_h, rx + text_width(fig, t) + 0.2 - 0.25, req_h, edge, lw=1.2)
+
+    # the columns of each lane
+    size = 9.0
+    cw = char_width(size)
+    lh = size * 1.5 / 72
+    texts = {lane: em_call_text(em.calls[lane]) for lane, _ in EM_LANES}
+    ncols = max(len(line) for t_ in texts.values() for line in t_.split("\n"))
+    cx, cwid = 0.25, ncols * cw + 0.3                       # the call
+    wx, wwid = cx + cwid + 0.4, 1.75                        # the fresh world
+    kx = wx + wwid + 0.95                                   # the calendar afterwards
+    row_h = 0.25
+    col_dur, col_title = 0.62, 1.32                         # columns inside the calendar
+    title_w = max(_sans_width(fig, e["title"], 9.5, bold=True)
+                  for evs in em.day_events.values() for e in evs)
+    kwid = col_title + title_w + 0.75
+    jx = kx + kwid + 0.3                                    # the join, then the compare
+    px = jx + 0.3
+    pwid = W - 0.25 - px
+
+    nlines = texts["reference"].count("\n") + 1
+    call_h = nlines * lh + 0.3
+    nrows = len(em.day_events["reference"])
+    cal_h = 0.34 + nrows * row_h + 0.38
+    lane_h = max(call_h, cal_h)
+    lane_top = top - req_h - 0.35
+    mids = {}
+    for lane, label in EM_LANES:
+        ax.text(cx, lane_top - 0.14, label, ha="left", va="center", fontsize=11.5,
+                fontweight="bold", color=ink)
+        btop = lane_top - 0.36
+        mid = btop - lane_h / 2
+        mids[lane] = mid
+        # the call, the changed value on the accent
+        call_text = texts[lane]
+        a, b = em_value_span(call_text, em.changed, em.calls[lane]["arguments"][em.changed])
+        box(ax, cx, mid - call_h / 2, cwid, call_h, edge, lw=1.2)
+        mono(ax, cx + 0.15, mid + call_h / 2 - 0.15, call_text, width=ncols + 1, size=size,
+             color=ink, spans=[(a, b, accent)])
+        # a fresh copy of the made-up world
+        arrow(ax, cx + cwid + 0.06, mid, wx - 0.06, mid, sec)
+        wl = [("a fresh copy of", True), ("the made-up world", True),
+              (f"calendar: {em.world['calendar']} events", False),
+              (f"contacts: {em.world['contacts']}", False),
+              (f"documents: {em.world['documents']}", False)]
+        wh = 0.22 * len(wl) + 0.28
+        box(ax, wx, mid - wh / 2, wwid, wh, edge, lw=1.2, fill=band)
+        for k, (line, bold) in enumerate(wl):
+            ax.text(wx + 0.14, mid + wh / 2 - 0.25 - 0.22 * k, line, ha="left",
+                    va="center", fontsize=9.5, color=ink if bold else sec,
+                    fontweight="bold" if bold else "normal")
+        # run the call
+        arrow(ax, wx + wwid + 0.06, mid, kx - 0.06, mid, sec)
+        ax.text((wx + wwid + kx) / 2, mid + 0.15, "run the call", ha="center", va="center",
+                fontsize=9.5, color=sec)
+        # the calendar afterwards: the call's day, the new event highlighted
+        box(ax, kx, mid - cal_h / 2, kwid, cal_h, edge, lw=1.2)
+        ytop = mid + cal_h / 2
+        ax.text(kx + 0.14, ytop - 0.2, f"calendar afterwards, {em.day}", ha="left",
+                va="center", fontsize=9.5, fontweight="bold", color=ink)
+        for k, e in enumerate(em.day_events[lane]):
+            yr = ytop - 0.34 - (k + 0.5) * row_h
+            new = e["id"] == em.new_id[lane]
+            if new:
+                ax.add_patch(Rectangle((kx + 0.06, yr - row_h / 2 + 0.01), kwid - 0.12,
+                                       row_h - 0.02, facecolor=band, edgecolor="none",
+                                       zorder=2))
+                stw = _sans_width(fig, e["start_time"], 9.5, bold=True)
+                ax.add_patch(Rectangle((kx + 0.14 - 0.04, yr - row_h / 2 + 0.03),
+                                       stw + 0.08, row_h - 0.06, facecolor=accent,
+                                       edgecolor="none", zorder=3))
+            fill = accent if new else None
+            ax.text(kx + 0.14, yr, e["start_time"], ha="left", va="center", fontsize=9.5,
+                    color=ink_for(fill) if fill else ink, zorder=5,
+                    fontweight="bold" if new else "normal")
+            ax.text(kx + 0.14 + col_dur, yr, f"{e['duration_minutes']} min", ha="left",
+                    va="center", fontsize=9.5, color=ink if new else sec, zorder=5)
+            ax.text(kx + 0.14 + col_title, yr, e["title"], ha="left", va="center",
+                    fontsize=9.5, color=ink, zorder=5,
+                    fontweight="bold" if new else "normal")
+            if new:
+                ax.text(kx + kwid - 0.14, yr, "new", ha="right", va="center", fontsize=8.5,
+                        color=sec, zorder=5)
+        ax.text(kx + 0.14, mid - cal_h / 2 + 0.19, f"and {em.other_days} events on other "
+                f"days", ha="left", va="center", fontsize=9, color=muted)
+        ax.plot([kx + kwid + 0.06, jx], [mid, mid], color=sec, lw=1.5)  # to the join
+        lane_top = btop - lane_h - 0.3
+
+    # the join and the comparison
+    y_ref, y_mod = mids["reference"], mids["model"]
+    ax.plot([jx, jx], [y_mod, y_ref], color=sec, lw=1.5)
+    n = len(em.only["model"])
+    diffs = em_differences(em)
+    stages = [
+        ([("compare the calendars", True)]
+         + [(ln, False) for ln in _wrap_sans(
+             f"the whole of each: every event's {join_words(list(STATE_KEY_FIELDS))}",
+             pwid - 0.55, 9.5)]),
+        [(f"{em.same} events the same,", False),
+         (f"{number_word(n)} differ{'s' * (n == 1)}:", True)]
+        + [(f"{f} {a} vs {b}", True) for f, a, b in diffs],
+        [(f"execution match: {'yes' if em.execution else 'no'}", True),
+         (f"reward {em.reward:g}", True)],
+    ]
+    heights = [0.22 * len(s) + 0.24 for s in stages]
+    gap, pad = 0.3, 0.14
+    total = sum(heights) + gap * (len(stages) - 1)
+    y_mid = (y_ref + y_mod) / 2
+    # one outer box, centred between the lanes, holds the three stages; the join enters it
+    box(ax, px, y_mid - total / 2 - pad, pwid, total + 2 * pad, edge, lw=1.2)
+    ix, iw = px + pad, pwid - 2 * pad
+    ytop = y_mid + total / 2
+    for k, (lines, h) in enumerate(zip(stages, heights, strict=True)):
+        last = k == len(stages) - 1
+        if last:
+            box(ax, ix, ytop - h, iw, h, ink, lw=1.4, fill=band)
+        for j, (line, bold) in enumerate(lines):
+            ax.text(ix + 0.12, ytop - 0.23 - 0.22 * j, line, ha="left", va="center",
+                    fontsize=10 if last else 9.5, color=ink if bold else sec,
+                    fontweight="bold" if bold else "normal")
+        if not last:
+            arrow(ax, ix + iw / 2, ytop - h - 0.02, ix + iw / 2, ytop - h - gap + 0.04, sec)
+        ytop -= h + gap
+    arrow(ax, jx, y_mid, px - 0.04, y_mid, sec)
+
+    # the other tools, from the post's table
+    yb = min(lane_top + 0.3, y_mid - total / 2 - pad) - 0.3
+    for line in _wrap_sans(EM_OTHERS, W - 0.5, 9.5):
+        ax.text(0.25, yb, line, ha="left", va="center", fontsize=9.5, color=muted)
+        yb -= 0.21
+    bottom = yb - 0.05
+    ax.set_ylim(bottom, H)
+    fig.set_size_inches(W, H - bottom)
+    return save_both(fig, "execution-match", theme, out)
 
 
 # --------------------------------------------------------------------------
@@ -2171,7 +2510,7 @@ def figure_training(theme: Theme, tr: dict[str, dict[int, list[Window]]], means:
     fig.text(0.015, 0.955, f4_title(rl, control), ha="left", va="center", fontsize=13.5,
              fontweight="bold", color=theme.ink)
     nseeds = {a: len(v) for a, v in tr.items()}
-    fig.text(0.015, 0.918, f"{START_WORDS[0].upper()}{START_WORDS[1:]}, {nseeds['rl']} RL "
+    fig.text(0.015, 0.918, f"From the start, {nseeds['rl']} RL "
              f"and {nseeds['control']} control seeds; each point is the mean of 10 steps",
              ha="left", va="center", fontsize=10, color=theme.secondary)
     steps = [w.step for w in rl[0]]
@@ -2494,6 +2833,12 @@ def figure_main_result(theme: Theme, rc: RightCounts, diffs, levels, dr: MainDR,
 # --------------------------------------------------------------------------
 
 DOMAIN_LABEL = "domain identity (reads the app only)"
+# On our test RL and SFT on the same prompts both end in the top left corner, so straight
+# arrows from the start ran on top of each other along the top edge, under the domain
+# identity triangle (round-5 review). There the two arrows bow below the top edge by
+# different amounts (matplotlib's arc3 rad: negative bows below a right-to-left arrow), so
+# each stays visible; their ends are still the arms' seed means. Drawing only.
+OURS_BOW = {"rl": -0.1, "sftsame": -0.24}
 
 
 def read_or_flip_alt(rf: ReadOrFlip) -> str:
@@ -2558,10 +2903,12 @@ def figure_read_or_flip(theme: Theme, rf: ReadOrFlip, nseeds: int,
             lines += [(s.c_minus + (r.c_minus - s.c_minus) * k / 200,
                        s.c_plus + (r.c_plus - s.c_plus) * k / 200) for k in range(0, 201)]
             faint = arm == "control" and faint_control
+            bow = OURS_BOW.get(arm, 0.0) if key == "ours" else 0.0
             ax.annotate("", (r.c_minus, r.c_plus), (s.c_minus, s.c_plus),
                         arrowprops=dict(arrowstyle="-|>", color=pal[arm], lw=2.0 if arm == "rl"
                                         else 1.2, alpha=0.5 if faint else 0.9, shrinkA=5,
                                         shrinkB=6, mutation_scale=13,
+                                        connectionstyle=f"arc3,rad={bow}",
                                         ls=(0, (4, 2.5)) if arm == "sftsame" else "-"),
                         zorder=3)
         for ent in ("start", "control", "sftsame", "rl"):
@@ -2580,10 +2927,11 @@ def figure_read_or_flip(theme: Theme, rf: ReadOrFlip, nseeds: int,
                                            for e in col], x_text=20, surface=theme.surface,
                                  ys=ys, leaders="down")
             # the start and the control sit close together at the right: the higher one's
-            # label just above-right, the lower one's just below-left (under the arrows)
+            # label just above-right, the lower one's below the point, clear of the bowed
+            # arrows that leave the start to the lower left
             hi_, lo_ = sorted(("start", "control"), key=lambda e: d[e].c_plus, reverse=True)
             for e, off, va, ha in ((hi_, (5, 6), "bottom", "left"),
-                                   (lo_, (-6, -7), "top", "right")):
+                                   (lo_, (6, -9), "top", "center")):
                 boxes.append(_label_beside(fig, ax, d[e].c_minus, d[e].c_plus, lab[e],
                                            pal[e], off, va, ha=ha))
             if rf.domain is not None:
@@ -3807,6 +4155,9 @@ def make_figures(only: str | None = None, *, report: Path = REPORT,
     if "advantage-steps" in want:
         steps = advantage_steps(gf)
         render("advantage-steps", figure_advantage_steps, advantage_steps_alt(steps), steps)
+    if "execution-match" in want:
+        em = load_execution_match(CHECK_DEMO.read_text())
+        render("execution-match", figure_execution_match, execution_match_alt(em), em)
     if "same-shape" in want:
         items = load_same_shape(TASKS_CAPTURE.read_text())
         render("same-shape", figure_same_shape, same_shape_alt(items), items)
