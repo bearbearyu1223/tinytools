@@ -434,10 +434,17 @@ def test_the_base_arms_check_sections_fit_74_columns(tmp_path):
 # -- the main run's adapters load and merge as before ----------------------------------------
 
 
+def _lfs_pointer(path: Path) -> bool:
+    """An LFS file not pulled (a clone without `git lfs install`): a small text pointer."""
+    with open(path, "rb") as f:
+        return f.read(40).startswith(b"version https://git-lfs")
+
+
 def _main_adapters():
-    found = sorted(MAIN_RUN.glob("*/adapter.safetensors"))
+    found = [p for p in sorted(MAIN_RUN.glob("*/adapter.safetensors")) if not _lfs_pointer(p)]
     if not found:
-        pytest.skip("the main run's adapters are not on this machine")
+        pytest.skip("the main run's adapters are not on this machine (or are LFS pointers: "
+                    "git lfs pull)")
     return found
 
 

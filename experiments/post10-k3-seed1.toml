@@ -1,4 +1,4 @@
-# Post 10's follow-up K = 3 (plan followup-k3-inner-steps, agreed 2026-12-12): RL seed 1
+# Post 10's follow-up K = 3 (decided 2026-12-12): RL seed 1
 # with three gradient steps per batch (grpo.FOLLOWUPS["k3"]: inner_steps = 3 only).
 # Everything else is the main run's: start A (SFT seed 1), lr 3e-5, 170 steps, 16 prompts
 # x 8 replies, clip 0.2, beta 0.04, strict reward, the same prompt plan and sampling
@@ -7,7 +7,7 @@
 #   scripts/lambda.sh estimate post10-k3-seed1, then
 #   scripts/lambda.sh run post10-k3-seed1 --approve <USD> (the author launches)
 #
-# Hours (the plan's section 5, from main RL seed 1 on the A100 40 GB): generation 2,274 s
+# Hours (estimated before the run, from main RL seed 1 on the A100 40 GB): generation 2,274 s
 # stays, the update 1,126 s per 170 steps triples: 2,274 + 3 x 1,126 = 5,652 s, about
 # 95 min; setup, scoring and wrap-up about 0.35 h (stage 2 seed 1: 1.23 h on the instance
 # for a 54.3 min run). About 1.9 h, $3.80. Checkpoints, deadline and resume as
@@ -19,7 +19,7 @@ post = 10
 instance_type = "gpu_1x_a100_sxm4"   # 40 GB
 max_hours = 3.0                      # 3.0 x $1.99 = $5.97 <= cap_usd
 expected_hours = 1.9
-cap_usd = 7                          # raised from 6 (Han, 2026-12-12 22:30) after run #1 failed in setup ($1.03)
+cap_usd = 7                          # raised from 6 after run #1 failed in setup ($1.03)
 commands = [
   "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
   "uv run tinytools tasks",

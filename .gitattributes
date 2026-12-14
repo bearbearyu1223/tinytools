@@ -32,6 +32,7 @@ runs/2026-11-25-post10-seed3 export-ignore
 runs/2026-11-25-post10-stage2-seed1 export-ignore
 runs/2026-11-25-post10-stage2-seed2 export-ignore
 runs/2026-11-25-post10-stage2-seed3 export-ignore
+runs/2026-12-12-post10-k3-seed1 export-ignore
 runs/2026-12-13-post10-k3-seed1 export-ignore
 runs/ledger.csv export-ignore
 runs/2026-11-23-base-2/log.txt export-ignore

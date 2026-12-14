@@ -231,7 +231,7 @@ def run_score(root: Path, quick: bool, start: str, seed: int, arm: str, sets: st
     from .cli import _quiet_hf
     from .device import dtype_name, get_device, preferred_dtype, set_determinism
     from .report import Report
-    from .rlrun import tree_dir
+    from .rlrun import tree_capture, tree_dir
 
     if arm not in ARMS or sets not in SETS:
         sys.exit(f"--arm is one of {ARMS}; --sets one of {SETS}")
@@ -253,7 +253,8 @@ def run_score(root: Path, quick: bool, start: str, seed: int, arm: str, sets: st
     setup = {"dtype": dtype_name(preferred_dtype(device)), "device": device.type,
              "engine": engine.ENGINE, "batch_size": batch}
     rep = Report(f"tinytools grpo-score ({label}, {sets})" + (" --quick" if quick else ""),
-                 out=out_capture or root / "outputs" / f"grpo-score-{label}-{sets}.txt")
+                 out=out_capture or tree_capture(root, tree, quick, "grpo-score",
+                                                 f"{label}-{sets}"))
     rep.header()
     rep.section("Setup")
     for k, v in lines:

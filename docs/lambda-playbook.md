@@ -10,11 +10,14 @@ publishing if someone else can rerun it from what's written down.
 > missed (spend-safety review, 2026-11-21): terminate answers with Instance objects,
 > terminate is refused while a VM boots, 429 rate limits, `unhealthy` and `preempted`
 > statuses, a new instance missing from the list for a while, redirects, and answers cut
-> off mid-body. Not yet run against real Lambda. Milestone 0 is its first real run: fix
-> this page where reality differs. The instance's self-termination (rule 5; decided for
-> post 10 on 2026-11-24; spend-safety review fixes the same day) is tested against
-> the same fake (`tests/test_lambda_selfterm.py`) and has not yet run on a real instance
-> either: the first real run follows the checklist in "The first real run" below.
+> off mid-body. It has since run against real Lambda for posts 9 and 10: 17 launches,
+> 16 of which got an instance (one was refused for capacity); `runs/ledger.csv` lists every
+> one, and each run's `runs/<date>-<exp>/run.json` is committed. The instance's
+> self-termination (rule 5; decided for post 10 on 2026-11-24; spend-safety review fixes
+> the same day) is tested against the same fake (`tests/test_lambda_selfterm.py`), and has
+> been armed on every real run since post 10's kill test (2026-11-25), where the instance
+> terminated itself after the runner was killed mid-setup. "The first real run" below is
+> the checklist those first runs followed.
 
 The runner is `src/tinytools/lambda_run.py` (standard library only), called through
 `scripts/lambda.sh`. It is Python rather than bash so the API key travels in a request
@@ -198,12 +201,32 @@ approve; or an instance named `tinytools-*` is already up.
 |---|---|
 | up | launch one instance of the type, named `tinytools-<exp>-<stamp>` and tagged `tinytools-run=<run>-<random>` (if Lambda refuses the tag, a 4xx with error code `global/invalid-parameters` whose message names the `tags` field, launched again without it; any other refusal is final); the ledger gets a row at the worst-case cost *before* the launch call; wait until it is active (a 404 just after the launch means "not listed yet"; 20 minutes at most), then until SSH answers (10 minutes at most) |
 | arm | start the instance's self-termination watchdog (rule 5) before anything else runs there: its script and the key over ssh stdin, then `nohup setsid python3 ~/.tinytools-selfterm/selfterm.py ...` in a session of its own. It checks the key with a `GET` of its own instance and writes `armed`; without `armed` within 2 minutes the run fails (status `failed: ... self-termination did not arm ...`) and the laptop terminates. Part of setup's 25 minutes. The watchdog's deadline is computed on the laptop just before the ssh command that starts it, and counted from the top of the watchdog's `main()` on a monotonic clock, so neither the copies, the arming's retries nor a clock step moves it later. **Until `self-termination armed` is printed, only the laptop can terminate the instance (see "What the instance's own termination does not cover"): stay with it until then** |
-| setup | copy the repo at the recorded commit (`git archive`: tracked files only) with rsync; install uv if missing; `uv sync --frozen` (torch from the CUDA 12.6 index on Linux); print GPU, driver and versions; fail if torch can't see the GPU. Copying and the setup script together get 25 minutes (`SETUP_TIMEOUT_S`); past that the run fails and the instance is terminated |
+| setup | copy the repo at the recorded commit (`git archive`: tracked files only, minus what `.gitattributes` marks `export-ignore`; see "What the archive copies" below) with rsync; install uv if missing; `uv sync --frozen` (torch from the CUDA 12.6 index on Linux); print GPU, driver and versions; fail if torch can't see the GPU. Copying and the setup script together get 25 minutes (`SETUP_TIMEOUT_S`); past that the run fails and the instance is terminated |
 | run | the commands, in order, stopping at the first that fails, detached on the instance (`nohup setsid`, so a dropped SSH connection doesn't stop them) under a remote `timeout`; `job.sh` touches `.run/start` first and exports `TINYTOOLS_DEADLINE_EPOCH`, the Unix time the remote `timeout` fires, for commands that can stop themselves in time (`milestone0 --deadline-epoch`). The laptop polls every 15 s (each poll also checks that `job.sh` is alive: one that died without an exit code ends the run; polls that fail for 10 minutes in a row, SSH gone, end the run), asks Lambda for the instance's status every 5 minutes (`unhealthy`, `preempted`, `terminated` or gone ends the run), streams the output to the terminal and `runs/<date>-<exp>/log.txt`, and keeps the Mac awake with `caffeinate -i -s` (in its own session, so Ctrl-C doesn't end it) |
 | fetch | copy the `fetch` files **written during the run** (newer than `.run/start`) into `runs/<date>-<exp>/` (same relative paths), record each one's sha256 and size; patterns that matched nothing written are listed, and make `run` exit 1 even when every command succeeded. A committed file the commands didn't rewrite is not fetched; one a checkpoint already copied, unchanged since that fetch's marker, is not copied again. Fetching takes at most 7 minutes, and never the last 5 minutes before the hard limit (kept for terminating) |
 | down | terminate through the API until Lambda reports the instance `terminated` or `preempted`: retried after every failure, not sent while Lambda says it can't (`actions.terminate.available` false, `vm-has-not-launched`, while it boots), re-sent every 60 s after a call that was accepted but didn't take. An id Lambda named in terminate's answer counts as seen, so a later 404 for it means it is gone. Up to 2 hours; if still not confirmed, the final check lists the account and, if this run's instance is still up, makes a second attempt of up to 2 hours (so up to 4 hours in all: **the laptop must stay awake and online throughout**); then exit 3 |
 
 `down <id>` and `list` also work on their own, for recovery.
+
+**What the archive copies.** Since 58a1b60, `.gitattributes` marks the folders under `runs/`
+`export-ignore`, so `git archive` (and so the instance) skips them: every earlier run's
+receipts and adapters stay on the laptop, and the copy is about 251 MB instead of 1.45 GB
+(the first K = 3 launch timed out copying the larger one). The exception is what the
+instance reads: post 10's start A, post 9's base-arm SFT seeds 1-3 and their manifest
+(`rlstart.MANIFESTS["A"]`, `runs/2026-11-23-base-2/outputs/base/checkpoints.json`), whose
+siblings are listed one by one, because an `export-ignore` directory hides everything
+under it. Two consequences:
+
+* A new run folder gets its own `runs/<date>-<exp> export-ignore` line when its receipts
+  are committed, or the next launch copies it. An experiment that needs a committed
+  run's files on the instance must take that path out of the list.
+* `outputs/grpo/<run>` and `outputs/milestone1.json` are committed links into `runs/` (see
+  "After a run"). On the instance they point nowhere, and a run that writes to one fails
+  (`FileExistsError` when it makes the folder). Before rerunning an experiment whose
+  outputs are such links, `git rm` those links and commit; relink after the fetch.
+
+GitHub's "Download ZIP" honors `export-ignore` too, so a ZIP has no `runs/` and the links
+in `outputs/` dangle. Clone instead (`git lfs install` first, for the adapters).
 
 **The instance's own termination (rule 5).** The watchdog terminates the instance through
 the API, whatever the laptop is doing, at the first of:
@@ -339,8 +362,9 @@ grace after the list ends, or 10 minutes after its last heartbeat if that is lat
 
 ## The first real run
 
-Nothing of rule 5 has met real Lambda yet. Before any unattended post 10 run, on the cheapest
-instance type, check each of these and fix this page (and `selfterm.py`) wherever reality
+Post 10 ran this checklist before its first unattended run (`runs/2026-11-25-post10-killtest`,
+on an A10); it is kept for a new account, a new key arrangement or a changed `selfterm.py`.
+Before any unattended run in such a case, on the cheapest instance type, check each of these and fix this page (and `selfterm.py`) wherever reality
 differs. Every check uses the key arrangement those runs will use: with sharing (as decided on
 2026-11-24), `--share-laptop-key` on each `doctor` and `run`; with a separate key, no flag.
 
@@ -541,6 +565,12 @@ are built from those numbers.
 ## After a run
 
 1. `list` shows nothing flagged, and `run` exited 0 or 1 (never 3).
-2. Read the capture; copy what the post uses from `runs/<date>-<exp>/outputs/` to `outputs/`;
-   commit it with `run.json` and `runs/ledger.csv` (not the log, not `lambda.env`).
+2. Read the capture. Make what the post uses visible under `outputs/` by linking it, not
+   copying it: post 10's runs are relative links, `outputs/grpo/A-rl-seed1 ->
+   ../../runs/2026-11-25-post10-seed1-2/outputs/grpo/A-rl-seed1` (made with `ln -s`), so the
+   receipt exists once (post 9's captures were copied into `outputs/`, before this). If `outputs/<dir>/<run>`
+   is already a link to an earlier run (a rerun), repoint it (`ln -sfn`) at the new
+   `runs/<date>-<exp>/` folder. Commit the links with `run.json`, `runs/ledger.csv` and an
+   `export-ignore` line for the new run folder in `.gitattributes` (not the log, not
+   `lambda.env`).
 3. If the numbers go into a post, the post's recipe quotes the experiment file and the commit.

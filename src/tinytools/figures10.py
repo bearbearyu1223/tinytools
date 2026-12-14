@@ -69,7 +69,7 @@ Colours, one per entity in every figure: blue the start, orange RL (GRPO), green
 control, purple SFT on the same prompts, a darker orange stage 2's ablation of RL (with
 its own marker, an X), grey reference points (untrained Instruct solid, the
 one-tool rerun hollow). The exception is k-compare, two runs of RL alone: slot 1 blue for
-K = 1 and slot 2 orange for K = 3 (Han's review). :func:`palette_problems` checks them on
+K = 1 and slot 2 orange for K = 3 (the author's review). :func:`palette_problems` checks them on
 both surfaces (contrast with the surface; pairwise distance in normal vision and simulated
 protan, deutan and tritan vision); rendering stops if a check fails.
 
@@ -3512,9 +3512,6 @@ def figure_mixed_groups(theme: Theme, mx: Mixed, out: Path | None = None) -> Pat
 # --------------------------------------------------------------------------
 
 K_LABEL = {1: "K = 1 (main RL)", 3: "K = 3"}
-# Retired (code review, 2026-12-12): a fixed 0.01 tie band sat under seed noise; the title
-# now reads seeds 1-3's own spread (k_floor). Kept only because the review's tests name it.
-K_TIE = 0.01
 
 
 @dataclass(frozen=True)

@@ -88,6 +88,15 @@ def capture(root: Path, kind: str, label: str) -> Path:
     return root / "outputs" / f"{kind}-{label}.txt"
 
 
+def tree_capture(root: Path, tree: str, quick: bool, kind: str, label: str) -> Path:
+    """A run's capture: :func:`capture` for the grpo tree; inside the tree otherwise
+    (``outputs/<tree>[-quick]/<kind>-<label>.txt``), so a run in another tree (``--tree``,
+    e.g. the quick K = 3 comparison's) never rewrites the grpo tree's captures."""
+    if tree == "grpo":
+        return capture(root, kind, label)
+    return tree_dir(root, tree, quick) / f"{kind}-{label}.txt"
+
+
 def refuse_rerun(out: Path, done: str, traces: tuple[str, ...]) -> str | None:
     """Why a run may not start in ``out`` (None: it may): a finished run (``done`` there),
     or a dead one (a trace file there without ``done``), whose trace a rerun would
@@ -200,10 +209,16 @@ def _padded(flat, counts: list[int]):
 
 
 def grpo_update(model, wrapped, opt, prompts, replies, advantages: list[float],
-                s: G.Settings, pad: int, device) -> tuple[list[G.Terms], list[list[float]]]:
+                s: G.Settings, pad: int, device, state: dict | None = None
+                ) -> tuple[list[G.Terms], list[list[float]]]:
     """``s.inner_steps`` gradient steps on one batch of rollouts (module doc). Returns
     each inner step's terms (summed over micro-batches) and the first step's per-reply
-    log-probs (for the sampler gap)."""
+    log-probs (for the sampler gap).
+
+    ``state`` (optional): filled as the update goes: the reference and old log-probs, the
+    terms so far, and ``done``, the inner steps whose ``opt.step`` has run. Passed back
+    with ``done`` > 0 it resumes at inner step ``done`` without redoing the reference pass
+    or the steps taken (:func:`update_or_relax`'s redo at K > 1)."""
     import torch
 
     n = len(replies)
@@ -211,17 +226,24 @@ def grpo_update(model, wrapped, opt, prompts, replies, advantages: list[float],
     mbs = T.micro_batches(list(range(n)), lengths, s.token_budget)
     adv = torch.tensor(advantages, dtype=torch.float32)
     model.eval()
-    ref: dict[int, torch.Tensor] = {}
-    with torch.no_grad(), adapters_off(wrapped):
-        for mb in mbs:
-            ids, attn, keep = _collate(prompts, replies, mb, pad, device)
-            flat = reply_logprobs(model, ids, attn, keep)
-            for i, part in zip(mb, flat.split([len(replies[i]) for i in mb]), strict=True):
-                ref[i] = part
-    old: dict[int, torch.Tensor] = {}
-    history = []
-    first: list[list[float]] = [[] for _ in range(n)]
-    for k in range(s.inner_steps):
+    if state is not None and state.get("done", 0) > 0:
+        ref, old = state["ref"], state["old"]
+        history, first, start = state["history"], state["first"], state["done"]
+    else:
+        ref: dict[int, torch.Tensor] = {}
+        with torch.no_grad(), adapters_off(wrapped):
+            for mb in mbs:
+                ids, attn, keep = _collate(prompts, replies, mb, pad, device)
+                flat = reply_logprobs(model, ids, attn, keep)
+                for i, part in zip(mb, flat.split([len(replies[i]) for i in mb]), strict=True):
+                    ref[i] = part
+        old: dict[int, torch.Tensor] = {}
+        history = []
+        first: list[list[float]] = [[] for _ in range(n)]
+        start = 0
+        if state is not None:
+            state.update(ref=ref, old=old, history=history, first=first, done=0)
+    for k in range(start, s.inner_steps):
         model.train()
         parts = []
         for mb in mbs:
@@ -243,6 +265,8 @@ def grpo_update(model, wrapped, opt, prompts, replies, advantages: list[float],
         opt.step()
         opt.zero_grad(set_to_none=True)
         history.append(_combine(parts, n))
+        if state is not None:
+            state["done"] = k + 1
     model.eval()
     return history, first
 
@@ -670,7 +694,7 @@ def run_grpo(root: Path, quick: bool, start_name: str, seed: int, arm: str,
         progress.status(f"resuming {label} after step {first_step} ({ck.name})")
 
     rep = Report(f"tinytools grpo-train ({label})" + (" --quick" if quick else ""),
-                 out=out_capture or capture(root, "grpo-train", label))
+                 out=out_capture or tree_capture(root, tree, quick, "grpo-train", label))
     _setup(rep, s, label, arm, device, determinism, batch, loaded, shas, digest, quick,
            ablation)
     rep.kv("new LoRA A init sha256", init_sha[:16])
@@ -955,12 +979,16 @@ def update_or_relax(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device,
                     where: str) -> tuple[list, list, str]:
     """:func:`grpo_update`; if deterministic CUDA has no kernel for an op (in the
     reference pass or the update), switch to ``warn_only``, zero the gradients and redo
-    the whole update (post 9's ``train.accumulate_or_relax``). The caller
-    restores the setting at the end of the run."""
+    (post 9's ``train.accumulate_or_relax``): the whole update if no inner step had
+    stepped the optimizer (always the case at K = 1), else from the inner step that
+    failed, with the reference and old log-probs already computed, so the batch still
+    gets exactly K optimizer steps. The caller restores the setting at the end of the
+    run."""
     import torch
 
+    state: dict = {}
     try:
-        h, u = grpo_update(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device)
+        h, u = grpo_update(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device, state)
         return h, u, ""
     except RuntimeError as e:
         if not T.is_nondeterminism_error(e) or \
@@ -969,7 +997,11 @@ def update_or_relax(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device,
         note = f"warn_only from {where}: " + str(e).split("\n")[0][:120]
     torch.use_deterministic_algorithms(True, warn_only=True)
     opt.zero_grad(set_to_none=True)
-    h, u = grpo_update(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device)
+    done = state.get("done", 0)
+    if done:
+        note += f" (redone from inner step {done + 1})"
+    h, u = grpo_update(lm, wrapped, opt, p_rows, r_rows, adv, s, pad, device,
+                       state if done else None)
     return h, u, note
 
 
@@ -1295,10 +1327,6 @@ def run_check(root: Path, quick: bool, sentence: str) -> int:
 
     _quiet_hf()
     s = G.QUICK if quick else G.MAIN
-    rep = Report("tinytools grpo-check" + (" --quick" if quick else ""),
-                 out=root / "outputs" / f"grpo-check{'-quick' if quick else ''}.txt")
-    rep.header()
-    rep.section("The starts, checked against their manifests")
     bad = 0
     rows, why = [], []
     for name in STARTS:
@@ -1311,12 +1339,23 @@ def run_check(root: Path, quick: bool, sentence: str) -> int:
                 bad += 1
                 rows.append([f"quick-{name}" if quick else name, seed, "-", "-", "REFUSED"])
                 why.append(str(e)[:300])
+    capture = root / "outputs" / f"grpo-check{'-quick' if quick else ''}.txt"
+    # a refused start leaves the committed capture as it was: the report goes to stdout only
+    rep = Report("tinytools grpo-check" + (" --quick" if quick else ""),
+                 out=None if bad else capture)
+    rep.header()
+    rep.section("The starts, checked against their manifests")
     rep.table(["start", "seed", "file sha256", "tensor digest", "check"], rows)
     for w in why:
         rep.note(w, wrap=True)
     rep.note("A: Qwen2.5-1.5B + post 9's base-arm SFT; B: Qwen2.5-1.5B-Instruct + post 9's "
              "main SFT; each against its checkpoints.json (quick: 0.5B stand-ins, each "
              "against its train.json). A mismatch refuses the start.", wrap=True)
+    if bad:
+        rep.note(f"{bad} start(s) refused; the rest of the check needs them. "
+                 f"{capture.relative_to(root)} was not written.", wrap=True)
+        rep.close()
+        return 1
     rep.section("The reward on a fixed truth table")
     rep.note('Call task: "What is 27 times 348?", reference calculator(27 * 348).')
     rep.note('No-fit task: one tool (calculator), "What\'s the weather in Oslo?".')

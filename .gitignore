@@ -20,12 +20,33 @@ lambda.env
 /runs/*/log.txt
 
 # quick-mode adapters (a Mac check; tens of MB each)
-/outputs/main-quick/*/adapter.safetensors
-/outputs/main-quick/b0-adapter.safetensors
-/outputs/grpo-quick/*/adapter.safetensors
-/outputs/milestone1-quick/*/adapter.safetensors
-/outputs/kl32check-quick/*/adapter.safetensors
+/outputs/*-quick/**/adapter.safetensors
+/outputs/*-quick/b0-adapter.safetensors
 /outputs/*-quick/*/checkpoint/
 /outputs/*-quick/*/.checkpoint.*/
 # post 10 seed runs: checkpoints are for resuming only (optimizer.pt ~148 MB); kept on disk
 /runs/*/outputs/grpo/*/checkpoint/
+
+# local quick checks that are not receipts. Narrow on purpose: the quick captures the posts
+# use are committed (and new ones keep being added), so no blanket /outputs/*quick*.
+/outputs/base-quick/
+/outputs/onetool-quick/
+/outputs/k3cmp-quick/
+/outputs/sft*-base-quick.txt
+/outputs/sft*-onetool-quick.txt
+/outputs/grpo-quick/*-k3-seed*/
+/outputs/grpo-*-quick-*-k3-seed*.txt
+/outputs/grpo-k3-compare-*quick.txt
+/outputs/*-limit2*
+/outputs/prompt-view-test-*.txt
+
+# adapters of runs no post loads (controls, repeats, post 9's one-tool rerun; ~74 MB each).
+# Listed by run, not with a runs/** pattern: the adapters that are committed are in Git LFS
+# (.gitattributes), and a broad pattern would make `git add` skip new ones silently
+# (tests/test_gitignore.py checks no LFS path is ignored).
+/runs/2026-11-23-base-2/outputs/base/control-seed*/adapter.safetensors
+/runs/2026-11-23-base-2/outputs/base/real-seed1-repeat/adapter.safetensors
+/runs/2026-11-23-main/outputs/main/control-seed*/adapter.safetensors
+/runs/2026-11-23-main/outputs/main/real-seed1-repeat/adapter.safetensors
+/runs/2026-11-24-onetool/outputs/onetool/real-seed*/adapter.safetensors
+/runs/2026-11-25-post10-seed*/outputs/grpo/A-control-seed*/adapter.safetensors

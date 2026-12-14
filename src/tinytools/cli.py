@@ -2420,7 +2420,8 @@ def cmd_grpo_train(args) -> None:
             overrides[k] = v
     sys.exit(rlrun.run_grpo(ROOT, args.quick, args.start, args.seed, args.arm, overrides,
                             args.batch_size, deadline=_deadline(args),
-                            stop_after=args.stop_after, skip_done=args.skip_done))
+                            tree=args.tree, stop_after=args.stop_after,
+                            skip_done=args.skip_done))
 
 
 def cmd_grpo_sft_same(args) -> None:
@@ -2435,8 +2436,8 @@ def cmd_grpo_score(args) -> None:
     from . import rlscore
 
     sys.exit(rlscore.run_score(ROOT, args.quick, args.start, args.seed, args.arm, args.sets,
-                               args.groups, args.batch_size, ablation=args.ablation or "",
-                               skip_done=args.skip_done))
+                               args.groups, args.batch_size, tree=args.tree,
+                               ablation=args.ablation or "", skip_done=args.skip_done))
 
 
 def cmd_grpo_k3_compare(args) -> None:
@@ -2745,6 +2746,9 @@ def build_parser() -> argparse.ArgumentParser:
                   "(a Mac check; its numbers are not results)")
     sentence_help = ("SFT-same's decline sentence (default the "
                      "placeholder)")
+    TREE_HELP = ("outputs/<tree>/ (--quick: <tree>-quick; default grpo). Another tree keeps "
+                 "its runs and captures to itself, e.g. --quick --tree k3cmp for the quick "
+                 "K = 3 comparison (grpo-k3-compare --quick --tree k3cmp)")
 
     def start_flags(s) -> None:
         s.add_argument("--quick", action="store_true", help=grpo_quick)
@@ -2792,6 +2796,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--stop-after", type=int, default=None,
                    help="stop after this many steps as if the deadline came (the resume "
                         "test)")
+    s.add_argument("--tree", default="grpo", help=TREE_HELP)
     s.set_defaults(fn=cmd_grpo_train)
 
     s = sub.add_parser("grpo-sft-same", help="SFT on the prompts RL seed N drew, in order "
@@ -2819,6 +2824,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--ablation", choices=["partial", "g16", "beta0", "k3"], default=None,
                    help="a stage-2 (or follow-up k3) run of the arm")
     s.add_argument("--batch-size", type=int, default=None, help=BATCH_HELP)
+    s.add_argument("--tree", default="grpo", help=TREE_HELP)
     s.set_defaults(fn=cmd_grpo_score)
 
     s = sub.add_parser("grpo-report", help="r1-r5 and r7a from saved replies (no model)")
@@ -2835,8 +2841,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sets", choices=["test", "dev"], default="test")
     s.set_defaults(fn=cmd_grpo_k3_compare)
 
-    s = sub.add_parser("figures10", help="post 10's figures F1-F7 from grpo-report, "
-                       "tasks --onetool and the runs' saved files (no model)")
+    s = sub.add_parser("figures10", help="post 10's 13 figures from grpo-report, "
+                       "tasks --onetool and the runs' saved files (k-compare: the two runs "
+                       "grpo-k3-compare checks) (no model)")
     s.add_argument("--only", default=None, help="one figure by name (default: all)")
     s.add_argument("--report", type=Path, default=None,
                    help="grpo-report capture (default: outputs/grpo-report.txt)")

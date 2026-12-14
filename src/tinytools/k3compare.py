@@ -1,6 +1,6 @@
-"""Post 10's follow-up K = 3 (plan followup-k3-inner-steps, task K5): ``grpo-k3-compare``,
-main RL seed 1 (K = 1, ``A-rl-seed1``) against the same run with three gradient steps per
-batch (``A-rl-k3-seed1``), model-free, from the two runs' saved files.
+"""Post 10's follow-up K = 3: ``grpo-k3-compare``, main RL seed 1 (K = 1, ``A-rl-seed1``)
+against the same run with three gradient steps per batch (``A-rl-k3-seed1``), model-free,
+from the two runs' saved files.
 
 **Inputs** (``outputs/<tree>/``, ``--quick``: ``<tree>-quick``, labels ``quick-A-...``):
 each run's ``run.json``, ``steps.jsonl`` and ``rollouts.jsonl``, its ``score-<sets>/``

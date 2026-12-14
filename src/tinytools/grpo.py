@@ -127,8 +127,8 @@ STAGE2 = {
     "beta0": {"beta": 0.0},
 }
 # Follow-ups after stage 2 (not stage-2 designs: r7a never picks them, r7b refuses them);
-# one switch each, as stage 2's. k3: three gradient steps per batch (plan
-# followup-k3-inner-steps; 2026-12-12).
+# one switch each, as stage 2's. k3: three gradient steps per batch (post 10's follow-up,
+# decided 2026-12-12).
 FOLLOWUPS = {
     "k3": {"inner_steps": 3},
 }

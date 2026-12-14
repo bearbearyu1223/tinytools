@@ -395,7 +395,7 @@ def test_the_k3_experiment_runs_rl_seed_1_with_k3_and_fits_post_10s_cap():
     path = ROOT / "experiments" / "post10-k3-seed1.toml"
     exp = L.parse_experiment(path.read_text(), "post10-k3-seed1")
     raw = tomllib.loads(path.read_text())
-    assert (exp.max_hours, exp.expected_hours, raw["cap_usd"]) == (3.0, 1.9, 7)  # $7 after run #1 failed in setup (Han)
+    assert (exp.max_hours, exp.expected_hours, raw["cap_usd"]) == (3.0, 1.9, 7)  # $7 after run #1 failed in setup
     train = [c for c in exp.commands if "grpo-train" in c]
     score = [c for c in exp.commands if "grpo-score" in c]
     assert len(train) == len(score) == 1

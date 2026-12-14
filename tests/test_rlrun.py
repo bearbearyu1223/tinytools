@@ -571,3 +571,48 @@ def test_k1_training_section_is_byte_identical_to_the_committed_capture(cap, tmp
     got = out.read_text()
     assert "Training, step by step (r4a)" in got and got.count("\n") > 40
     assert got in cap.read_text()
+
+
+def test_grpo_check_with_a_refused_start_leaves_its_capture(tmp_path, capsys):
+    """A clone without the quick starts: grpo-check --quick refuses them and exits 1, and
+    the committed outputs/grpo-check-quick.txt is left as it was (stdout only)."""
+    cap = tmp_path / "outputs" / "grpo-check-quick.txt"
+    cap.parent.mkdir()
+    cap.write_text("the committed capture\n")
+    assert rlrun.run_check(tmp_path, True, "sentence") == 1
+    assert cap.read_text() == "the committed capture\n"
+    out = capsys.readouterr().out
+    assert out.count("REFUSED") == 2 and "has no train.json" in out
+    assert "2 start(s) refused" in out and "was not written" in " ".join(out.split())
+
+
+def test_a_run_in_another_tree_keeps_its_capture_in_the_tree(tmp_path):
+    lab = "quick-A-rl-seed1"
+    assert rlrun.tree_capture(tmp_path, "grpo", True, "grpo-train", lab) == \
+        tmp_path / "outputs" / f"grpo-train-{lab}.txt"  # the committed quick capture's name
+    assert rlrun.tree_capture(tmp_path, "k3cmp", True, "grpo-train", lab) == \
+        tmp_path / "outputs" / "k3cmp-quick" / f"grpo-train-{lab}.txt"
+    assert rlrun.tree_capture(tmp_path, "k3cmp", False, "grpo-score", "A-rl-seed1-test") == \
+        tmp_path / "outputs" / "k3cmp" / "grpo-score-A-rl-seed1-test.txt"
+
+
+@pytest.mark.parametrize("argv, tree", [
+    (["grpo-train", "--quick", "--seed", "1", "--arm", "rl"], "grpo"),
+    (["grpo-train", "--quick", "--tree", "k3cmp", "--seed", "1", "--arm", "rl",
+      "--ablation", "k3"], "k3cmp"),
+    (["grpo-score", "--quick", "--tree", "k3cmp", "--seed", "1", "--arm", "rl"], "k3cmp"),
+])
+def test_grpo_train_and_score_take_the_tree(monkeypatch, argv, tree):
+    from tinytools import cli, rlscore
+
+    seen = {}
+
+    def fake(*a, **kw):
+        seen.update(kw)
+        return 0
+
+    monkeypatch.setattr(rlrun, "run_grpo", fake)
+    monkeypatch.setattr(rlscore, "run_score", fake)
+    with pytest.raises(SystemExit) as e:
+        cli.main(argv)
+    assert e.value.code == 0 and seen["tree"] == tree

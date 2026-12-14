@@ -248,3 +248,14 @@ def test_an_empty_quantity_reads_nan_not_an_error():
     one_side = S.Quantity("D", ("a", "a"), ("+", "+"))
     assert math.isnan(one_side.value([1, 0]))
     assert all(math.isnan(x) for x in one_side.bootstrap([1, 0]))
+
+
+def test_k3_cap_is_the_experiment_files():
+    """grpo-report prints the K = 3 follow-up's spend against K3_CAP; the runner enforces
+    experiments/post10-k3-seed1.toml's cap_usd. One number, so the two must agree."""
+    from pathlib import Path
+
+    from tinytools.lambda_run import load_experiment
+
+    exp, _ = load_experiment(Path(__file__).resolve().parents[1], "post10-k3-seed1")
+    assert S.K3_CAP == exp.cap_usd

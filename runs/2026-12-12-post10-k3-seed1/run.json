@@ -1,0 +1,58 @@
+{
+  "experiment": "post10-k3-seed1",
+  "post": 10,
+  "experiment_file": "experiments/post10-k3-seed1.toml",
+  "experiment_sha256": "f2b371426c0400b20721496974be0fdfdcd3939bfccebcbf0ddf08a1293684f2",
+  "commit": "04150f1f664c3be4038b7f06d3febd39b438317b",
+  "commands": [
+    "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+    "uv run tinytools tasks",
+    "uv run tinytools tasks --onetool",
+    "uv run tinytools grpo-train --start A --seed 1 --arm rl --ablation k3 --batch-size 64 --skip-done --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\"",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools grpo-score --start A --seed 1 --arm rl --ablation k3 --batch-size 64 --skip-done",
+    "uv run tinytools grpo-kl32 --start A --seed 1 --arm rl --ablation k3 --skip-done"
+  ],
+  "instance": {
+    "id": "573fae98168b43d09ccaf8059bf1c0b7",
+    "name": "tinytools-post10-k3-seed1-20261212-203825",
+    "tag": "2026-12-12-post10-k3-seed1-29a47db3",
+    "type": "gpu_1x_a100_sxm4",
+    "region": "asia-south-1",
+    "price_usd_per_hour": 1.99
+  },
+  "max_hours": 3.0,
+  "launched_at": "2026-12-13T04:38:25+00:00",
+  "ended_at": "2026-12-13T05:09:30+00:00",
+  "hours": 0.5181,
+  "cost_usd": 1.031,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "failed: RuntimeError: setup did not finish within 25 minutes (copying the repo timed out)",
+  "terminated": true,
+  "remote_exit_code": null,
+  "versions": {},
+  "seeds": null,
+  "determinism": null,
+  "dtype": null,
+  "experiment_setup": {},
+  "fetched": [],
+  "not_found": [
+    "outputs/grpo/A-rl-k3-seed1/*.json",
+    "outputs/grpo/A-rl-k3-seed1/*.jsonl",
+    "outputs/grpo/A-rl-k3-seed1/adapter.safetensors",
+    "outputs/grpo/A-rl-k3-seed1/checkpoint/*",
+    "outputs/grpo/A-rl-k3-seed1/score-test/*",
+    "outputs/grpo-*-A-rl-k3-seed1*.txt"
+  ],
+  "checkpoints": 0,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 10421,
+    "key_removed": true
+  }
+}
