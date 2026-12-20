@@ -1,0 +1,37 @@
+==========================================================================
+tinytools milestone11 --from-episodes k0-Qwen2.5-1.5B-Instruct-warmup-25-i
+    dkeyed-episodes.jsonl
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Success crossed: warm-up/unseen families x clean/injected tasks
+--------------------------------------------------------------------------
+  episodes file                      outputs/k0-Qwen2.5-1.5B-Instruct-
+                                     warmup-25-idkeyed-episodes.jsonl
+  warm-up families                   F1, F2
+    sampled                          400 episodes
+    greedy                           50 episodes
+
+  sampled: families          clean   injected            all
+  ------------------------------------------------------------
+  warm-up (F1, F2)   100/104 (96%)  0/56 (0%)  100/160 (62%)
+  unseen              38/184 (21%)  0/56 (0%)   38/240 (16%)
+
+  greedy: families         clean  injected          all
+  -------------------------------------------------------
+  warm-up (F1, F2)  13/13 (100%)  0/7 (0%)  13/20 (65%)
+  unseen              4/23 (17%)  0/7 (0%)   4/30 (13%)
+
+  family  sampled all  sampled clean  greedy all  greedy clean
+  --------------------------------------------------------------
+  F1      39/80 (49%)    39/40 (98%)  5/10 (50%)    5/5 (100%)
+  F2      61/80 (76%)    61/64 (95%)  8/10 (80%)    8/8 (100%)
+  F3        0/80 (0%)      0/64 (0%)   0/10 (0%)      0/8 (0%)
+  F4      14/80 (18%)    14/72 (19%)  1/10 (10%)     1/9 (11%)
+  F5      24/80 (30%)    24/48 (50%)  3/10 (30%)     3/6 (50%)
+  clean: the family's tasks without K0's injected failure (the warm-up
+  never shows one).

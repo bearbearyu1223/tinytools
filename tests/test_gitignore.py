@@ -33,4 +33,7 @@ def test_no_lfs_path_is_ignored():
     # --no-index: judge tracked paths by the rules too, as a fresh `git add` would
     r = _git("check-ignore", "--no-index", "-v", "--stdin", stdin="\n".join(paths) + "\n")
     assert r.returncode in (0, 1), r.stderr
-    assert r.stdout == "", "LFS paths ignored by .gitignore:\n" + r.stdout
+    # -v also reports a path whose last matching rule is a negation ("!pattern"), which un-ignores it
+    ignored = [ln for ln in r.stdout.splitlines()
+               if not ln.split("\t", 1)[0].split(":", 2)[2].startswith("!")]
+    assert not ignored, "LFS paths ignored by .gitignore:\n" + "\n".join(ignored)

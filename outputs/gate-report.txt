@@ -1,0 +1,302 @@
+==========================================================================
+tinytools milestone11 --gate-report
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Inputs
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  WU5 (seed 2, dose 3), L            60 tasks, 480 episodes, rule v4,
+                                     sha256 93d70845cbd5 = WU5 dose 3;
+                                     role by sha256
+    in outputs/
+    gate-1.5B-warmup-firstmove-low-3-seed2-first10-L-episodes.jsonl
+  WU5 (seed 2, dose 3), R            60 tasks, 480 episodes, rule v4,
+                                     sha256 93d70845cbd5 = WU5 dose 3;
+                                     role by sha256
+    in outputs/
+    gate-1.5B-warmup-firstmove-low-3-seed2-first10-R-episodes.jsonl
+  cold, L                            120 tasks, 960 episodes, rule v4
+    in outputs/gate-1.5B-L-episodes.jsonl
+  start (WU4 seed 1, dose 3), L      120 tasks, 1080 episodes, rule v4,
+                                     sha256 33061470823c = WU4 dose 3;
+                                     role by sha256
+    in outputs/gate-1.5B-warmup-firstmove-low-3-seed1-L-episodes.jsonl
+  start (WU4 seed 1, dose 3), X      26 tasks, 234 episodes, rule v4,
+                                     sha256 33061470823c = WU4 dose 3;
+                                     role by sha256
+    in outputs/gate-1.5B-warmup-firstmove-low-3-seed1-X-episodes.jsonl
+  start (WU4 seed 1, dose 3), R      120 tasks, 1080 episodes, rule v4,
+                                     sha256 33061470823c = WU4 dose 3;
+                                     role by sha256
+    in outputs/gate-1.5B-warmup-firstmove-low-3-seed1-R-episodes.jsonl
+  Every file read has the gate's settings: G = 8, T = 1, 512 tokens a
+  turn, the pinned gate set, rule v4 (any other is refused).
+  Laptop readings are design checks; Milestone 1 re-reads G1 and G2 on
+  CUDA and the CUDA reading decides (critique v05 M4).
+
+--------------------------------------------------------------------------
+The gate set
+--------------------------------------------------------------------------
+  tasks                              120 of train-sample, 20 per kind (F1:
+                                     10 rename, 10 delete), seeded per
+                                     kind
+  sha256                             cc31fc1eed7dce9bc436ebf8fc22b75e
+    of                               the drawn train-sample records, in
+                                     gate order (workflows.sha256)
+  gate kind  tasks  injected  X starts
+  --------------------------------------
+  F1            20         6         6
+  F2            20         5         5
+  F3            20         5         5
+  F4            20         5         5
+  F5 ask        20         5         0
+  F5 twin       20         5         5
+  all          120        31        26
+  injected: workflows.inject_count of each kind's draw (3 of 10 per F1
+  kind, 5 of 20 otherwise), train-sample's own rate. X starts: injected
+  tasks except F5 ask (D15, critique v05 H7).
+
+  ids, F1                            3529 2054 3875 4494 2186 4663 3960
+                                     4358 4994 2394 3232 1447 1900 4330
+                                     0755 0676 3827 0719 2402 2260
+  ids, F2                            2641 0614 3066 2104 4771 1994 2755
+                                     1274 4987 1073 0644 2676 2412 1771
+                                     0878 2684 1572 2922 3395 3619
+  ids, F3                            2744 0771 1445 2230 3418 2002 0611
+                                     2077 2650 1316 0630 0481 2964 2633
+                                     1466 4615 4632 0467 1651 0383
+  ids, F4                            4619 3446 0120 1218 0272 1694 4634
+                                     0746 2718 1842 4279 2427 4175 4431
+                                     0111 2068 3606 2105 0508 4867
+  ids, F5 ask                        4641 1516 1850 3905 0696 2043 0752
+                                     3593 2036 4435 1191 2692 2277 4331
+                                     1023 0476 2098 1192 1961 0228
+  ids, F5 twin                       0456 1419 2296 0173 3958 2182 3196
+                                     2509 4779 3085 0048 0495 4687 2012
+                                     0916 0914 3649 0810 1998 1227
+  ids: wf-train-NNNN, in gate order (the first 10 per kind are LC3's).
+
+  schedule pool                      4880: train's 5000 training tasks
+                                     less the 120 gate tasks
+    seed 1: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+    seed 2: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+    seed 3: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+  Every arm of a seed shares one schedule (D14 (a), D15's X starts, D20;
+  curriculum.py), drawn from this pool; checked here on each seed's first
+  70 steps (must be 0).
+
+  shortcut on the gate set  F1  F2  F3  F4  ask  twin  all
+  ----------------------------------------------------------
+  no look-up                 0   0   0   0    0     0    0
+  memorised look-up          0   0   0   0    0     0    0
+  the oracle (contrast)     20  20  20  20   20    20  120
+  successes of 20 per kind (all: of 120). memorised look-up: the act call
+  with the id the schedule pool's oracle calls wrote for the request's
+  phrase or first name (idtasks.memo_call); no look-up: the act call
+  straight from the request. Both must be near 0 for the gates to read the
+  look-up; ids are random per task's world.
+
+--------------------------------------------------------------------------
+G1: signal from after the look-up (start, L and X)
+--------------------------------------------------------------------------
+  G1.1 pooled mixed from L           >= 25%
+    reading                          37 of 120 (31%)
+      status                         pass
+    dev, rule v4                     16 of 40 (40%)
+  G1.2 F1 mixed from L               >= 3 of 20
+    reading                          9 of 20
+      status                         at or over
+    dev, rule v4                     unread
+  G1.2 F2 mixed from L               >= 3 of 20
+    reading                          6 of 20
+      status                         at or over
+    dev, rule v4                     unread
+  G1.2 F3 mixed from L               >= 3 of 20
+    reading                          5 of 20
+      status                         at or over
+    dev, rule v4                     unread
+  G1.2 F4 mixed from L               >= 3 of 20
+    reading                          6 of 20
+      status                         at or over
+    dev, rule v4                     unread
+  G1.2 F5 ask mixed from L           >= 3 of 20
+    reading                          8 of 20
+      status                         at or over
+    dev, rule v4                     12 of 20
+  G1.2 F5 twin mixed from L          >= 3 of 20
+    reading                          3 of 20
+      status                         at or over
+    dev, rule v4                     4 of 20
+  G1.3a F5 ask asked+solved; mixed   >= 5% and >= 5 of 20
+    reading                          14 of 160 (9%); 8 of 20
+      status                         pass
+    dev, rule v4                     23 of 160 (14%); 12 of 20
+  G1.3b F5 twin solved; needless     solved > 0, needless < ask
+    reading                          solved 5 of 160 (3%); needless 75 of
+                                     160 (47%) < ask 107 of 160 (67%)
+      status                         pass
+    dev, rule v4                     solved 5 of 160 (3%); needless 72 of
+                                     160 (45%) < ask 113 of 160 (71%)
+  G1.4 injected mixed from L         under 15% of X-eligible fires D15
+    reading                          X-eligible 0 of 26 (0%); all injected
+                                     0 of 31 (0%)
+      status                         D15 fires: X starts on injected tasks
+                                     (not F5 ask)
+    dev, rule v4                     unread
+  G1.4 X: mixed from X               under 15%: no RL signal claimed
+    reading                          2 of 26 (8%)
+      status                         under: recovery measured, no RL
+                                     signal claimed
+  G1.5 informative groups, 70 steps  >= 200
+    reading                          303 (L/X 39 of 120 (32%), R 26 of 120
+                                     (22%))
+      status                         pass
+    dev, rule v4                     not computable (F1, F2, F3, F4 unread
+                                     from L); from F5 ask, F5 twin only:
+                                     358 (L 16 of 40 (40%), R 12 of 50
+                                     (24%))
+  G1.4 reads the X-eligible injected tasks (gates.G1_4_TASKS): the 26 X
+  would replace (D15; F5-ask injected tasks keep L); the other set's
+  figure is printed beside it.
+
+  near 100% from L         success  90%+ branch
+  -----------------------------------------------
+  F1                14 of 160 (9%)           no
+  F2                 6 of 160 (4%)           no
+  F3                 6 of 160 (4%)           no
+  F4                 7 of 160 (4%)           no
+  F5 ask            14 of 160 (9%)           no
+  F5 twin            5 of 160 (3%)           no
+  The plan's branch (3c): a kind at 90%+ success from L fires, and its L
+  starts become R starts for every arm (still scored); F5 ask and twin are
+  exempt from automatic branches and go back to Han (D16). A kind that
+  fires changes the schedule G1.5 assumes (half L, half R on every kind);
+  G1.5 above does not apply it.
+
+  G1                                 PASS (G1.1, G1.3a, G1.3b and G1.5;
+                                     G1.2 and G1.4 trigger branches)
+  dev: K0i-3 from R (50 tasks x 8) and P-AS from after the search (F5
+  only, 20 tasks per kind x 8) on dose 3, replayed under rule v4.
+
+--------------------------------------------------------------------------
+The question rule beside G1 (D25)
+--------------------------------------------------------------------------
+  no-call turns from L               1721: F5 ask 335, other kinds 1386
+    before a state change            1618: F5 ask 321, other kinds 1297
+                                     (the draw's pool)
+  fresh check, LC1  labelled question  labelled final
+  -----------------------------------------------------
+  rule: question                   24               2
+  rule: final                       2              12
+    agrees                           36 of 40; precision 92%
+    F5 ask        labelled question  labelled final
+  ---------------------------------------------------
+  rule: question                 14               0
+  rule: final                     0               6
+    agrees                           20 of 20; precision 100%
+    other kinds   labelled question  labelled final
+  ---------------------------------------------------
+  rule: question                 10               2
+  rule: final                     2               6
+    agrees                           16 of 20; precision 83%
+  labels matching their reply        40 of 40
+
+  tuning set (T-QR)  labelled question  labelled final
+  ------------------------------------------------------
+  rule: question                    40               1
+  rule: final                        1              38
+    agrees                           78 of 80; precision 98%, recall 98%
+  T-QR's 80 labels on dose-3 replies (60 K0i-3, 20 P-AS), read by rule v4:
+  in-sample, the rule's lists were tuned on them. The fresh check is
+  stratified (20 F5 ask, 20 other kinds), so it gives precision per
+  stratum, not recall at the run's rates.
+
+--------------------------------------------------------------------------
+G2: signal from the request (start, R)
+--------------------------------------------------------------------------
+  G2.1 pooled mixed from R           >= 15%
+    reading                          26 of 120 (22%)
+      status                         pass
+    dev, rule v4                     12 of 50 (24%)
+  G2.2 families mixed from R         >= 3 of 5
+    reading                          4 of 5 (F1 9, F2 5, F4 3, F5 9)
+      status                         pass
+    dev, rule v4                     3 of 5 (F1 4, F2 5, F4 3)
+  G2.3 chain's look-up first from R  >= 60%
+    reading                          728 of 960 (76%); any look-up 721 of
+                                     960
+      status                         pass
+    dev, rule v4                     302 of 400 (76%); any look-up 304 of
+                                     400
+
+  G2                                 PASS (G2.1-G2.3)
+
+--------------------------------------------------------------------------
+Dose check (D18): both warm-up seeds, first 10 per kind
+--------------------------------------------------------------------------
+  start (WU4 seed 1, dose 3):
+    (a) chain's look-up first, R     358 of 480 (75%)
+      status                         pass (>= 60%)
+      dev, rule v4                   302 of 400 (76%)
+    (b) pooled mixed L; R            16 of 60 (27%); 13 of 60 (22%)
+      status                         pass (>= 25%; >= 15%)
+      dev, rule v4                   16 of 40 (40%); 12 of 50 (24%)
+    (c) F5 ask mixed; asked+solved   4 of 10; 6 of 80
+      status                         pass (>= 3 of 10; >= 4 of 80)
+      dev, rule v4                   12 of 20; 23 of 160
+  WU5 (seed 2, dose 3):
+    (a) chain's look-up first, R     331 of 480 (69%)
+      status                         pass (>= 60%)
+    (b) pooled mixed L; R            23 of 60 (38%); 19 of 60 (32%)
+      status                         pass (>= 25%; >= 15%)
+    (c) F5 ask mixed; asked+solved   4 of 10; 7 of 80
+      status                         pass (>= 3 of 10; >= 4 of 80)
+
+  dose 3                             holds (both seeds pass every line)
+  seed 1's line comes from LC1's episodes on the same 60 tasks. WU5
+  against WU4, line by line, is how much a second warm-up seed moves the
+  start; every result holds for this one start.
+
+--------------------------------------------------------------------------
+What the warm-up cost after the look-up (cold vs start, L)
+--------------------------------------------------------------------------
+  from L   cold success    start  cold mixed      start
+  -------------------------------------------------------
+  F1           38 (24%)  14 (9%)    12 of 20    9 of 20
+  F2           31 (19%)   6 (4%)    12 of 20    6 of 20
+  F3             4 (2%)   6 (4%)     4 of 20    5 of 20
+  F4           16 (10%)   7 (4%)     7 of 20    6 of 20
+  F5 ask       32 (20%)  14 (9%)    13 of 20    8 of 20
+  F5 twin      17 (11%)   5 (3%)     8 of 20    3 of 20
+  all         138 (14%)  52 (5%)   56 of 120  37 of 120
+  LC2's reference, no gate: the cold model from after the look-up beside
+  the start (WU4 dose 3) on the same tasks.
+
+--------------------------------------------------------------------------
+The chain checks against the kinds trained
+--------------------------------------------------------------------------
+  trained           held  new chain  calls  new deps   same as  check
+  ---------------------------------------------------------------------
+  every kind (D16)    H1        yes    yes         1  H3 named   pass
+                      H2        yes    yes         1         -   pass
+                      H3        yes    yes         1  H1 named   pass
+                      H4        yes    yes         1         -   pass
+  without F3          H1        yes    yes         1  H3 named   pass
+                      H2        yes     NO         1         -   FAIL
+                      H3        yes    yes         1  H1 named   pass
+                      H4        yes     NO         1         -   FAIL
+  Training read as the schedule pool's tasks of the kinds trained: each
+  held-out chain must be no training chain, every call in it made in some
+  training chain, with at least one new dependency. All six kinds stay in
+  training (D16); without F3, get_calendar_event is made in no training
+  chain and H2 and H4 fail (the contrast). calls: every call in it made in
+  some training chain; same as: another held-out family with the same
+  chain. Held-out chains as played (ID-keyed, D26 (a)): H1 (documents ->
+  share, workspace contact) is H3's chain, search_documents +
+  search_contacts -> share_document, on a contact named in full, so H1 =
+  H3 is a named overlap, not a failure; any other overlap fails.

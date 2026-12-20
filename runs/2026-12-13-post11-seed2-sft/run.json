@@ -1,0 +1,241 @@
+{
+  "experiment": "post11-seed2-sft",
+  "post": 11,
+  "experiment_file": "experiments/post11-seed2-sft.toml",
+  "experiment_sha256": "7ae2954d1b97a159f028fb44cd592318f0e31dddfe6e93e00f3f4aeb975beff9",
+  "commit": "9b2a175042300e988dceb9386169d38edd0ef989",
+  "commands": [
+    "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+    "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+    "uv run tinytools ep-sample --seed 2 --batch-size 64 --skip-done --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\"",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools ep-sft --arm success --seed 2 --budget E/2 --skip-done",
+    "uv run tinytools ep-sft --arm success --seed 2 --budget E --skip-done",
+    "uv run tinytools ep-sft --arm success --seed 2 --budget E/4 --skip-done",
+    "uv run tinytools ep-sft --arm unfiltered --seed 2 --skip-done",
+    "uv run tinytools ep-sft --arm oracle --seed 2 --skip-done",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools ep-score --arm success --seed 2 --batch-size 64 --skip-done",
+    "uv run tinytools ep-score --arm success --seed 2 --budget E/4 --batch-size 64 --skip-done",
+    "uv run tinytools ep-score --arm success --seed 2 --budget E/2 --batch-size 64 --skip-done",
+    "uv run tinytools ep-score --arm unfiltered --seed 2 --batch-size 64 --skip-done",
+    "uv run tinytools ep-score --arm oracle --seed 2 --batch-size 64 --skip-done"
+  ],
+  "instance": {
+    "id": "46e2a7f617ba4085889721b9c2125869",
+    "name": "tinytools-post11-seed2-sft-20261213-124713",
+    "tag": "2026-12-13-post11-seed2-sft-a64b8ecf",
+    "type": "gpu_1x_a100_sxm4",
+    "region": "asia-south-1",
+    "price_usd_per_hour": 1.99
+  },
+  "max_hours": 4.4,
+  "launched_at": "2026-12-13T20:47:13+00:00",
+  "ended_at": null,
+  "hours": 4.4,
+  "cost_usd": 8.756,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "running commands",
+  "terminated": false,
+  "remote_exit_code": null,
+  "versions": {
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "driver": "570.148.08",
+    "cuda (torch build)": "12.6",
+    "torch": "2.13.0+cu126",
+    "transformers": "5.14.1",
+    "bfcl-eval": "2025.12.17",
+    "python": "3.12.16",
+    "uv": "uv 0.13.15 (x86_64-unknown-linux-gnu)",
+    "os": "Linux-6.8.0-60-generic-x86_64-with-glibc2.35"
+  },
+  "seeds": null,
+  "determinism": null,
+  "dtype": null,
+  "experiment_setup": {
+    "label": "sample-seed2",
+    "seed": 2,
+    "quick": false,
+    "settings": {
+      "group": 8,
+      "tasks": 16,
+      "steps": 70,
+      "lr": 3e-05,
+      "clip": 0.2,
+      "beta": 0.04,
+      "inner_steps": 1,
+      "temperature": 1.0,
+      "turn_tokens": 512,
+      "context_cap": 2048,
+      "max_turns": 6,
+      "rank": 16,
+      "alpha": 32.0,
+      "betas": [
+        0.9,
+        0.999
+      ],
+      "eps": 1e-08,
+      "weight_decay": 0.0,
+      "token_budget": 2048
+    },
+    "schedule_sha256": "d8ebd45500ac68ba7ef6664973e3e4138339969c4152417bc0328b4ba481bfc1",
+    "gate_tasks_in_schedule": 0,
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "merged": [
+      {
+        "path": "/home/ubuntu/tinytools/outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors",
+        "sha256": "33061470823c1e539af34f50c9c2d971adc51357b8baa71e2b11d8bf1b8eaf57",
+        "modules": 196,
+        "rank": 16,
+        "alpha": 32.0,
+        "kind": "warmup",
+        "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+      }
+    ],
+    "device": "cuda",
+    "matmul": "TF32 matmuls on",
+    "episodes": 8960,
+    "gen_seconds": 5629.419278624003,
+    "seconds": 5688.311140733001,
+    "generated_tokens": 978725,
+    "resumed_after": null
+  },
+  "fetched": [
+    {
+      "path": "outputs/ep-sample-sample-seed2.txt",
+      "sha256": "ef65caa6b3fdc906d68d46d8d01e62ee5803c0e58caf327db34d8bf53f25e95e",
+      "bytes": 3833
+    },
+    {
+      "path": "outputs/ep-sft-oracle-seed2.txt",
+      "sha256": "7e5430073517e375a2c5ac3328ab38778d9a8659d9778bbf22af494dfccd409b",
+      "bytes": 2752
+    },
+    {
+      "path": "outputs/ep-sft-success-seed2-E2.txt",
+      "sha256": "158723732cc0a0ed295be37a102c04bfe158a093cc3792873474e6c040829795",
+      "bytes": 2767
+    },
+    {
+      "path": "outputs/ep-sft-success-seed2-E4.txt",
+      "sha256": "7a5d4ddcd2ba1f5cb290772a78932a9a3b419975b6c7f8a821e541ba03945886",
+      "bytes": 2764
+    },
+    {
+      "path": "outputs/ep-sft-success-seed2.txt",
+      "sha256": "4a30f42f7c4b8151de46350826fd7bc39c2c56af2f7fb834e55b77a9fbf00af3",
+      "bytes": 2756
+    },
+    {
+      "path": "outputs/ep-sft-unfiltered-seed2.txt",
+      "sha256": "34ff73f965c235a2f8867ef75108c077ecfc7621e8f95c0dea9afbde73137648",
+      "bytes": 2768
+    },
+    {
+      "path": "outputs/epsft/oracle-seed2/adapter.safetensors",
+      "sha256": "bc675d289448bf1b4bd159def2f8173a9492e06538536ddda807b7f0972a08f6",
+      "bytes": 73900048
+    },
+    {
+      "path": "outputs/epsft/oracle-seed2/losses.jsonl",
+      "sha256": "cb5b058f21a8f2bcacc82b2d5a6cd5d169e7b21c545c5d45fed5394a835d9225",
+      "bytes": 3727
+    },
+    {
+      "path": "outputs/epsft/oracle-seed2/train.json",
+      "sha256": "a015bf1ecb172693f20791fc0a07bce2ff5ca6d0c211fdb0c1e088679e69777a",
+      "bytes": 13937
+    },
+    {
+      "path": "outputs/epsft/sample-seed2/episodes.jsonl",
+      "sha256": "2233c49f167f19ee6bd0bfbea560155eb8d9dfa34f83e334ba5eeade4b51c5b9",
+      "bytes": 56781485
+    },
+    {
+      "path": "outputs/epsft/sample-seed2/run.json",
+      "sha256": "2da806a72226f52297be7e00e5692122c4d7c48c06edccf3d58a9944a7e4f727",
+      "bytes": 1160
+    },
+    {
+      "path": "outputs/epsft/sample-seed2/schedule.json",
+      "sha256": "6aee2c49e27c774d2c3811917a3ddd7cd9b90d3e22ad73373afaea0d74046918",
+      "bytes": 27150
+    },
+    {
+      "path": "outputs/epsft/sample-seed2/steps.jsonl",
+      "sha256": "e6f0f6b50c35c6480187c9faeb5b09989ac962efc74fb0f6a3deb4cb1a10a048",
+      "bytes": 41593
+    },
+    {
+      "path": "outputs/epsft/success-seed2-E2/adapter.safetensors",
+      "sha256": "f7be53ebf56fd83ab7ae384a65ed344d895b758c97fa88187f0b30e1a959ade8",
+      "bytes": 73900056
+    },
+    {
+      "path": "outputs/epsft/success-seed2-E2/losses.jsonl",
+      "sha256": "c55102b0839675bf9149d9b844efb9a98998e98084205123aeb342f69082367f",
+      "bytes": 1823
+    },
+    {
+      "path": "outputs/epsft/success-seed2-E2/train.json",
+      "sha256": "e13384a417946eb6877fc8ec85e91dcfabd491de8e9c51176f9015b91b041b44",
+      "bytes": 7765
+    },
+    {
+      "path": "outputs/epsft/success-seed2-E4/adapter.safetensors",
+      "sha256": "5d678bbd7c46b8cdfbbb3dd9df39e73b3f6b342d191437656b8cfeead6539769",
+      "bytes": 73900056
+    },
+    {
+      "path": "outputs/epsft/success-seed2-E4/losses.jsonl",
+      "sha256": "227bd69b9bc2a91d5d81c3fc572f92cf9edce8f11b47f3121b5f6eebf845839e",
+      "bytes": 843
+    },
+    {
+      "path": "outputs/epsft/success-seed2-E4/train.json",
+      "sha256": "46957c88954ab05839b3cc425e9c6e3b21555e5b9a1d02845810a26807eaffda",
+      "bytes": 4512
+    },
+    {
+      "path": "outputs/epsft/success-seed2/adapter.safetensors",
+      "sha256": "001333de86fe854d2fc08373fb45be6d88a3fd6464a408675b900d0937436457",
+      "bytes": 73900048
+    },
+    {
+      "path": "outputs/epsft/success-seed2/losses.jsonl",
+      "sha256": "1025d83e64e3f77c36baf4af4bfb68b8352d5dfd903e94f43c802fa9ea411279",
+      "bytes": 3686
+    },
+    {
+      "path": "outputs/epsft/success-seed2/train.json",
+      "sha256": "7b707b32c7c310814ea52e1bb0a4e084afeb6ca641efa44f1d4cc2b14a8d8070",
+      "bytes": 13897
+    },
+    {
+      "path": "outputs/epsft/unfiltered-seed2/adapter.safetensors",
+      "sha256": "b790a0cd76fa2f29f1aa6a7e4c1c2297c5a5cd21470fad4a29e3359adb27e524",
+      "bytes": 73900056
+    },
+    {
+      "path": "outputs/epsft/unfiltered-seed2/losses.jsonl",
+      "sha256": "0fa43e99d9178903ad1ca4619f0ce3ef5b032151ca38f0d08b0602069f90b475",
+      "bytes": 3666
+    },
+    {
+      "path": "outputs/epsft/unfiltered-seed2/train.json",
+      "sha256": "a88535e8bb5b4af9ba81ea36d670b4b01b38c13a5ca19b9c49f6968d5beed080",
+      "bytes": 13957
+    }
+  ],
+  "not_found": [],
+  "checkpoints": 2,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 15482
+  }
+}

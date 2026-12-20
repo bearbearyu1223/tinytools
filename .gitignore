@@ -18,10 +18,24 @@ outputs/*.err
 lambda.env
 /.lambda/
 /runs/*/log.txt
+# ...except the interrupted post11-seed2-sft's: scripts/rescore_check.py reads its lost scores'
+# reports (checked for secrets: none)
+!/runs/2026-12-13-post11-seed2-sft/log.txt
 
 # quick-mode adapters (a Mac check; tens of MB each)
 /outputs/*-quick/**/adapter.safetensors
 /outputs/*-quick/b0-adapter.safetensors
+/outputs/main-quick/*/adapter.safetensors
+/outputs/main-quick/b0-adapter.safetensors
+/outputs/grpo-quick/*/adapter.safetensors
+/outputs/milestone1-quick/*/adapter.safetensors
+/outputs/kl32check-quick/*/adapter.safetensors
+/outputs/warmup-quick/*/*/adapter.safetensors
+/outputs/epgrpo-quick/*/adapter*.safetensors
+# post 11 warm-up adapters: local only (shas in outputs/warmup-*.txt), except the start (WU4 dose 3), which
+# publishes (D24 (ii)) and ships to Lambda in the commit (LFS)
+/outputs/warmup/*/*/adapter.safetensors
+!/outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors
 /outputs/*-quick/*/checkpoint/
 /outputs/*-quick/*/.checkpoint.*/
 # post 10 seed runs: checkpoints are for resuming only (optimizer.pt ~148 MB); kept on disk
@@ -50,3 +64,78 @@ lambda.env
 /runs/2026-11-23-main/outputs/main/real-seed1-repeat/adapter.safetensors
 /runs/2026-11-24-onetool/outputs/onetool/real-seed*/adapter.safetensors
 /runs/2026-11-25-post10-seed*/outputs/grpo/A-control-seed*/adapter.safetensors
+# post 11: mid-run checkpoint fetches leave a stale checkpoint/ (~222 MB) after a finished run
+/runs/*/outputs/epgrpo/*/checkpoint/
+/runs/*/outputs/m1-epgrpo/*/checkpoint/
+
+# post 11: scripts/gather_post11.sh's links into runs/ (made after cloning, never committed)
+/outputs/epgrpo/
+/outputs/epsft/
+/outputs/epscore/
+# post 11: Mac quick-mode runs (pipeline checks, not results); the quick captures a post cites
+# are tracked and stay so (k0-quick-Qwen2.5-0.5B-Instruct.txt, milestone11-m1-quick.txt, ...)
+/outputs/epgrpo-quick/
+/outputs/m1-quick/
+/outputs/m1-epgrpo-quick/
+/outputs/m1-epsft-quick/
+/outputs/m1-epscore-quick/
+# the quick warm-ups' train.json files (their adapters are ignored above)
+/outputs/warmup-quick/*/*/train.json
+# untracked quick captures, by exact name (a new quick capture is not hidden by these)
+/outputs/ep-grpo-quick-turncap-seed1.txt
+/outputs/ep-grpo-quick-turnpen-seed1.txt
+/outputs/gate-lc0-quick.txt
+/outputs/gate-quick-0.5B-first2-L-episodes.jsonl
+/outputs/gate-quick-0.5B-first2-L-replies-to-label.jsonl
+/outputs/gate-quick-0.5B-first2-L.txt
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first1-L-episodes.jsonl
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first1-L-replies-to-label.jsonl
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first1-L.txt
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first2-L-episodes.jsonl
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first2-L-replies-to-label.jsonl
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first2-LX.txt
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first2-R-episodes.jsonl
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first2-R.txt
+/outputs/gate-quick-0.5B-warmup-firstmove-smoke-3-seed1-first2-X-episodes.jsonl
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-4-idkeyed-episodes-split.txt
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-askretry5-smoke-5-idkeyed-episodes-split.txt
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-askretry5-smoke-5-idkeyed-episodes.jsonl
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-askretry5-smoke-5-idkeyed-replies-to-label.jsonl
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-askretry5-smoke-5-idkeyed.txt
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-askretry5-smokefix-5-idkeyed-episodes-split.txt
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-askretry5-smokefix-5-idkeyed-episodes.jsonl
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-askretry5-smokefix-5-idkeyed-replies-to-label.jsonl
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-askretry5-smokefix-5-idkeyed.txt
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-firstmove-smoke-5-idkeyed-episodes.jsonl
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-firstmove-smoke-5-idkeyed-replies-to-label.jsonl
+/outputs/k0-quick-Qwen2.5-0.5B-Instruct-warmup-firstmove-smoke-5-idkeyed.txt
+/outputs/milestone11-m1-quick.out
+/outputs/probe-after-search-quick-Qwen2.5-0.5B-Instruct-idkeyed-episodes.jsonl
+/outputs/probe-after-search-quick-Qwen2.5-0.5B-Instruct-idkeyed.txt
+/outputs/probe-after-search-quick-Qwen2.5-0.5B-Instruct-warmup-firstmove-smoke-5-idkeyed-episodes.jsonl
+/outputs/probe-after-search-quick-Qwen2.5-0.5B-Instruct-warmup-firstmove-smoke-5-idkeyed.txt
+/outputs/warmup-quick-F1F2-askretry-seed1-dose1-episodes.jsonl
+/outputs/warmup-quick-F1F2-askretry-seed1-dose2-episodes.jsonl
+/outputs/warmup-quick-F1F2-askretry-seed1-smoke-dose2-episodes.jsonl
+/outputs/warmup-quick-F1F2-askretry-seed1-smoke-dose5-episodes.jsonl
+/outputs/warmup-quick-F1F2-askretry-seed1-smoke.txt
+/outputs/warmup-quick-F1F2-askretry5-seed1-smoke-dose2-episodes.jsonl
+/outputs/warmup-quick-F1F2-askretry5-seed1-smoke-dose5-episodes.jsonl
+/outputs/warmup-quick-F1F2-askretry5-seed1-smoke.txt
+/outputs/warmup-quick-F1F2-askretry5-seed1-smokefix-dose2-episodes.jsonl
+/outputs/warmup-quick-F1F2-askretry5-seed1-smokefix-dose5-episodes.jsonl
+/outputs/warmup-quick-F1F2-askretry5-seed1-smokefix.txt
+/outputs/warmup-quick-F1F2-firstmove-seed1-smoke-dose0-episodes.jsonl
+/outputs/warmup-quick-F1F2-firstmove-seed1-smoke-dose10-episodes.jsonl
+/outputs/warmup-quick-F1F2-firstmove-seed1-smoke-dose3-episodes.jsonl
+/outputs/warmup-quick-F1F2-firstmove-seed1-smoke-dose5-episodes.jsonl
+/outputs/warmup-quick-F1F2-firstmove-seed1-smoke.txt
+/outputs/warmup-quick-F1F2-seed1-dose0-episodes.jsonl
+/outputs/warmup-quick-F1F2-seed1-dose2-episodes.jsonl
+/outputs/warmup-quick-F1F2-seed1-dose4-episodes-split.txt
+/outputs/warmup-quick-F1F2-seed1-dose4-episodes.jsonl
+# post 11 Milestone 1 (runs/2026-12-12-post11-milestone1): its sub-runs' adapters and training
+# episodes stay on the laptop (no capture reads them; the masking check and grpo-step read
+# runs/2026-12-11-post11-milestone1-2's lr 3e-5 episodes, in LFS)
+/runs/2026-12-12-post11-milestone1/outputs/m1-*/*/adapter.safetensors
+/runs/2026-12-12-post11-milestone1/outputs/m1-epgrpo/*/episodes.jsonl

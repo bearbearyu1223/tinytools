@@ -2,13 +2,15 @@
 
 Companion project for posts 9-12 of the LLM Architecture Refresh series: teaching a
 small model to call tools (SFT on ToolACE, scored on BFCL), then RL with execution
-rewards. Posts 9 and 10 are published:
-[Teaching a Small Model to Call Tools](https://bearbearyu1223.github.io/posts/llm-architectures-teaching-tool-calls/)
-and [Rewarding Tool Calls](https://bearbearyu1223.github.io/posts/llm-architectures-rewarding-tool-calls/).
+rewards. Posts 9, 10 and 11 are published:
+[Teaching a Small Model to Call Tools](https://bearbearyu1223.github.io/posts/llm-architectures-teaching-tool-calls/),
+[Rewarding Tool Calls](https://bearbearyu1223.github.io/posts/llm-architectures-rewarding-tool-calls/)
+and [Learning Multi-Step Tool Use](https://bearbearyu1223.github.io/posts/llm-architectures-multi-step-tool-use/).
 So far: data, evaluation, the SFT training sets, a batched generation engine, Milestone 0
 (below) with its Lambda runner, post 9's SFT trainer, merged-adapter scoring and report
-(`sft-*`, "Post 9's main run" below), and post 10's GRPO training, scoring and report
-(`grpo-*`, "Post 10" below).
+(`sft-*`, "Post 9's main run" below), post 10's GRPO training, scoring and report
+(`grpo-*`, "Post 10" below), and post 11's GRPO over multi-turn episodes, its SFT arms,
+scoring and report (`ep-*`, "Post 11" below).
 
 ## Quick start
 
@@ -36,6 +38,7 @@ receipts in the posts that each command's output fills.
 | `bfcl-functions` | Functions offered per BFCL item, before and after the dev slice | no |
 | `sft-data --seeds 1,2,3` | The SFT training sets to `data/sft/` (r4a, r4b) | no |
 | `toolace-overlap` | ToolACE (the SFT data) against our test set and BFCL eval: requests found verbatim, our tools by name and by kind, shared names | no |
+| `tasks --workflows` | Post 11's workflows to `data/tasks/workflows-*.jsonl`, with splits and the generator's checks (`outputs/tasks-workflows.txt`) | no |
 
 ### Scoring
 
@@ -112,15 +115,34 @@ All of these read files already in `outputs/`; none loads a model.
 Every `sft-*` command takes `--profile base` for the base arm (0.5B base in quick mode), e.g.
 `uv run tinytools sft-check --profile base --quick`.
 
+### Post 11: SFT vs RL on multi-step tool use
+
+Every arm starts from the warm-up start (WU4 seed 1, dose 3), merged in fp32. One seed's
+schedule of (task, start state) pairs is shared by RL, the control, the samples and
+SFT->RL. `--quick` runs each command on 0.5B at tiny sizes, as a pipeline check.
+
+| Command | What it does | Model |
+|---|---|---|
+| `milestone11 --quick` | Milestone 1, items (0)-(12) in order: item (0) runs on CUDA only and stops the run if it fails; then the gates, yield, lr and G3, SFT epochs, throughput, determinism and resume, the shuffle and L-only runs, the SFT->RL handover, a scoring, the masking check, `ep-report`, and the steps. Writes `outputs/milestone11-m1[-quick].txt` and `.json`, and runs under `outputs/m1[-quick]/` | yes |
+| `ep-grpo --arm rl --seed N` | GRPO over episodes (`--arm control`: rewards shuffled within groups; `--arm sftrl --sft-adapter PATH`: SFT->RL's RL half; `--arm turnpen\|turncap`: the turn-cost follow-up's arms, with `--question-penalty` and `--train-max-turns`). By default saves the E/4 and E/2 adapters for rl, turnpen and turncap. `--deadline-epoch T` stops with a checkpoint (exit 75), and the same command resumes. `--l-only`: every L/R draw is an L | yes |
+| `ep-sample --seed N` | The start sampled on seed N's schedule (the source of SFT-success and SFT-unfiltered) | yes |
+| `ep-sft --arm success\|unfiltered\|oracle --seed N [--budget E/2]` | The SFT arms: distinct successes, a matched random draw, or the oracle's episodes matched per family and start state | yes |
+| `ep-score --arm ARM --seed N [--budget E/4]` | Greedy scoring from R (trained chains, held-out), plus the descriptive L set. A checkpoint is scored on held-out only | yes |
+| `ep-report` | Settings, schedule, training, primaries 1-4 with every difference, the verdict (`epstats.VERDICT_RULES`), the asking guard, the budget curve, descriptive rows and cost | no |
+| `ep-prereg` | Writes `outputs/prereg.json` and `outputs/prereg.txt`, the pre-registration recorded before the main runs; don't rerun (it refuses to overwrite them without `--force`) | no |
+| `episode-view --file F` / `--arm A --seed N` / `--oracle --start L` | One episode turn by turn: each segment's role and tokens, and whether the update trains on it | no |
+| `milestone11 --logprob-ref` / `--logprob-check FILE` | Item (0): the fp32 merge against the exact merge (the pass test), with the log-prob readings beside it | yes |
+
 ### Figures
 
-Both commands draw from the captures and saved files (no model), in light and dark. `--only
-NAME` renders one figure.
+All three commands draw from the captures and saved files (no model), in light and dark.
+`--only NAME` renders one figure.
 
 | Command | Figures |
 |---|---|
 | `figures` | Post 9's, to `figures/`: tool-call-round-trip, two-checks, untrained-outcomes, toolace-funnel, what-sft-trains, sft-effects, group-movements, base-vs-instruct, onetool-rerun, untrained-accuracy, group-shares, tied-rows, delta-training, four-rows, decline-wording, loss-dumbbell |
 | `figures10` | Post 10's 14, from grpo-report, `tasks --onetool` and the runs' saved files (k-compare: the two runs grpo-k3-compare checks): experiment-design, one-group, advantage-steps, execution-match, same-shape, test-set-map, start-calls, verdict-flow, training, mixed-groups, main-result, read-or-flip, stage-two, k-compare. `--out DIR` (default: the post's asset folder in the blog repo) |
+| `figures11` | Post 11's 22, from ep-report, `tasks --workflows`, Milestone 1's captures, the K0 and probe-after-search captures and the runs' saved files, to `figures/post11/` (numbers and alt text to `outputs/figures11-alt.txt`): rollout-loop, grpo-step, episode-masking, episode-shapes, task-map, experiment-design, scripted-help, start-signal, warmup-compare, dose-dial, training, rl-behaviour, main-result, heldout-by-kind, verdict-flow, verdict-path, budget-curve, reward-vs-heldout, turn-cap, recovery, asking, episode-compare. `--out DIR` |
 
 ### GPU runs on Lambda
 
@@ -169,7 +191,14 @@ files are small pointer files, and loading them fails (the tests that read them 
 
 Clone the repo rather than using GitHub's "Download ZIP": the ZIP leaves out `runs/` (marked
 `export-ignore` so the Lambda runner's copy stays small; `docs/lambda-playbook.md`), so it
-has no run receipts and the links in `outputs/grpo/` point nowhere.
+has no run receipts and the links in `outputs/grpo/` point nowhere. Post 11's links,
+`outputs/{epgrpo,epsft,epscore}/`, are not committed: `scripts/gather_post11.sh` makes them.
+
+Post 11's files in Git LFS: the start (`outputs/warmup/F1F2-firstmove-seed1-low/dose-003/`), the
+SFT->RL inputs and seed 2's rescored SFT models (`inputs/post11/`), and in each run's folder the
+RL, control and SFT->RL adapters (RL's also at E/4 and E/2), the SFT arms' adapters, the training
+episodes and the scored episodes (`R.jsonl`); Milestone 1's lr runs and gate episodes; and the
+turn-cost follow-up's run. The LFS download is about 5.3 GB for every post together.
 
 ## Milestone 0: choosing the model
 
@@ -249,6 +278,92 @@ launching (nothing started);
 price, hours, cost, commit, versions, status, whether termination was confirmed), and the fetched
 files under `outputs/` (`milestone0.txt` with the verdict, `milestone0-setup.json`, the replies
 files, `engine-check-quick.txt`, and the data captures). `runs/ledger.csv` gets one row per run.
+
+## Post 11: multi-step tool use, SFT vs RL
+
+The commands and runs behind [post 11](https://bearbearyu1223.github.io/posts/llm-architectures-multi-step-tool-use/); the
+post's "Reproducing the experiment" lists each capture and the command that writes it.
+
+Workflows of several dependent calls (look a record up, then act on it), where the right call
+depends on what the tools return and only a checker reads the final outcome. Every arm starts
+from the warm-up start (WU4: the first-move warm-up, seed 1, dose 3,
+`outputs/warmup/F1F2-firstmove-seed1-low/dose-003/`, in Git LFS), merged in fp32. Per seed, one
+schedule of (task, start state) pairs is shared by RL, the control, the samples and SFT->RL.
+Code: `workflows.py`, `idtools.py`, `idtasks.py` (the tasks and the ID-keyed tools),
+`episodes.py`, `eprun.py`, `eptrain.py` (episodes and their mask), `warmup.py` (the warm-up),
+`gates.py`, `gaterun.py`, `fp32start.py`, `milestone11.py`, `epmilestone.py` (the laptop
+readings and Milestone 1), `epgrpo.py` (GRPO over episodes), `epsft.py`, `epscore.py`,
+`epstats.py` (the verdict rules), `epreport.py`, `epprereg.py`, `epview.py`, `turncost.py` (the
+follow-up), `figures11.py`. The §, D and T references in the code point to the author's working
+plan, which isn't in this repo.
+
+* **The tasks.** `tasks --workflows` (`outputs/tasks-workflows.txt`): training families F1-F5
+  (F1 rename and delete, F2, F3, F4, F5 ask and twin) and held-out chains H1-H4, test only;
+  1,350 test, 200 dev, 5,000 train and a 500-task train-sample, seed 0.
+* **The arms.** `rl`; `control` (rewards shuffled within groups); `sftrl` (SFT->RL: RL from
+  SFT-success at E/2); `success` (SFT on the start's distinct successes, "filter-and-imitate"),
+  `unfiltered` (a matched random draw of the same tries) and `oracle` (scripted demonstrations,
+  matched per family and start state). RL trains E = 70 steps of 16 (task, start) pairs x 8
+  episodes (8,960 tries, lr 3e-5); the SFT arms train 1 epoch at post 9's lr 2e-4, `success` and
+  `unfiltered` on the start's samples of the first E steps (`success` also on the first E/2 and
+  E/4). RL's E/4 and E/2 adapters are saved and scored, beside SFT-success's, for the budget
+  curve.
+* **Commands** (each writes its capture under `outputs/`; `--quick` runs the pipeline on 0.5B,
+  `outputs/*-quick*`, not results):
+  ```
+  uv run tinytools tasks --workflows          # the workflows, splits, generator checks
+  uv run tinytools ep-sample --seed N         # the start on seed N's schedule (SFT's source)
+  uv run tinytools ep-grpo --arm rl --seed N  # also control; sftrl --sft-adapter PATH; turnpen, turncap
+  uv run tinytools ep-sft --arm success --seed N [--budget E/2|E/4]   # also unfiltered, oracle
+  uv run tinytools ep-score --arm ARM --seed N [--budget E/2|E/4]     # greedy: trained, held-out, L
+  uv run tinytools episode-view --arm rl --seed 1                     # one episode, turn by turn
+  scripts/gather_post11.sh                    # link the runs into outputs/{epgrpo,epsft,epscore}
+  uv run tinytools ep-report                  # the verdict, primaries, budget curve, cost (no model)
+  uv run tinytools figures11                  # the post's figures to figures/post11/ (no model);
+                                              # numbers and alt text to outputs/figures11-alt.txt
+  ```
+  The laptop readings: `milestone11 --k0 --turn-tokens 512` (`--k0` alone plays 256 tokens a
+  turn), `--probe-after-search`, `--gate-report`; the start's warm-up: `warmup-train --mix
+  firstmove --tag low --doses 3,5,10` (`warmup-example` prints one training example).
+  `milestone11` with no mode flag is Milestone 1; `milestone11 --quick` runs it on 0.5B
+  (`outputs/milestone11-m1-quick.txt`).
+* **Don't rerun `ep-prereg`** to read the pre-registration: `outputs/prereg.json` and
+  `outputs/prereg.txt` were recorded before the first seed ran, and `ep-prereg` refuses to
+  overwrite them without `--force`.
+* **Captures.** Mac: `outputs/` (`tasks-workflows.txt`, `ep-report.txt`, `prereg.json`,
+  `figures11-alt.txt`, `k0-*.txt`, `probe-after-search-*.txt`, `gate-report.txt`,
+  `post11-turncost-baseline.txt`, `followup-turncost-seed1-*.txt`). A100: each run's folder,
+  `runs/<date>-post11-<experiment>/` (`run.json`, `outputs/ep-*.txt`, and under
+  `outputs/{epgrpo,epsft,epscore}/<label>/` the episodes, steps, adapters and scores);
+  Milestone 1 ran in two parts (`runs/2026-12-11-post11-milestone1-2`, then
+  `runs/2026-12-12-post11-milestone1`, which resumes from it). Some laptop readings ran at older
+  commits, and some dated captures name the author; the post's "Reproducing the experiment"
+  lists both.
+* **Experiments** (`experiments/`, all on one A100 40 GB): `post11-milestone1.toml`;
+  `post11-seed{1,2,3}-{rl,control,sft,sftrl}.toml` (run per seed in that order: `sftrl`
+  reads `inputs/post11/seedN/sftrl-sft-adapter.safetensors` and its `.sha256`, the `sft` run's
+  SFT-success E/2 adapter, committed between the two; see `inputs/post11/README.md`);
+  `post11-seed2-sft-rescore.toml` (rescored seed 2's SFT models after the first run's scores
+  were lost); `followup-turncost-seed1-turnpen.toml` (the question-penalty follow-up; the other
+  five `followup-turncost-*` files were not run). Post 11 cost $78.22 on Lambda, plus $7.35 for
+  the follow-up (`runs/ledger.csv`; `ep-report.txt`, Cost); the runner's cap for post 11 is
+  $145 (`lambda_run.POST_CAPS_USD`).
+* **Rerunning on Lambda.** As post 10's steps: `git lfs install`, clone (not the ZIP),
+  `uv sync`, fill in `lambda.env` from `lambda.env.example`, `scripts/lambda.sh doctor`. Then
+  start your own spend record: the caps are charged from `runs/ledger.csv`, which holds this
+  repo's runs, so every post 11 experiment has already spent most of its cap and a rerun under
+  its name is refused. `git mv runs/ledger.csv runs/ledger-original.csv` and commit; the
+  runner starts a new `runs/ledger.csv`. Then `scripts/lambda.sh run post11-milestone1
+  --approve <USD>` (it resumes from the committed `runs/2026-12-11-post11-milestone1-2`, the
+  one run folder the archive ships), and per seed `post11-seedN-rl`, `-control`, `-sft`,
+  commit the new SFT-success E/2 adapter and its sha256 into `inputs/post11/seedN/`, then
+  `-sftrl`. Edit `RUNS` in `scripts/gather_post11.sh` to your run folders before `ep-report`.
+
+## License
+
+The code is under the MIT license (`LICENSE`). The license covers the code only; model
+weights, adapters derived from Qwen2.5, and datasets (ToolACE, bfcl-eval) keep their own
+licenses.
 
 ## Versions
 

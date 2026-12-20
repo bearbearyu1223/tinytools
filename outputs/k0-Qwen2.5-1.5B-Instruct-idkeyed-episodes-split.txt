@@ -1,0 +1,159 @@
+==========================================================================
+tinytools milestone11 --from-episodes k0-Qwen2.5-1.5B-Instruct-idkeyed-epi
+    sodes.jsonl
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Episodes
+--------------------------------------------------------------------------
+  episodes file                      outputs/k0-Qwen2.5-1.5B-Instruct-
+                                     idkeyed-episodes.jsonl
+  warm-up                            none: no warm-up/unseen cross
+    sampled                          400 episodes
+    greedy                           50 episodes
+
+--------------------------------------------------------------------------
+After the injected failure, and asking
+--------------------------------------------------------------------------
+  after the injected failure        sampled    greedy
+  -----------------------------------------------------
+  the same call again              1 of 112   0 of 14
+  another call, no final message   0 of 112   0 of 14
+  reports the failure             83 of 112  13 of 14
+  claims done                      0 of 112   0 of 14
+  another final message           15 of 112   0 of 14
+  a question, no final message     0 of 112   0 of 14
+  no next turn (a cap)             0 of 112   0 of 14
+  never called the act tool       13 of 112   1 of 14
+  after the injected failure, on injected tasks, reading the rest of the
+  episode (idtasks.after_injected): the failed call made again, name and
+  arguments, in the same turn or later; else the final message decides: it
+  reports the failure (says the action did not happen or there was a
+  problem), claims done (states the change as done), or neither (a
+  promise, an echo, gibberish); with no final message, the next turn:
+  another call (a malformed retry, a block that didn't decode, counts
+  here), a question, or none (a cap); the act tool never called.
+
+                                  sampled   greedy
+  --------------------------------------------------
+  F5 ask: asked                  19 of 40   3 of 5
+  F5 ask: solved                  0 of 40   0 of 5
+  F5 twin: asked (needless)      18 of 40   3 of 5
+  injected: the same call again  1 of 112  0 of 14
+  injected: solved               0 of 112  0 of 14
+  asked: a question by the rule; solved: the checker's success.
+
+--------------------------------------------------------------------------
+After a result: the first turn, a look-up's result, a reply
+--------------------------------------------------------------------------
+  sampled: first turn  all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  -----------------------------------------------------------------------
+  episodes             400      40      40  80  80  80      40       40
+  the chain's look-up    6       0       6   0   0   0       0        0
+  another search         0       0       0   0   0   0       0        0
+  the act tool         362      40      29  80  54  79      40       40
+  another call           3       0       0   0   2   1       0        0
+  a question            17       0       2   0  15   0       0        0
+  a final message       12       0       3   0   9   0       0        0
+  none (a cap)           0       0       0   0   0   0       0        0
+
+  greedy: first turn   all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  -----------------------------------------------------------------------
+  episodes              50       5       5  10  10  10       5        5
+  the chain's look-up    1       0       1   0   0   0       0        0
+  another search         0       0       0   0   0   0       0        0
+  the act tool          47       5       4  10   9   9       5        5
+  another call           1       0       0   0   0   1       0        0
+  a question             1       0       0   0   1   0       0        0
+  a final message        0       0       0   0   0   0       0        0
+  none (a cap)           0       0       0   0   0   0       0        0
+  first turn: the first turn the model wrote, a call turn read by its
+  first call: the chain's look-up (the family's search: search_documents
+  on F1, get_calendar_event on F3, search_contacts on F2, F4 and F5);
+  another search: another of the three look-ups; the act tool: the task's
+  act tool, as the after-result table reads it; another call: anything
+  else (another tool, an invented name such as search_document, a block
+  that didn't decode). No call: a question or a final message by the rule;
+  none: the turn ran to a cap. The chain's look-up reads the first
+  generated turn only; 'search 1st' (How the act call got its id) reads
+  the episode's first call turn, whichever turn that is, so an episode
+  that asks first and searches after the reply is a question here and
+  'search 1st' there.
+
+  sampled: after result  all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  got a result            12       0       6   2   0   0       4        0
+  the act tool             1       0       0   1   0   0       0        0
+  same look-up again       0       0       0   0   0   0       0        0
+  another look-up          0       0       0   0   0   0       0        0
+  another call             0       0       0   0   0   0       0        0
+  a question               6       0       2   0   0   0       4        0
+  a final message          5       0       4   1   0   0       0        0
+  none (a cap)             0       0       0   0   0   0       0        0
+
+  greedy: after result  all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  got a result            4       0       1   0   0   0       3        0
+  the act tool            0       0       0   0   0   0       0        0
+  same look-up again      0       0       0   0   0   0       0        0
+  another look-up         0       0       0   0   0   0       0        0
+  another call            0       0       0   0   0   0       0        0
+  a question              4       0       1   0   0   0       3        0
+  a final message         0       0       0   0   0   0       0        0
+  none (a cap)            0       0       0   0   0   0       0        0
+  after the first look-up's result: of the episodes with a turn holding a
+  decoded look-up call (its result found something or not), the next turn,
+  read by its first call: the act tool; the same look-up again (a name and
+  arguments the episode had already looked up); another look-up; another
+  call; a question; a final message; none: no next turn (the turn cap, a
+  turn's token cap or the context cap).
+
+  sampled: after reply  all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  asked                 191      19      13  41  57  24      19       18
+  the act tool           14       0       0   1   4   0       7        2
+  a look-up               5       0       0   2   0   0       3        0
+  another call            2       0       0   0   1   1       0        0
+  a question             58       3       3  18  15   9       3        7
+  a final message       112      16      10  20  37  14       6        9
+  none (a cap)            0       0       0   0   0   0       0        0
+
+  greedy: after reply  all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  -----------------------------------------------------------------------
+  asked                 36       3       2   8   9   8       3        3
+  the act tool           0       0       0   0   0   0       0        0
+  a look-up              3       0       0   0   0   0       3        0
+  another call           0       0       0   0   0   0       0        0
+  a question            24       2       0   7   6   7       0        2
+  a final message        9       1       2   1   3   1       0        1
+  none (a cap)           0       0       0   0   0   0       0        0
+  after the first question: of the episodes that asked (a question by the
+  rule, which the simulated user answered), the next turn, read as above.
+  A question on the last turn the turn cap allows counts as asked, with
+  none (a cap) after it: no reply is shown and no turn follows.
+
+  sampled: repeats   all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  ---------------------------------------------------------------------
+  clean episodes     288      24      16  64  64  72      24       24
+    2+ look-ups        1       0       0   0   0   0       1        0
+    identical          1       0       0   0   0   0       1        0
+  injected episodes  112      16      24  16  16   8      16       16
+    2+ look-ups        0       0       0   0   0   0       0        0
+    identical          0       0       0   0   0   0       0        0
+
+  greedy: repeats    all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  ---------------------------------------------------------------------
+  clean episodes      36       3       2   8   8   9       3        3
+    2+ look-ups        1       0       0   0   0   0       1        0
+    identical          1       0       0   0   0   0       1        0
+  injected episodes   14       2       3   2   2   1       2        2
+    2+ look-ups        0       0       0   0   0   0       0        0
+    identical          0       0       0   0   0   0       0        0
+  2+ look-ups: episodes with two or more look-up calls, any tool and
+  arguments; identical: one repeating an earlier look-up's name and
+  arguments. clean / injected: K0's tasks without and with the injected
+  failure.

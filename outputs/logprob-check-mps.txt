@@ -1,0 +1,55 @@
+==========================================================================
+tinytools milestone11 --logprob-check
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Milestone 1 item (0): the start's log-probs against the laptop
+--------------------------------------------------------------------------
+  reference                          logprob-ref.json (mps, float32, torch
+                                     2.13.0)
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  start adapter                      outputs/warmup/F1F2-firstmove-seed1-
+                                     low/dose-003/adapter.safetensors,
+                                     sha256 33061470823c
+  this run                           mps (Apple arm64), torch 2.13.0
+    fp32 matmuls                     mps: no TF32 setting
+    determinism                      not set on mps (the CUDA flags only)
+  episodes                           20 (the reference's token ids)
+  merged fp32 weights = laptop's     yes (sha256 a23f1a1514d0, laptop
+                                     a23f1a1514d0)
+    vs exact merge, here             max |M - exact| 3.0e-08, 6,722,834 of
+                                     1,310,195,712 differ, kept 1.0000
+    vs exact merge, laptop           max |M - exact| 3.0e-08, 6,722,834 of
+                                     1,310,195,712 differ, kept 1.0000
+  exact merge: W + (alpha / r) BA summed in float64, rounded once to
+  float32. A sha256 'no' is summation order alone (another CPU BLAS sums
+  B@A in another order) when both sides sit within float32 rounding of the
+  exact merge (max |M - exact| of order 1e-8, as the laptop's) and keep
+  1.0000; then the two machines' weights differ by at most the sum of the
+  two maxima.
+
+  model pair                tokens  mean |d|  2x noise  slope  (1)  (2)
+  -----------------------------------------------------------------------
+  fp32 start                 1,902  0.00e+00  0.00e+00  1.000  yes  yes
+  bf16 merge (contrast)      1,902  4.13e-02  4.17e-02  0.929  yes   no
+  bf16 merge, fp32 compute   1,902  3.35e-02  0.00e+00  0.916   no   no
+  mps vs the laptop, on the assistant tokens. mean |d|: the start's mean
+  absolute per-token log-prob difference from the laptop's fp32 start;
+  noise: the cold model's, the same tokens. (1) mean |d| <= 2x noise; (2)
+  slope >= 0.95: the warm-up's shift (start minus cold, per token)
+  regressed on the laptop's, least squares with an intercept.
+  bf16 merge (contrast): the start merged into bf16 weights and run in
+  bf16, its shift against the bf16 cold model and its noise the bf16 cold
+  model's: the path the plan replaced, expected to fail (2). bf16 merge,
+  fp32 compute: the same bf16-merged weights run in float32 as the fp32
+  rows run, its shift and noise against the fp32 cold model: what the
+  merge alone loses, against fp32's own kernel noise (the laptop's
+  reference prints its slope). The pass line reads the fp32 start only.
+  item (0)                           PASS
+  Run on mps: a dry run of the check, not Milestone 1's reading (that runs
+  on CUDA).
+  wall                               135 s

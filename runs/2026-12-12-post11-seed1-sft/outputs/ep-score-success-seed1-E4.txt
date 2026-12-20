@@ -1,0 +1,33 @@
+==========================================================================
+tinytools ep-score (success-seed1-E4)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  arm                                success, seed 1, budget E/4
+  merged                             dose-003/adapter.safetensors, sha256
+                                     33061470823c
+  then merged                        success-seed1-E4/adapter.safetensors,
+                                     sha256 8b0bde4c5e5d
+  device, matmuls                    cuda, TF32 matmuls on
+  decoding                           greedy, one episode per task, 512 tok
+    ens a turn
+  sets                               from R: 600 tasks
+  H1-H4 are played under the ID-keyed tools (D26 (a)): H1 is documents ->
+  share, workspace contact, H3's chain on a contact named in full.
+
+--------------------------------------------------------------------------
+Success per kind
+--------------------------------------------------------------------------
+  kind  from  success  tasks
+  ----------------------------
+  H1       R        2    150
+  H2       R        0    150
+  H3       R        0    150
+  H4       R        0    150
+  wall                               R 367 s

@@ -63,3 +63,126 @@ runs/2026-11-23-base-2/outputs/base/real-seed1-repeat export-ignore
 runs/2026-11-23-base-2/outputs/base/setup.json export-ignore
 runs/2026-11-23-base-2/outputs/base/untrained export-ignore
 runs/2026-11-23-base-2/outputs/base/untrained-gen-seed1 export-ignore
+outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1/g3-lr1e-5.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1/g3-lr3e-5.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-L-episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-R-episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-X-episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1-epgrpo/rl-seed1-lr3e-5/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1-epgrpo/rl-seed1-lr3e-5/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1-epgrpo/rl-seed1-lr1e-5/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-11-post11-milestone1-2/outputs/m1-epgrpo/rl-seed1-lr1e-5/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-rl/outputs/epgrpo/rl-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-rl/outputs/epgrpo/rl-seed1/adapter-step-035.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-rl/outputs/epgrpo/rl-seed1/adapter-step-017.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-rl/outputs/epgrpo/rl-seed1/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-rl/outputs/epscore/rl-seed1-E4/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-rl/outputs/epscore/rl-seed1/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-rl/outputs/epscore/rl-seed1-E2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-control-2/outputs/epgrpo/control-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-control-2/outputs/epgrpo/control-seed1/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-control-2/outputs/epscore/control-seed1/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epscore/success-seed1-E2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epscore/success-seed1-E4/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epscore/success-seed1/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epscore/oracle-seed1/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epscore/unfiltered-seed1/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epscore/start/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epsft/oracle-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epsft/unfiltered-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epsft/success-seed1-E2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epsft/sample-seed1/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epsft/success-seed1-E4/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-12-post11-seed1-sft/outputs/epsft/success-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+inputs/post11/seed1/sftrl-sft-adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed1-sftrl/outputs/epgrpo/sftrl-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed1-sftrl/outputs/epgrpo/sftrl-seed1/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed1-sftrl/outputs/epscore/sftrl-seed1/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-rl/outputs/epgrpo/rl-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-rl/outputs/epgrpo/rl-seed2/adapter-step-035.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-rl/outputs/epgrpo/rl-seed2/adapter-step-017.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-rl/outputs/epgrpo/rl-seed2/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-rl/outputs/epscore/rl-seed2-E4/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-rl/outputs/epscore/rl-seed2-E2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-rl/outputs/epscore/rl-seed2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-control/outputs/epgrpo/control-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-control/outputs/epgrpo/control-seed2/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-control/outputs/epscore/control-seed2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft/outputs/epsft/sample-seed2/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft/outputs/epsft/success-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft/outputs/epsft/success-seed2-E2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft/outputs/epsft/success-seed2-E4/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft/outputs/epsft/unfiltered-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft/outputs/epsft/oracle-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+inputs/post11/seed2/sft-rescore/success-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+inputs/post11/seed2/sft-rescore/success-seed2-E4/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+inputs/post11/seed2/sft-rescore/success-seed2-E2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+inputs/post11/seed2/sft-rescore/unfiltered-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+inputs/post11/seed2/sft-rescore/oracle-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+inputs/post11/seed2/sftrl-sft-adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+# post11-seed2-sft-rescore shipped these (82a3bf6); keep them out of later archives (about 350 MB). Remove this line to relaunch that experiment.
+inputs/post11/seed2/sft-rescore/** export-ignore
+runs/2026-12-13-post11-seed2-sft-rescore/outputs/epscore/success-seed2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft-rescore/outputs/epscore/success-seed2-E2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft-rescore/outputs/epscore/success-seed2-E4/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft-rescore/outputs/epscore/unfiltered-seed2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sft-rescore/outputs/epscore/oracle-seed2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sftrl/outputs/epgrpo/sftrl-seed2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sftrl/outputs/epgrpo/sftrl-seed2/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed2-sftrl/outputs/epscore/sftrl-seed2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-rl/outputs/epgrpo/rl-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-rl/outputs/epgrpo/rl-seed3/adapter-step-035.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-rl/outputs/epgrpo/rl-seed3/adapter-step-017.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-rl/outputs/epgrpo/rl-seed3/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-rl/outputs/epscore/rl-seed3-E2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-rl/outputs/epscore/rl-seed3-E4/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-rl/outputs/epscore/rl-seed3/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-control/outputs/epgrpo/control-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-control/outputs/epgrpo/control-seed3/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-13-post11-seed3-control/outputs/epscore/control-seed3/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epscore/oracle-seed3/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epscore/success-seed3-E2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epscore/success-seed3-E4/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epscore/success-seed3/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epscore/unfiltered-seed3/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epsft/oracle-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epsft/sample-seed3/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epsft/success-seed3-E2/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epsft/success-seed3-E4/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epsft/success-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sft/outputs/epsft/unfiltered-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+inputs/post11/seed3/sftrl-sft-adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sftrl/outputs/epgrpo/sftrl-seed3/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sftrl/outputs/epgrpo/sftrl-seed3/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-post11-seed3-sftrl/outputs/epscore/sftrl-seed3/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-followup-turncost-seed1-turnpen/outputs/epgrpo/turnpen-seed1/adapter-step-017.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-followup-turncost-seed1-turnpen/outputs/epgrpo/turnpen-seed1/adapter-step-035.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-followup-turncost-seed1-turnpen/outputs/epgrpo/turnpen-seed1/adapter.safetensors filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-followup-turncost-seed1-turnpen/outputs/epgrpo/turnpen-seed1/episodes.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-followup-turncost-seed1-turnpen/outputs/epscore/turnpen-seed1-E2/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-followup-turncost-seed1-turnpen/outputs/epscore/turnpen-seed1-E4/R.jsonl filter=lfs diff=lfs merge=lfs -text
+runs/2026-12-14-followup-turncost-seed1-turnpen/outputs/epscore/turnpen-seed1/R.jsonl filter=lfs diff=lfs merge=lfs -text
+# guard: any adapter committed under runs/ goes to LFS, even one not listed above
+runs/**/adapter*.safetensors filter=lfs diff=lfs merge=lfs -text
+
+# Post 11's runs stay on the laptop too, each listed, except Milestone 1's first part, whose outputs/
+# post11-milestone1 resumes from (--resume-from); only its run.json is left out.
+runs/2026-12-11-post11-milestone1 export-ignore
+runs/2026-12-12-post11-milestone1 export-ignore
+runs/2026-12-12-post11-seed1-control-2 export-ignore
+runs/2026-12-12-post11-seed1-control export-ignore
+runs/2026-12-12-post11-seed1-rl export-ignore
+runs/2026-12-12-post11-seed1-sft export-ignore
+runs/2026-12-13-post11-seed1-sftrl export-ignore
+runs/2026-12-13-post11-seed2-control export-ignore
+runs/2026-12-13-post11-seed2-rl export-ignore
+runs/2026-12-13-post11-seed2-sft-rescore export-ignore
+runs/2026-12-13-post11-seed2-sft export-ignore
+runs/2026-12-13-post11-seed2-sftrl export-ignore
+runs/2026-12-13-post11-seed3-control export-ignore
+runs/2026-12-13-post11-seed3-rl export-ignore
+runs/2026-12-14-followup-turncost-seed1-turnpen export-ignore
+runs/2026-12-14-post11-seed3-sft export-ignore
+runs/2026-12-14-post11-seed3-sftrl export-ignore
+runs/2026-12-11-post11-milestone1-2/run.json export-ignore

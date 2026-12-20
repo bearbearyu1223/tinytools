@@ -3,6 +3,7 @@ name = "tinytools"
 version = "0.1.0"
 description = "Teaching a small model to call tools, then RL with execution rewards: companion project for posts 9-12 of the LLM Architecture Refresh series"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11,<3.13"
 
 # torch and transformers are pinned to the versions tinyvlm (post 7) uses, so

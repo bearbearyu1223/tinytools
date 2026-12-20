@@ -1,0 +1,76 @@
+{
+  "label": "rl-seed1-bf16timing",
+  "arm": "rl",
+  "seed": 1,
+  "quick": false,
+  "settings": {
+    "group": 8,
+    "tasks": 16,
+    "steps": 5,
+    "lr": 3e-05,
+    "clip": 0.2,
+    "beta": 0.04,
+    "inner_steps": 1,
+    "temperature": 1.0,
+    "turn_tokens": 512,
+    "context_cap": 2048,
+    "max_turns": 6,
+    "rank": 16,
+    "alpha": 32.0,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08,
+    "weight_decay": 0.0,
+    "token_budget": 2048
+  },
+  "schedule_sha256": "8f0a3955f536dae6a253e0f4757dadc63ada2973e17d06b5f5a2ccb5b954f34e",
+  "gate_tasks_in_schedule": 0,
+  "l_only": false,
+  "first_step": 0,
+  "steps_run": 5,
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "merged": [
+    {
+      "path": "/home/ubuntu/tinytools/outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors",
+      "sha256": "33061470823c1e539af34f50c9c2d971adc51357b8baa71e2b11d8bf1b8eaf57",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "warmup",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    }
+  ],
+  "sft_adapter": null,
+  "kept": [
+    {
+      "dtype": "float32",
+      "modules": 196,
+      "elements": 1310195712,
+      "changed": 1310159340,
+      "kept": 1.0000000001147613
+    },
+    {
+      "dtype": "bfloat16",
+      "modules": 196,
+      "elements": 1310195712,
+      "changed": 339035430,
+      "kept": 0.6389444033357259
+    }
+  ],
+  "reference_sha256": "1ea07b416ea2d882c4b427a9ac15595343e8beea4408c8fe7fb3dd6a11a807da",
+  "init_sha256": "48473f756c69945a0c8cac00788d9d4ed2561866f89ce36023fab8a87f00bffc",
+  "adapter_sha256": "6cf9e8fc85d31258ed8f8654076652862faaba432515fda64305918c357f0bd9",
+  "device": "cuda",
+  "dtype": "bfloat16",
+  "matmul": "TF32 matmuls off",
+  "seconds": 463.27546181499997,
+  "gen_seconds": 375.0583465349996,
+  "update_seconds": 84.0677964800002,
+  "memory_bytes": 11214442496,
+  "determinism_note": "",
+  "save_at": [],
+  "tag": "bf16timing",
+  "resumed_after": null
+}

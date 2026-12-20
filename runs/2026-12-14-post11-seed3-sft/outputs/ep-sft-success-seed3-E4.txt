@@ -1,0 +1,60 @@
+==========================================================================
+tinytools ep-sft (success-seed3-E4)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Settings (fixed before the run)
+--------------------------------------------------------------------------
+  run                                success-seed3-E4
+  arm                                SFT-success, budget E/4
+    samples                          outputs/epsft/sample-seed3
+    steps                            17
+    of                               70
+    episodes                         2176
+    finished                         yes
+    schedule_sha256                  419a8d73eac5eefcead0c410c98d26f5c9421
+                                     9e7affa0ed7a4ba0f9a19bf9a5d
+    episodes_sha256                  79ae1cd2c7f35b12
+  rows                               135
+  tokens, tokens trained             123,378, 18,465
+  oracle turns as context            94 of 535 assistant turns (17.6%),
+                                     prefilled, masked
+  epochs, rows a step                1, 16
+  optimizer steps                    9, warmup 1
+  optimizer                          AdamW lr 0.0002 cosine, betas
+                                     0.9/0.999, wd 0
+  new LoRA                           r16, alpha 32, every layer, fp32; A
+                                     init a62006e6da7b2e35
+  scored tokens                      assistant turns only; prompt, tool
+                                     results, user replies and prefilled
+                                     turns masked
+  start                              Qwen/Qwen2.5-1.5B-Instruct + dose-003
+                                     (sha256 33061470823c), fp32, merged
+                                     on the CPU
+  device, matmuls                    cuda, TF32 matmuls on
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+
+  family   L  X   R  all
+  ------------------------
+  F1      27  1  11   39
+  F2      17  0  23   40
+  F3       4  2   0    6
+  F4      30  1   2   33
+  F5       8  0   9   17
+  Rows per family and start state.
+
+--------------------------------------------------------------------------
+Training
+--------------------------------------------------------------------------
+  step    loss
+  --------------
+  1     0.4888
+  2     0.3708
+  9     0.4469
+  run directory                      outputs/epsft/success-seed3-E4
+  wall                               0.5 min

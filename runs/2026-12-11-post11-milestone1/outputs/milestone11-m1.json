@@ -1,0 +1,22 @@
+{
+  "quick": false,
+  "parts": {
+    "(0) item (0): the fp32 merge on CUDA": {
+      "status": "pass"
+    },
+    "(0b) preflight: one worst-case update": {
+      "status": "stopped",
+      "why": "the preflight ran out of memory: CUDA out of memory. Tried to allocate 280.00 MiB. GPU 0 has a total capacity of 39.49 GiB of which 101.56 MiB is free. Including non-PyTorch memory, this process has 39.39 GiB memory in use. Of the al",
+      "settings": "128 episodes (16 groups x G = 8), 6 turns x 512 tokens, context cap 2048, token budget 8192 (4 rows a micro-batch at the cap), engine batch 64, LoRA rank 16, fp32",
+      "rows": 128,
+      "tokens": 2048,
+      "scored": 2047,
+      "seconds": 0.4227519670000106,
+      "bytes": 41681861632,
+      "token_budget": 8192,
+      "measure": "peak memory (allocated)",
+      "oom": "CUDA out of memory. Tried to allocate 280.00 MiB. GPU 0 has a total capacity of 39.49 GiB of which 101.56 MiB is free. Including non-PyTorch memory, this process has 39.39 GiB memory in use. Of the al"
+    }
+  },
+  "stopped": null
+}

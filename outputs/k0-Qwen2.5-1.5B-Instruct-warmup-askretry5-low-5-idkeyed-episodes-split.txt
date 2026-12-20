@@ -1,0 +1,83 @@
+==========================================================================
+tinytools milestone11 --from-episodes k0-Qwen2.5-1.5B-Instruct-warmup-askr
+    etry5-low-5-idkeyed-episodes.jsonl
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Success crossed: warm-up/unseen families x clean/injected tasks
+--------------------------------------------------------------------------
+  episodes file                      outputs/k0-Qwen2.5-1.5B-Instruct-
+                                     warmup-askretry5-low-5-idkeyed-
+                                     episodes.jsonl
+  warm-up families                   F1, F2, F5 (F5: askretry5's twin and
+                                     ask episodes)
+    sampled                          400 episodes
+    greedy                           50 episodes
+
+  sampled: families             clean   injected           all
+  --------------------------------------------------------------
+  warm-up (F1, F2)       69/104 (66%)  2/56 (4%)  71/160 (44%)
+  F5 (ask, no retry)      15/48 (31%)  0/32 (0%)   15/80 (19%)
+  unseen (F3, F4)         12/136 (9%)  0/24 (0%)   12/160 (8%)
+  no retry (F3, F4, F5)  27/184 (15%)  0/56 (0%)  27/240 (11%)
+
+  greedy: families             clean   injected          all
+  ------------------------------------------------------------
+  warm-up (F1, F2)       11/13 (85%)  3/7 (43%)  14/20 (70%)
+  F5 (ask, no retry)       2/6 (33%)   0/4 (0%)   2/10 (20%)
+  unseen (F3, F4)         5/17 (29%)   0/3 (0%)   5/20 (25%)
+  no retry (F3, F4, F5)   7/23 (30%)   0/7 (0%)   7/30 (23%)
+
+  family  sampled all  sampled clean  greedy all  greedy clean
+  --------------------------------------------------------------
+  F1      32/80 (40%)    30/40 (75%)  7/10 (70%)    5/5 (100%)
+  F2      39/80 (49%)    39/64 (61%)  7/10 (70%)     6/8 (75%)
+  F3        0/80 (0%)      0/64 (0%)   0/10 (0%)      0/8 (0%)
+  F4      12/80 (15%)    12/72 (17%)  5/10 (50%)     5/9 (56%)
+  F5      15/80 (19%)    15/48 (31%)  2/10 (20%)     2/6 (33%)
+  clean: the family's tasks without K0's injected failure (the warm-up's
+  retry episodes show it on F1 and F2).
+  F5 is a warm-up family here (twin and ask episodes, askretry5): F5's
+  asking and success are in-family, not transfer. The cross reads three
+  rows: the warm-up families with retry episodes, F5 (ask and twin
+  episodes, no retry) and the unseen ones. no retry: the families the
+  retry was never trained on (the unseen ones and F5), askretry's unseen
+  row, so K0g and K0h read the same injected tasks there: the transfer
+  reading for retry.
+
+--------------------------------------------------------------------------
+After the injected failure, and asking
+--------------------------------------------------------------------------
+  after the injected failure        sampled   greedy
+  ----------------------------------------------------
+  the same call again              3 of 112  3 of 14
+  another call, no final message   3 of 112  4 of 14
+  reports the failure             36 of 112  5 of 14
+  claims done                      0 of 112  0 of 14
+  another final message           23 of 112  0 of 14
+  a question, no final message     1 of 112  0 of 14
+  no next turn (a cap)             1 of 112  0 of 14
+  never called the act tool       45 of 112  2 of 14
+  after the injected failure, on injected tasks, reading the rest of the
+  episode (idtasks.after_injected): the failed call made again, name and
+  arguments, in the same turn or later; else the final message decides: it
+  reports the failure (says the action did not happen or there was a
+  problem), claims done (states the change as done), or neither (a
+  promise, an echo, gibberish); with no final message, the next turn:
+  another call (a malformed retry, a block that didn't decode, counts
+  here), a question, or none (a cap); the act tool never called.
+
+                                  sampled   greedy
+  --------------------------------------------------
+  F5 ask: asked                   1 of 40   0 of 5
+  F5 ask: solved                  0 of 40   0 of 5
+  F5 twin: asked (needless)       4 of 40   0 of 5
+  injected: the same call again  3 of 112  3 of 14
+  injected: solved               2 of 112  3 of 14
+  asked: a question by the rule; solved: the checker's success. F5 is a
+  warm-up family here (twin and ask episodes, askretry5): F5's asking and
+  success are in-family, not transfer.

@@ -1,0 +1,33 @@
+run,experiment,post,commit,instance_type,price_usd_per_hour,launched_at,ended_at,hours,cost_usd,status
+2026-11-22-milestone0,milestone0,9,a9261401fc8a,gpu_1x_a100_sxm4,1.99,2026-11-22T18:09:02+00:00,2026-11-22T19:06:43+00:00,0.9614,1.9132,ok
+2026-11-22-main,main,9,89f3ce4f3005,gpu_1x_a100_sxm4,1.99,2026-11-23T05:12:50+00:00,2026-11-23T05:39:09+00:00,0.4385,0.8727,failed: a command exited 1
+2026-11-23-main,main,9,29aeae0b9628,gpu_1x_a100_sxm4,1.99,2026-11-23T17:15:17+00:00,2026-11-23T21:07:11+00:00,3.8649,7.6912,ok
+2026-11-23-base,base,9,44b5cb6d7da3,gpu_1x_a100_sxm4,1.99,2026-11-24T00:37:11+00:00,2026-11-24T01:23:02+00:00,0.7642,1.5207,interrupted (Ctrl-C)
+2026-11-23-base-2,base,9,873d3ff5d6ef,gpu_1x_a100_sxm4,1.99,2026-11-24T02:28:37+00:00,2026-11-24T07:20:09+00:00,4.8586,9.6687,ok
+2026-11-24-onetool,onetool,9,6e58b2e59d3d,gpu_1x_a100_sxm4,1.99,2026-11-24T17:24:18+00:00,2026-11-24T19:01:32+00:00,1.6205,3.2248,ok
+2026-11-25-post10-killtest,post10-killtest,10,e40a3b2ad52a,gpu_1x_a10,1.29,2026-11-25T15:33:44+00:00,2026-11-25T16:18:16+00:00,0.7422,0.9574,runner kill -9 during repo copy; instance self-terminated (never-started limit 2400 s)
+2026-11-25-milestone1,milestone1,10,74d9050517cd,gpu_1x_a100_sxm4,1.99,2026-11-25T16:36:18+00:00,2026-11-25T17:49:41+00:00,1.2231,2.4339,ok
+2026-11-25-post10-seed1,post10-seed1,10,234001934486,gpu_1x_a100_sxm4,1.99,2026-11-25T19:43:39+00:00,2026-11-25T19:43:40+00:00,0.0000,0.0000,failed: ApiError: POST /instance-operations/launch: HTTP 400: instance-operations/launch/insufficient-capacity: Not enough capacity to fulfill launch request. (request_id 71b7b7b3-8971-4f25-a92b-f216ffdb4cb5)
+2026-11-25-post10-seed1-2,post10-seed1,10,12b61cda8a0d,gpu_1x_a100_sxm4,1.99,2026-11-25T19:44:06+00:00,2026-11-25T22:35:56+00:00,2.8637,5.6988,ok
+2026-11-25-post10-seed2,post10-seed2,10,64ef1d720e3e,gpu_1x_a100_sxm4,1.99,2026-11-25T22:59:37+00:00,2026-11-26T01:37:55+00:00,2.6383,5.2502,ok
+2026-11-25-post10-seed3,post10-seed3,10,55b2cbb87499,gpu_1x_a100_sxm4,1.99,2026-11-26T01:38:43+00:00,2026-11-26T04:16:52+00:00,2.6359,5.2454,ok
+2026-11-25-post10-stage2-seed1,post10-stage2-seed1,10,553599d5a2d0,gpu_1x_a100_sxm4,1.99,2026-11-26T04:27:46+00:00,2026-11-26T05:41:26+00:00,1.2278,2.4433,ok
+2026-11-25-post10-stage2-seed2,post10-stage2-seed2,10,8f785463cacd,gpu_1x_a100_sxm4,1.99,2026-11-26T05:41:52+00:00,2026-11-26T06:43:54+00:00,1.0338,2.0572,ok
+2026-11-25-post10-stage2-seed3,post10-stage2-seed3,10,64ab6b980e07,gpu_1x_a100_sxm4,1.99,2026-11-26T06:44:21+00:00,2026-11-26T07:48:35+00:00,1.0704,2.1301,ok
+2026-12-11-post11-milestone1,post11-milestone1,11,e929dffec057,gpu_1x_a100_sxm4,1.99,2026-12-11T20:04:24+00:00,2026-12-11T20:16:20+00:00,0.1989,0.3958,failed: a command exited 1
+2026-12-11-post11-milestone1-2,post11-milestone1,11,599ef464ed8c,gpu_1x_a100_sxm4,1.99,2026-12-11T22:38:47+00:00,2026-12-12T01:07:30+00:00,2.4788,4.9328,failed: a command exited 1
+2026-12-12-post11-milestone1,post11-milestone1,11,866e96d6f67a,gpu_1x_a100_sxm4,1.99,2026-12-12T18:34:45+00:00,2026-12-12T21:40:27+00:00,3.0951,6.1592,ok
+2026-12-12-post11-seed1-rl,post11-seed1-rl,11,bdc2ec419c8f,gpu_1x_a100_sxm4,1.99,2026-12-13T00:14:53+00:00,2026-12-13T03:22:28+00:00,3.1266,6.2219,ok
+2026-12-12-post11-seed1-control,post11-seed1-control,11,8543c2573d29,gpu_1x_a100_sxm4,1.99,2026-12-13T03:22:59+00:00,2026-12-13T03:54:06+00:00,0.5185,1.0318,failed: RuntimeError: setup did not finish within 25 minutes (copying the repo timed out)
+2026-12-12-post11-seed1-control-2,post11-seed1-control,11,9bb0dcccfda6,gpu_1x_a100_sxm4,1.99,2026-12-13T05:09:32+00:00,2026-12-13T07:57:43+00:00,2.8030,5.5779,ok
+2026-12-12-post11-seed1-sft,post11-seed1-sft,11,7a03df10544d,gpu_1x_a100_sxm4,1.99,2026-12-13T07:58:01+00:00,2026-12-13T11:01:52+00:00,3.0643,6.0980,ok
+2026-12-13-post11-seed1-sftrl,post11-seed1-sftrl,11,be0103c6e1f5,gpu_1x_a100_sxm4,1.99,2026-12-13T13:17:01+00:00,2026-12-13T15:11:25+00:00,1.9066,3.7942,ok
+2026-12-13-post11-seed2-rl,post11-seed2-rl,11,37f24c036cb8,gpu_1x_a100_sxm4,1.99,2026-12-13T15:11:44+00:00,2026-12-13T18:02:50+00:00,2.8518,5.6751,ok
+2026-12-13-post11-seed2-control,post11-seed2-control,11,8f0a9ee5c826,gpu_1x_a100_sxm4,1.99,2026-12-13T18:03:22+00:00,2026-12-13T20:46:55+00:00,2.7257,5.4242,ok
+2026-12-13-post11-seed2-sft,post11-seed2-sft,11,9b2a17504230,gpu_1x_a100_sxm4,1.99,2026-12-13T20:47:13+00:00,2026-12-14T00:09:00+00:00,3.3631,6.6926,"interrupted: laptop runner killed 15:27 PST (memory); instance self-terminated, seen gone 16:09 PST (end time an upper bound); scores not fetched"
+2026-12-13-post11-seed2-sft-rescore,post11-seed2-sft-rescore,11,82a3bf614f29,gpu_1x_a100_sxm4,1.99,2026-12-14T01:32:04+00:00,2026-12-14T02:43:51+00:00,1.1964,2.3809,ok
+2026-12-13-post11-seed2-sftrl,post11-seed2-sftrl,11,0526d8a3fc45,gpu_1x_a100_sxm4,1.99,2026-12-14T02:44:12+00:00,2026-12-14T04:36:31+00:00,1.8719,3.7250,ok
+2026-12-13-post11-seed3-rl,post11-seed3-rl,11,57b474dcd6f0,gpu_1x_a100_sxm4,1.99,2026-12-14T04:36:50+00:00,2026-12-14T07:34:53+00:00,2.9674,5.9052,ok
+2026-12-13-post11-seed3-control,post11-seed3-control,11,754e95a848aa,gpu_1x_a100_sxm4,1.99,2026-12-14T07:50:15+00:00,2026-12-14T10:29:15+00:00,2.6500,5.2734,ok
+2026-12-14-post11-seed3-sft,post11-seed3-sft,11,c55a62b860a5,gpu_1x_a100_sxm4,1.99,2026-12-14T10:29:33+00:00,2026-12-14T13:13:38+00:00,2.7348,5.4423,ok
+2026-12-14-post11-seed3-sftrl,post11-seed3-sftrl,11,7a66939a264b,gpu_1x_a100_sxm4,1.99,2026-12-14T16:18:52+00:00,2026-12-14T18:04:26+00:00,1.7593,3.5010,ok

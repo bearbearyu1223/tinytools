@@ -1,0 +1,177 @@
+Turn-cost follow-up: why arm A (turnpen) seed 1 scored 0 held-out. A
+laptop check.
+Turn strings: C call, Q question answered 'You have everything you need.',
+  A question answered with the hidden choice, F final.
+
+=== rl-seed1
+1. held-out H1+H3, greedy from request (300 episodes per budget)
+  E/4: 49 of 300 succeed
+    turns     success   fail
+    CQCQCQ          0    138
+    CCQCCF         44      2
+    CCQCQC          0     37
+    CQCQCF          1     14
+    CCQCF           0     15
+    CCF             0     14
+  E/2: 167 of 300 succeed
+    turns     success   fail
+    CCQCCF        161     22
+    CCQCCQ          0     47
+    CCQCQC          0     38
+    CCQCCC          0     10
+    CCQCF           0      9
+    CCCF            5      1
+  E: 77 of 300 succeed
+    turns     success   fail
+    CCQCQC          0    132
+    CCQCCF         73      5
+    CQCQCQ          0     55
+    CCQCF           0     14
+    CCQCCQ          0     13
+    CCCF            4      0
+2. training F1-F4, steps 51-70 (2032 episodes)
+    turns     success   fail
+    CQCF          480    156
+    CCF           515     70
+    CCQCF         162     17
+    CQCQCQ          0    150
+    CQCQCF         85     19
+    CF              0     70
+    CCQCCF         37      1
+    QCQCQC          0     31
+3. training F1-F4: successful episodes with no unneeded question, per step
+   1:3 2:0 3:1 4:1 5:0 6:0 7:1 8:2 9:1 10:1
+   11:0 12:0 13:0 14:5 15:8 16:9 17:9 18:8 19:20 20:14
+   21:34 22:42 23:44 24:42 25:71 26:65 27:54 28:40 29:27 30:66
+   all 70 steps: 2018
+
+=== rl-seed2
+1. held-out H1+H3, greedy from request (300 episodes per budget)
+  E/4: 163 of 300 succeed
+    turns     success   fail
+    CCQCCF        127      9
+    CCF             0     58
+    CCCCF          34      4
+    CCQCQC          0     18
+    CCCCCC          0     14
+    CCQCF           0     11
+  E/2: 176 of 300 succeed
+    turns     success   fail
+    CCQCCF        173      8
+    CCQCCQ          0     53
+    CCQCQC          0     33
+    CCQCF           0     16
+    CCQCCC          0      9
+    CCF             0      4
+  E: 99 of 300 succeed
+    turns     success   fail
+    CCQCCF         85      1
+    CCQQCQ          0     39
+    CCQQCC          0     37
+    CCQCQC          0     37
+    CCQQQQ          0     35
+    CCQCCQ          0     26
+2. training F1-F4, steps 51-70 (2040 episodes)
+    turns     success   fail
+    CCF          1155    181
+    CCQCF         149     29
+    CCQCCF        112      9
+    CQCQCQ          0     89
+    CCQCQC          0     59
+    CCCF           55      3
+    CCQQCC          0     16
+    CQCF            4     12
+3. training F1-F4: successful episodes with no unneeded question, per step
+   1:1 2:10 3:11 4:17 5:24 6:29 7:31 8:10 9:57 10:24
+   11:49 12:46 13:38 14:38 15:49 16:59 17:25 18:47 19:26 20:61
+   21:51 22:40 23:60 24:40 25:48 26:48 27:52 28:37 29:47 30:54
+   all 70 steps: 3552
+
+=== rl-seed3
+1. held-out H1+H3, greedy from request (300 episodes per budget)
+  E/4: 147 of 300 succeed
+    turns     success   fail
+    CCQCCF        124     10
+    CCF             0     39
+    CCQF            0     29
+    CCCCF          22      3
+    CCQCQC          0     21
+    CCCCCC          0      9
+  E/2: 213 of 300 succeed
+    turns     success   fail
+    CCCCF         189     11
+    CCCCCC          0     67
+    CCCCCF         11      8
+    CCCF           12      0
+    CCQCCF          1      0
+    CQCQCQ          0      1
+  E: 202 of 300 succeed
+    turns     success   fail
+    CCQCCF         91      0
+    CCCCF          59      4
+    CCCCCC          0     49
+    CCCF           29      0
+    CCQCQC          0     27
+    CCCCCF         23      1
+2. training F1-F4, steps 51-70 (1976 episodes)
+    turns     success   fail
+    CCF           904    114
+    CCCF          384     46
+    CCCCCC          0    144
+    CCCCF         120     11
+    CQCQCQ          0     40
+    CF              0     38
+    CCCCCF         27      5
+    CQCF            0     18
+3. training F1-F4: successful episodes with no unneeded question, per step
+   1:3 2:3 3:9 4:29 5:15 6:31 7:33 8:50 9:21 10:42
+   11:28 12:32 13:46 14:57 15:19 16:38 17:35 18:49 19:27 20:45
+   21:44 22:82 23:36 24:42 25:80 26:63 27:68 28:87 29:63 30:78
+   all 70 steps: 4174
+
+=== turnpen-seed1
+1. held-out H1+H3, greedy from request (300 episodes per budget)
+  E/4: 0 of 300 succeed
+    turns     success   fail
+    CQCQCQ          0    207
+    CQCF            0     56
+    CQCQCF          0     35
+    CF              0      1
+    CCF             0      1
+  E/2: 0 of 300 succeed
+    turns     success   fail
+    CQCQCQ          0    223
+    CQCQCF          0     37
+    CQCQQQ          0     30
+    CQCQQC          0      9
+    QCQCQC          0      1
+  E: 0 of 300 succeed
+    turns     success   fail
+    CQCQCQ          0    240
+    CQCQCF          0     34
+    CQCQQQ          0     14
+    CQCQQC          0     11
+    CQQQQQ          0      1
+2. training F1-F4, steps 51-70 (2032 episodes)
+    turns     success   fail
+    CQCF          757    223
+    CQQCF          52     30
+    CF              0     81
+    CQF             0     76
+    CQCQCF         53     16
+    CQQQQQ          0     67
+    CQQF            0     44
+    CCF             3     40
+3. training F1-F4: successful episodes with no unneeded question, per step
+   1:3 2:0 3:0 4:1 5:0 6:0 7:0 8:2 9:1 10:0
+   11:0 12:0 13:1 14:0 15:2 16:2 17:1 18:0 19:0 20:0
+   21:2 22:2 23:0 24:0 25:0 26:0 27:1 28:2 29:1 30:0
+   all 70 steps: 59
+4. advantage (turnpen), training F1-F4
+   mean |success advantage| 0.487; mean |penalty term| 0.059
+   successful episodes by unneeded questions: how many, mean advantage
+   steps         0 questions       1 question
+   1-17           13  +0.993      396  +0.845
+   18-35           9  +0.890      865  +0.446
+   36-70          37  +0.920     1420  +0.474
+

@@ -1,0 +1,160 @@
+==========================================================================
+tinytools warmup-train --mix askretry --tag low
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct (cold),
+                                     LoRA rank 16, alpha 32
+    targets                          q_proj, k_proj, v_proj, o_proj,
+                                     gate_proj, up_proj, down_proj
+    optimizer                        AdamW lr 0.0002, cosine with 3%
+                                     warmup over 10 steps
+    batch                            8 episodes a step, micro-batches of
+                                     1200 tokens
+    seed                             1 (LoRA init and episode order)
+  device, dtype                      mps, float32
+  warm-up families                   F1, F2
+  episodes                           320: F1 delete 80, F1 rename 80, F2
+                                     160
+    generator seed                   101, ids wf-warmup-NNNN, own records
+                                     and ids
+    mix                              askretry: clean 256: F1 delete 69, F1
+                                     rename 69, F2 118; ask 32: F2 32;
+                                     retry 32: F1 delete 11, F1 rename 11,
+                                     F2 10
+    clean                            look up (one match), act on the id, a
+                                     final message
+    ask                              look up (2 or 3 contacts match), ask
+                                     which one, the user's reply names
+                                     one, act on its id, a final message
+    retry                            look up (one match), act on the id:
+                                     K0's injected failure; the same call
+                                     again, it succeeds, a final message
+    scored                           assistant turns (the question
+                                     included); the user's reply and tool
+                                     results are masked
+    order                            stratified: every step's 8 episodes
+                                     drawn so the episodes seen after any
+                                     step hold each shape's share to
+                                     within half an episode (Training:
+                                     seen per dose)
+    unseen                           F3, F4, F5 and H1-H4 have no episode
+                                     of their own; the ask move (contact
+                                     search with 2-3 matches -> question
+                                     -> act on the pick) is trained on F2,
+                                     and the retry move on F1 and F2 with
+                                     K0's injected wording
+  K0g's start                        dose 5, fixed before K0g reads
+                                     anything; doses 3, 10 are information
+    tokens                           249753 in all, 23936 scored
+                                     (assistant), longest 1120
+
+--------------------------------------------------------------------------
+Warm-up split checks
+--------------------------------------------------------------------------
+  requests also in train/dev/test    0 (must be 0)
+  target records sharing a word      0 (must be 0)
+  ids that are dev/test targets      0 (must be 0)
+  oracle search finds one record     288 of 288
+  oracle episodes scoring 1          320 of 320
+  injected failures                  32 (must be the 32 retry episodes)
+    retried by the oracle            32 of 32
+  ask episodes                       32: the search lists 2 in 17, 3 in 15
+    asked after the search           32 of 32
+  one record: of the clean and retry episodes (the ask episodes' search
+  lists two or three). Retried: the failed call made again later in the
+  episode.
+  shared word: a warm-up list word (place, project, name, event short
+  name) of a target record found in any train, dev or test request or
+  record.
+
+--------------------------------------------------------------------------
+Dose table: K0d's 50 dev tasks, greedy
+--------------------------------------------------------------------------
+  dose   F1   F2  F3   F4   F5  all  clean  inj  warm  unseen
+  -------------------------------------------------------------
+  3     10%   0%  0%   0%   0%   2%     3%   0%    5%      0%
+  5     60%  70%  0%  40%  20%  38%    47%  14%   65%     20%
+  10    60%  70%  0%  50%  30%  42%    56%   7%   65%     27%
+  success per family (10 tasks each), over all 50, on K0's clean and
+  injected tasks, and on the warm-up families and the unseen ones. Dose:
+  optimizer steps (8 episodes each); 0 is the cold model.
+
+  dose  F1 1st/id  F2 1st/id  F3 1st/id  F4 1st/id  F5 1st/id  turns
+  --------------------------------------------------------------------
+  3           2/2        0/0        0/0        0/0        1/0    5.9
+  5          10/9        9/8        4/0        4/4        8/3    4.5
+  10        10/10       10/9        5/0        7/7       10/6    3.1
+  1st/id: episodes (of 10) whose first call was the search / whose first
+  act call used the target's id from an earlier result. turns: assistant
+  turns per episode.
+
+  dose  warm clean  warm inj  unseen clean  unseen inj
+  ------------------------------------------------------
+  3        1 of 13    0 of 7       0 of 23      0 of 7
+  5       11 of 13    2 of 7       6 of 23      0 of 7
+  10      12 of 13    1 of 7       8 of 23      0 of 7
+  the 2x2: warm-up families / unseen families x K0's clean / injected
+  tasks. Each dose's episodes:
+    outputs/warmup-F1F2-askretry-seed1-low-dose<D>-episodes.jsonl
+
+  dose  ask asked  ask solved  twin asked  inj retried  inj solved
+  ------------------------------------------------------------------
+  3        0 of 5      0 of 5      2 of 5      9 of 14     0 of 14
+  5        0 of 5      0 of 5      1 of 5      3 of 14     2 of 14
+  10       0 of 5      0 of 5      0 of 5      1 of 14     1 of 14
+  ask: F5-ask tasks (several contacts match; no F5 episode is in the warm-
+  up); asked: a question by the rule; solved: the checker's success (asked
+  after the search, then shared with the user's pick). twin asked: F5-twin
+  episodes with a question (needless). inj: K0's injected tasks; retried:
+  the failed call made again later in the episode; solved: success.
+
+  dose  same  call  failed  claims  other  ask  cap  no act
+  -----------------------------------------------------------
+  3        9     5       0       0      0    0    0       0
+  5        3     6       2       0      0    0    0       3
+  10       1     0      12       0      0    0    0       1
+  after the injected failure, on the injected tasks, reading the rest of
+  the episode: same: the failed call made again (same turn or later); else
+  the final message: failed: says it did not happen or there was a
+  problem; claims: states the change as done; other: anything else (a
+  promise, gibberish); with no final message: call: another call next (a
+  malformed retry counts here); ask: a question next; cap: no next turn;
+  no act: never called the act tool (idtasks.after_injected).
+
+--------------------------------------------------------------------------
+Training
+--------------------------------------------------------------------------
+  steps                              10 (0.2 epochs)
+  dose 3                             loss 0.4085, sha256 e4ae97521c17
+    seen                             clean 20, ask 2, retry 2 (F1 delete
+                                     5/0/1, F1 rename 6/0/1, F2 9/2/0)
+    outputs/warmup/F1F2-askretry-seed1-low/dose-003/adapter.safetensors
+  dose 5                             loss 0.2401, sha256 504ccae4edb1
+    seen                             clean 32, ask 4, retry 4 (F1 delete
+                                     9/0/1, F1 rename 8/0/2, F2 15/4/1)
+    outputs/warmup/F1F2-askretry-seed1-low/dose-005/adapter.safetensors
+  dose 10                            loss 0.1371, sha256 7d77cd8d489a
+    seen                             clean 64, ask 8, retry 8 (F1 delete
+                                     17/0/3, F1 rename 17/0/3, F2 30/8/2)
+    outputs/warmup/F1F2-askretry-seed1-low/dose-010/adapter.safetensors
+  first step's loss                  0.7122
+  loss: mean cross-entropy per assistant token of that step's episodes;
+  sha256 of the adapter's tensors (train.tensors_sha256). seen: episodes
+  trained on up to that dose by shape (clean, ask, retry), then per kind
+  clean/ask/retry.
+
+--------------------------------------------------------------------------
+Time
+--------------------------------------------------------------------------
+  training                           232 s, 23.18 s a step
+    check at dose 3                  817 s
+    check at dose 5                  575 s
+    check at dose 10                 347 s
+  all                                1981 s

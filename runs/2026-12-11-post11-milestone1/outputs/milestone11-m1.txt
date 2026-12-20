@@ -1,0 +1,57 @@
+==========================================================================
+tinytools milestone11
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  device                             cuda (NVIDIA A100-SXM4-40GB)
+  runs                               outputs/m1; trees m1-epgrpo,
+                                     m1-epsft, m1-epscore
+  seed                               1 (the schedule's, the LoRA's, the
+                                     sampling's)
+  sizes                              gate_first 20, samples 8, lr_steps
+                                     20, g3_per_kind 10, dev_per_kind 10,
+                                     det_steps 5, resume_after 2,
+                                     contrast_steps 20, handover_steps 6,
+                                     bf16_steps 5, score_limit 10,
+                                     g3_samples 8, group None, tasks None,
+                                     probe_rows None
+  deadline                           2026-12-12 02:53:57 UTC
+
+--------------------------------------------------------------------------
+(0) Item (0): the fp32 merge against the exact merge
+--------------------------------------------------------------------------
+  logprob-check                      exit 0: PASS
+  capture                            outputs/logprob-check-cuda.txt
+
+--------------------------------------------------------------------------
+(0b) Preflight: one fp32 update at the worst case
+--------------------------------------------------------------------------
+  settings                           128 episodes (16 groups x G = 8), 6
+                                     turns x 512 tokens, context cap 2048,
+                                     token budget 8192 (4 rows a micro-
+                                     batch at the cap), engine batch 64,
+                                     LoRA rank 16, fp32, 2047 tokens
+                                     scored each
+  peak memory (allocated)            38.8 GiB when it ran out
+  update                             out of memory: CUDA out of memory.
+                                     Tried to allocate 280.00 MiB. GPU 0
+                                     has a total capacity of 39.49 GiB of
+                                     which 101.56 MiB is free. Including
+                                     non-PyTorch memory, this process has
+                                     39.39 GiB memory in use. Of the al
+  Milestone 1                        stops here, back to Han: the
+                                     preflight ran out of memory: CUDA out
+                                     of memory. Tried to allocate 280.00
+                                     MiB. GPU 0 has a total capacity of
+                                     39.49 GiB of which 101.56 MiB is
+                                     free. Including non-PyTorch memory,
+                                     this process has 39.39 GiB memory in
+                                     use. Of the al; before any long item
+                                     runs

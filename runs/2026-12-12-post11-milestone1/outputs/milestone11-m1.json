@@ -1,0 +1,200 @@
+{
+  "quick": false,
+  "parts": {
+    "(0) item (0): the fp32 merge on CUDA": {
+      "status": "pass"
+    },
+    "(0b) preflight: one worst-case update": {
+      "status": "done",
+      "settings": "128 episodes (16 groups x G = 8), 6 turns x 512 tokens, context cap 2048, token budget 2048 (1 rows a micro-batch at the cap), engine batch 64, LoRA rank 16, fp32",
+      "sft_settings": "16 rows a step at the 2048 context cap, token budget 2048 (1 rows a micro-batch at the cap), LoRA rank 16, fp32, 2047 tokens scored each",
+      "sft": {
+        "rows": 16,
+        "tokens": 2048,
+        "scored": 2047,
+        "seconds": 15.313997472999972,
+        "bytes": 21666240512,
+        "token_budget": 2048,
+        "measure": "peak memory (allocated)",
+        "oom": null,
+        "kind": "sft"
+      },
+      "rows": 128,
+      "tokens": 2048,
+      "scored": 2047,
+      "seconds": 141.19316798299997,
+      "bytes": 21668451840,
+      "token_budget": 2048,
+      "measure": "peak memory (allocated)",
+      "oom": null,
+      "kind": "rl"
+    },
+    "(1) G1 and G2 on the gate set": {
+      "status": "done",
+      "gate": "reused",
+      "cold": "reused",
+      "report": 0,
+      "gen_per_episode": null,
+      "gen_rate_from": "no gate rollout timed",
+      "step_estimate": null,
+      "step_estimate_from": "no gate rollout timed"
+    },
+    "(2) yield": {
+      "status": "done",
+      "episodes": 2128,
+      "distinct": 91
+    },
+    "(3) lr and G3": {
+      "status": "done",
+      "chosen": 3e-05,
+      "why": "3e-05 by 136 episodes",
+      "g3": {
+        "3e-05": [
+          35.833333333333336,
+          26.875,
+          45.0
+        ],
+        "1e-05": [
+          7.500000000000001,
+          4.375,
+          10.838541666666591
+        ]
+      },
+      "fit_checks": {
+        "3e-05": "20 steps x 171 s/step x 1.2 + 5 min: fits; measured: p95 of 40 fp32 steps",
+        "1e-05": "20 steps x 171 s/step x 1.2 + 5 min: fits; measured: p95 of 40 fp32 steps"
+      }
+    },
+    "(4) SFT epochs": {
+      "status": "done",
+      "epochs": 1,
+      "dev": {
+        "1": 36,
+        "3": 36
+      }
+    },
+    "(5) throughput and memory": {
+      "status": "done",
+      "fp32": {
+        "steps": 40,
+        "median": 127.070394653,
+        "p95": 170.53077566869996,
+        "gen": 95.46391336250053,
+        "sampler": 94.75808797950094,
+        "env": 0.6668294305004565,
+        "update": 30.987143073999732
+      },
+      "bf16": {
+        "steps": 5,
+        "median": 87.17016468199995,
+        "p95": 109.90577320000003,
+        "gen": 70.16208607199997,
+        "sampler": 69.53681012399989,
+        "env": 0.6336265809998167,
+        "update": 17.008078609999984
+      },
+      "memory": {
+        "rows": 128,
+        "tokens": 2048,
+        "scored": 2047,
+        "seconds": 140.25970774899997,
+        "bytes": 21668451840,
+        "token_budget": 2048,
+        "measure": "peak memory (allocated)",
+        "oom": null,
+        "kind": "rl"
+      }
+    },
+    "(6) determinism and resume": {
+      "status": "done",
+      "twice": [],
+      "resumed": [],
+      "adapters": {
+        "twice (a)": "0d1c831aa18f483185e09ecb19fa098cc4a26559efeb2c93ffe1888039d14868",
+        "twice (b)": "0d1c831aa18f483185e09ecb19fa098cc4a26559efeb2c93ffe1888039d14868",
+        "resumed": "0d1c831aa18f483185e09ecb19fa098cc4a26559efeb2c93ffe1888039d14868"
+      }
+    },
+    "(7) the shuffle control and (7b) L-only": {
+      "status": "done",
+      "rows": [
+        [
+          "shuffle control",
+          "-1.0",
+          "[-3.3, +1.2]",
+          "no",
+          "1/400",
+          "10/367"
+        ],
+        [
+          "L-only",
+          "+24.4",
+          "[+17.3, +31.9]",
+          "yes",
+          "1/371",
+          "10/367"
+        ]
+      ],
+      "fit_checks": {
+        "shuffle control": "20 steps x 169 s/step x 1.2 + 5 min: fits; measured: p95 of 55 fp32 steps",
+        "L-only": "20 steps x 169 s/step x 1.2 + 5 min: fits; measured: p95 of 75 fp32 steps"
+      }
+    },
+    "(8) the SFT->RL handover": {
+      "status": "done",
+      "exit": 0,
+      "steps": 3
+    },
+    "(9) one scoring of a trained adapter": {
+      "status": "done",
+      "exit": 0,
+      "s_per_episode": 0.6548611329241324
+    },
+    "(10) masking check and a rendered F1 episode": {
+      "status": "done",
+      "episodes": 2560,
+      "scored": 354234,
+      "wrong": 0,
+      "prefilled_episodes": 1344
+    },
+    "(11) ep-report": {
+      "status": "done"
+    },
+    "(12) steps and the floor": {
+      "status": "done",
+      "steps": 36,
+      "floor": false,
+      "cost": 51.411127930947494
+    }
+  },
+  "stopped": null,
+  "resumed_from": {
+    "run": "/home/ubuntu/tinytools/runs/2026-12-11-post11-milestone1-2",
+    "files": {
+      "m1/ep-grpo-rl-lr1e-5.txt": "320e70b1c93b255937b6dbe94bc08b083e88d631ebb4de0e23ba96a41dceb57d",
+      "m1/ep-grpo-rl-lr3e-5.txt": "904fa10e03bf5da1f19db4fe567030f6a66818f76df43f427bb6baf00b7e883d",
+      "m1/g3-lr1e-5.jsonl": "7cd32ac22cdbe296be5b0dec11252edf69703a1a24cfbd6d81a0689fba75585a",
+      "m1/g3-lr3e-5.jsonl": "a399b5715a3ea850f5eb396700f9b25ffbb4e26cc9d5070e1b625a5f87cbace6",
+      "m1/gates/gate-1.5B-F5askF5twin-L-episodes.jsonl": "9cc556d6e703210ada86f5e95e181aef6644bf9a34767a135531da2c9cb38973",
+      "m1/gates/gate-1.5B-F5askF5twin-L-replies-to-label.jsonl": "cab2e1bd148d64216ecaea01db22265d3618c406c7002a8f8a7b1c4b4a1e6415",
+      "m1/gates/gate-1.5B-F5askF5twin-L.txt": "63c58509ee76653f526ec149344b19576f04d98d2dcec384bfabac6c578bfe18",
+      "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-L-episodes.jsonl": "5e6810ffdc231f132e725b7f30efd77ede8f2c63cfc682ac6dde485264f3c727",
+      "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-L-replies-to-label.jsonl": "1cc7f617d75e5b4ae5570cd183d844d7e5dcc039e75214bb3e546ed111572c32",
+      "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-LXR.txt": "432b924c4b66888f9d4d8ea47ab2f31ad76b21e6aa062c8cc955211b9e830aae",
+      "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-R-episodes.jsonl": "b0b9b6ec8c29677c47008d2002d04e7d353746d777659c4effd0a6f4a6e7bd79",
+      "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-X-episodes.jsonl": "74abea768a231ee54f5e2270b6dde54a35e40ce5ac5a1b9782aa03589ee4b908",
+      "m1-epgrpo/rl-seed1-lr3e-5/adapter.safetensors": "0b65a73e4ff0b5a3f21ccdac986e179f967b93a9488df4486a7b515814775b6e",
+      "m1-epgrpo/rl-seed1-lr3e-5/checkpoints.jsonl": "2ec8c10f52b91a5719a9be1c8f6cda34db270efd6bdfddda2c347bf948ed6efe",
+      "m1-epgrpo/rl-seed1-lr3e-5/episodes.jsonl": "f32eabe1e092efde713b0bd342cc9ade9761b28e70cac6ef04c77fdc62f0c371",
+      "m1-epgrpo/rl-seed1-lr3e-5/run.json": "c74b6d4fdf46b61726c48654571d416c84db93ebc5abbe8a578fcf8a8881612c",
+      "m1-epgrpo/rl-seed1-lr3e-5/schedule.json": "c43406adb5fa2f37a668ea58e735435cdef80c7dfd17d3eee608cd61303ccd0b",
+      "m1-epgrpo/rl-seed1-lr3e-5/steps.jsonl": "4d3be9acb75383dcd9253e9e21bcb14f429d0db719695b97cbaf42cbd5a6a5ea",
+      "m1-epgrpo/rl-seed1-lr1e-5/adapter.safetensors": "ad5c7bef47d53314aa7c43e16ea9f2dee10787060ac25085b8c4212b89de37cd",
+      "m1-epgrpo/rl-seed1-lr1e-5/checkpoints.jsonl": "6334421f0f80d75c9989bbe70e6a7d56adb9482126e0cd91eda1bbfc2ffeee9f",
+      "m1-epgrpo/rl-seed1-lr1e-5/episodes.jsonl": "afe965bb5b0ac4c965df87f5de046016448d40a6a57153fe5fd25ca73273e47f",
+      "m1-epgrpo/rl-seed1-lr1e-5/run.json": "5348631b3d09989d918370105f815d5c1a48f614e4009eccf066613eb4c86ccc",
+      "m1-epgrpo/rl-seed1-lr1e-5/schedule.json": "c43406adb5fa2f37a668ea58e735435cdef80c7dfd17d3eee608cd61303ccd0b",
+      "m1-epgrpo/rl-seed1-lr1e-5/steps.jsonl": "5fb07c083326c4e8d3a10fc1281661dd654603e798718b8de7a5741aaff0acb3"
+    }
+  }
+}

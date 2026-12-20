@@ -1,0 +1,95 @@
+Turn-cost check over post 11's rl arm (receipts only; question = a turn that drew a user reply)
+
+=== seed 1 (runs/2026-12-12-post11-seed1-rl)
+
+1. held-out successes of 150 (greedy, R)
+  kind     E/4   E/2     E
+  H1        23    84    35
+  H2         0     0     0
+  H3        26    83    42
+  H4         0     0     0
+
+2. H1+H3 tasks that flip between E/2 and E
+  succeed at E/2, fail at E: 99   (H1 53, H3 46)
+  fail at E/2, succeed at E: 9
+  how the E/2-only wins fail at E:
+      99  hit the turn cap
+  questions per episode on them: E/2 0.96, E 2.35
+
+3. training: F1-F4 episodes that asked a question
+  steps    episodes  asked   rate
+   1-10       1008    581  0.58
+  11-20        992    654  0.66
+  21-35       1600    637  0.40
+  36-50       1640    777  0.47
+  51-70       2032   1361  0.67
+
+4. go rule (plans/followup-turn-cost.md §2)
+  (a) H1+H3 at E below E/2:                 77 vs 167 -> yes
+  (b) main E-only failure is the turn cap:  99 of 99 'hit the turn cap' -> yes
+  (c) late question rate above mid-run low: 0.67 vs 0.40 -> yes
+  seed 1 shows the pattern: YES
+
+=== seed 2 (runs/2026-12-13-post11-seed2-rl)
+
+1. held-out successes of 150 (greedy, R)
+  kind     E/4   E/2     E
+  H1        84    85    56
+  H2         0     0     0
+  H3        79    91    43
+  H4         0     0     0
+
+2. H1+H3 tasks that flip between E/2 and E
+  succeed at E/2, fail at E: 96   (H1 42, H3 54)
+  fail at E/2, succeed at E: 19
+  how the E/2-only wins fail at E:
+      95  hit the turn cap
+       1  wrong final state
+  questions per episode on them: E/2 0.99, E 2.56
+
+3. training: F1-F4 episodes that asked a question
+  steps    episodes  asked   rate
+   1-10       1032    321  0.31
+  11-20       1064    272  0.26
+  21-35       1528    458  0.30
+  36-50       1616    486  0.30
+  51-70       2040    617  0.30
+
+4. go rule (plans/followup-turn-cost.md §2)
+  (a) H1+H3 at E below E/2:                 99 vs 176 -> yes
+  (b) main E-only failure is the turn cap:  95 of 96 'hit the turn cap' -> yes
+  (c) late question rate above mid-run low: 0.30 vs 0.26 -> yes
+  seed 2 shows the pattern: YES
+
+=== seed 3 (runs/2026-12-13-post11-seed3-rl)
+
+1. held-out successes of 150 (greedy, R)
+  kind     E/4   E/2     E
+  H1        74   104   101
+  H2         0     0     0
+  H3        73   109   101
+  H4         0     0     0
+
+2. H1+H3 tasks that flip between E/2 and E
+  succeed at E/2, fail at E: 40   (H1 20, H3 20)
+  fail at E/2, succeed at E: 29
+  how the E/2-only wins fail at E:
+      40  hit the turn cap
+  questions per episode on them: E/2 0.03, E 1.40
+
+3. training: F1-F4 episodes that asked a question
+  steps    episodes  asked   rate
+   1-10       1088    331  0.30
+  11-20       1032    272  0.26
+  21-35       1576    157  0.10
+  36-50       1560     53  0.03
+  51-70       1976    169  0.09
+
+4. go rule (plans/followup-turn-cost.md §2)
+  (a) H1+H3 at E below E/2:                 202 vs 213 -> yes
+  (b) main E-only failure is the turn cap:  40 of 40 'hit the turn cap' -> yes
+  (c) late question rate above mid-run low: 0.09 vs 0.03 -> yes
+  seed 3 shows the pattern: YES
+
+seeds meeting (a)-(c): 3 of 3 [1, 2, 3]; go rule needs 2 of 3 -> GO
+The rule as written sets no margin: a drop of 1 or a rise of 0.01 counts. Read the sizes above.

@@ -1,0 +1,89 @@
+# Post 11's Milestone 1 (GO-M1, decided 2026-12-11: cap $14, max_hours 7, one gpu_1x_a100_sxm4;
+# attempt 2, decided 2026-12-11: token budget 2,048 and max_hours 6.8, after attempt 1's $0.40;
+# attempt 3, decided 2026-12-12: the SFT token budget 2,048 and an SFT step in the preflight,
+# resumed from attempt 2's items (1)-(3) (--resume-from), max_hours 4.3):
+# every arm's full-mode path rehearsed in fp32 on CUDA, in plan §3i's order, so what T-PR
+# needs comes first.
+#   scripts/lambda.sh estimate post11-milestone1, then
+#   scripts/lambda.sh run post11-milestone1 --share-laptop-key --approve <USD>
+#
+# One command, tinytools milestone11 (no mode flag; src/tinytools/epmilestone.py):
+#   (0) the fp32 merge's logprob check against outputs/logprob-ref.json (minutes; Milestone 1
+#       stops here, exit 1, if it fails)
+#   (0b) preflight (a safety check, minutes): one fp32 ep-grpo update on the start at the
+#       worst case (128 rows at the 6 x 512-token turn and 2,048 context caps, token budget
+#       2,048 = 1 row a micro-batch, fresh LoRA; attempt 1 ran out of memory at 8,192); its peak memory and update time go in the json; out of memory
+#       stops Milestone 1 here, exit 1, before any long item
+#   (1) G1 and G2 re-read on the 120-task gate set from L, X and R (G = 8, T = 1), the cold
+#       model from L on its 40 F5 tasks, the gate report
+#   (2) filter-and-imitate yield from (1)'s episodes
+#   (3) lr 3e-5 and 1e-5, 20 steps each, then G3 for each; which lr goes forward
+#   (4) a mini SFT-success at 1 and 3 epochs, each scored greedy from R on dev
+#   (5) s/step median and p95, the generation / update / tool split, memory at the context
+#       cap, 5 timing-only bf16 steps
+#   (6) determinism: 5 steps twice, and the same run stopped after 2 and resumed
+#   (7) 20 shuffle-control steps and (7b) 20 L-only steps, each scored as G3
+#   (8) the SFT->RL handover (6 steps); (9) one ep-score of the chosen lr's adapter;
+#   (10) the masking check and one rendered F1 episode; (11) ep-report; (12) steps E from
+#       the median x 1.25 and whether the 70-step floor holds, the bf16 price beside
+# Main mode stops (exit 1, back to the author) if (0) fails, if (0b) runs out of memory, if either
+# lr is not run and scored, if no lr passes G3, or if the epochs reading is incomplete.
+# Out of memory in any later item (a training step's) also ends it with exit 1, back to
+# the author: the json names the item, the error, the peak memory and the settings.
+# The deadline ($TINYTOOLS_DEADLINE_EPOCH): (3) and (7) start a run only if its steps x
+# s/step x 1.2 + 5 min fit before it, s/step being the p95 of the fp32 steps run so far;
+# before any (the first lr run), the estimate (1)'s generation s/episode x 128 episodes +
+# (0b)'s update seconds; with neither measured, a 600 s/step prior. The capture prints which
+# was used. Every ep-grpo run stops cleanly at it with a checkpoint (exit 75). The gate
+# re-reads, scorings and SFT have no fit check: the remote timeout's SIGTERM stops them,
+# milestone11 exits 143, and outputs/milestone11-m1.json (rewritten after every item)
+# keeps what was measured and names the item it stopped in.
+# Mid-run fetches: each 20-step ep-grpo run asks for one at its step-10 checkpoint
+# (TINYTOOLS_FETCH_NOW), which also copies the runs, scorings and captures finished before.
+#
+# Hours (plan §3h, unmeasured: fp32 at 1.5-2x the bf16 step time): ~4.7-9.0 h, $9.3-17.9 at
+# $1.99/h; ~3.1-4.5 h in bf16 terms. At the slow end the items past ~6.8 h after launch
+# ((6)-(12) first) are cut as above and said so.
+# Milestone 1 ran in two parts: attempt 2 (runs/2026-12-11-post11-milestone1-2) finished items
+# (0)-(3) and stopped in (4); attempt 3 (runs/2026-12-12-post11-milestone1) is this file as it
+# stands: (0) and (0b) run again (minutes), (1)-(3) are read from attempt 2's outputs (committed
+# under runs/2026-12-11-post11-milestone1-2/outputs, large files in LFS, and shipped to the
+# instance: .gitattributes unsets export-ignore for that folder's outputs alone), so the hours
+# are (4)-(12)'s: ~3.6 h at attempt 2's ~130 s/step; (7) is cut first if not. (Attempt 1,
+# runs/2026-12-11-post11-milestone1, ran out of memory in (0b) and wrote nothing reused.)
+# Worst case: max_hours x price, 4.3 h x $1.99 = $8.56 <= the $8.67 left of the $14 cap
+# (attempts 1 and 2 spent $0.40 and $4.93).
+name = "post11-milestone1"
+post = 11
+instance_type = "gpu_1x_a100_sxm4"   # 40 GB; post 10's runs ran on it
+max_hours = 4.3                      # 4.3 x $1.99 = $8.56 <= cap_usd - $5.33 spent
+expected_hours = 3.8                 # (4)-(12) at attempt 2's step times, plus boot
+cap_usd = 14                         # GO-M1 (decided 2026-12-11)
+commands = [
+  "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+  # the start (force-added, D24 (ii)) is the real file with the pinned tensors (an LFS pointer fails here, before any download)
+  "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+  'uv run tinytools milestone11 --batch-size 64 --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH" --resume-from runs/2026-12-11-post11-milestone1-2',
+]
+# Every file main mode writes: the capture and record, item (0)'s capture, outputs/m1/ (the
+# gate episodes and captures, G3 and dev rows, the sub-runs' captures, the report), and the
+# three run trees: logs, episodes, adapters, checkpoints (each 20-step run's step-10 one,
+# fetched mid-run; a finished run deletes it) and the scoring.
+fetch = [
+  "outputs/milestone11-m1.txt",
+  "outputs/milestone11-m1.json",
+  "outputs/logprob-check-cuda.txt",
+  "outputs/m1/*.txt",
+  "outputs/m1/*.jsonl",
+  "outputs/m1/gates/*",
+  "outputs/m1-epgrpo/*/*.json",
+  "outputs/m1-epgrpo/*/*.jsonl",
+  "outputs/m1-epgrpo/*/adapter.safetensors",
+  "outputs/m1-epgrpo/*/checkpoint/*",
+  "outputs/m1-epsft/*/*.json",
+  "outputs/m1-epsft/*/*.jsonl",
+  "outputs/m1-epsft/*/adapter.safetensors",
+  "outputs/m1-epscore/*/*.json",
+  "outputs/m1-epscore/*/*.jsonl",
+]
+setup_record = "outputs/milestone11-m1.json"

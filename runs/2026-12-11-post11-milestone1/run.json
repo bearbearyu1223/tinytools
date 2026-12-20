@@ -1,0 +1,107 @@
+{
+  "experiment": "post11-milestone1",
+  "post": 11,
+  "experiment_file": "experiments/post11-milestone1.toml",
+  "experiment_sha256": "28d26beccc3bb461b4f422fe537699f9b3b9e9aa0c931eae23c2921a1e85f534",
+  "commit": "e929dffec057429d044e3dd669f0c42bd9fc267d",
+  "commands": [
+    "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+    "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+    "uv run tinytools milestone11 --batch-size 64 --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\""
+  ],
+  "instance": {
+    "id": "68332f62b17648128332909fdbdb7f26",
+    "name": "tinytools-post11-milestone1-20261211-120424",
+    "tag": "2026-12-11-post11-milestone1-5752c684",
+    "type": "gpu_1x_a100_sxm4",
+    "region": "asia-south-1",
+    "price_usd_per_hour": 1.99
+  },
+  "max_hours": 7.0,
+  "launched_at": "2026-12-11T20:04:24+00:00",
+  "ended_at": "2026-12-11T20:16:20+00:00",
+  "hours": 0.1989,
+  "cost_usd": 0.3958,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "failed: a command exited 1",
+  "terminated": true,
+  "remote_exit_code": 1,
+  "versions": {
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "driver": "570.148.08",
+    "cuda (torch build)": "12.6",
+    "torch": "2.13.0+cu126",
+    "transformers": "5.14.1",
+    "bfcl-eval": "2025.12.17",
+    "python": "3.12.16",
+    "uv": "uv 0.13.14 (x86_64-unknown-linux-gnu)",
+    "os": "Linux-6.8.0-60-generic-x86_64-with-glibc2.35"
+  },
+  "seeds": null,
+  "determinism": null,
+  "dtype": null,
+  "experiment_setup": {
+    "quick": false,
+    "parts": {
+      "(0) item (0): the fp32 merge on CUDA": {
+        "status": "pass"
+      },
+      "(0b) preflight: one worst-case update": {
+        "status": "stopped",
+        "why": "the preflight ran out of memory: CUDA out of memory. Tried to allocate 280.00 MiB. GPU 0 has a total capacity of 39.49 GiB of which 101.56 MiB is free. Including non-PyTorch memory, this process has 39.39 GiB memory in use. Of the al",
+        "settings": "128 episodes (16 groups x G = 8), 6 turns x 512 tokens, context cap 2048, token budget 8192 (4 rows a micro-batch at the cap), engine batch 64, LoRA rank 16, fp32",
+        "rows": 128,
+        "tokens": 2048,
+        "scored": 2047,
+        "seconds": 0.4227519670000106,
+        "bytes": 41681861632,
+        "token_budget": 8192,
+        "measure": "peak memory (allocated)",
+        "oom": "CUDA out of memory. Tried to allocate 280.00 MiB. GPU 0 has a total capacity of 39.49 GiB of which 101.56 MiB is free. Including non-PyTorch memory, this process has 39.39 GiB memory in use. Of the al"
+      }
+    },
+    "stopped": null
+  },
+  "fetched": [
+    {
+      "path": "outputs/logprob-check-cuda.txt",
+      "sha256": "6a88003992611d333b31211d93d43f0d5c3f5cc8b579ef9af2a6ab8846000621",
+      "bytes": 3760
+    },
+    {
+      "path": "outputs/milestone11-m1.json",
+      "sha256": "331be1749ba066dae8c441061f3df11f566f859a0ccca9482116d142ccf90db5",
+      "bytes": 1064
+    },
+    {
+      "path": "outputs/milestone11-m1.txt",
+      "sha256": "ca1c6837f6ea6772d93288f413bbe6e851382c6cd4088c4c18d8bb30a81aea47",
+      "bytes": 3445
+    }
+  ],
+  "not_found": [
+    "outputs/m1/*.txt",
+    "outputs/m1/*.jsonl",
+    "outputs/m1/gates/*",
+    "outputs/m1-epgrpo/*/*.json",
+    "outputs/m1-epgrpo/*/*.jsonl",
+    "outputs/m1-epgrpo/*/adapter.safetensors",
+    "outputs/m1-epgrpo/*/checkpoint/*",
+    "outputs/m1-epsft/*/*.json",
+    "outputs/m1-epsft/*/*.jsonl",
+    "outputs/m1-epsft/*/adapter.safetensors",
+    "outputs/m1-epscore/*/*.json",
+    "outputs/m1-epscore/*/*.jsonl"
+  ],
+  "checkpoints": 0,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 24839,
+    "key_removed": true
+  }
+}

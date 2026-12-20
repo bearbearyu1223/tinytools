@@ -1,0 +1,23 @@
+{
+  "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "arm": "warmup",
+  "kind": "warmup",
+  "seed": "1",
+  "rank": "16",
+  "alpha": "32.0",
+  "targets": "q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj",
+  "dose": "5",
+  "families": "F1,F2",
+  "episodes": "320",
+  "batch_rows": "8",
+  "data_sha256": "1a9ad24d705ee28884aab80348b7abe74ac8863299353fefd03d0093c91d651a",
+  "adapter_sha256": "ba488c62a33cd593a4b1e0b93443be684952a125493072cd18f5816c7b7c1371",
+  "losses": [
+    0.7210492618748399,
+    0.6966409175767811,
+    0.3890322994783269,
+    0.2754493009763859,
+    0.17031801227415821
+  ],
+  "train_seconds": 104.1996015830664
+}

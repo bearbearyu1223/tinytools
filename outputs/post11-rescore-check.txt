@@ -1,0 +1,31 @@
+Seed 2's SFT scorings: the interrupted run's printed tables against
+post11-seed2-sft-rescore's captures
+
+  original: the four ep-score reports post11-seed2-sft printed before it
+  was interrupted (oracle-seed2's was cut off), extracted from
+  runs/2026-12-13-post11-seed2-sft/log.txt (gitignored) and saved to
+  outputs/post11-seed2-sft-lost-tables.txt.
+  rescore: the captures
+  runs/2026-12-13-post11-seed2-sft-rescore/outputs/ep-score-<label>.txt.
+
+  run                table              lines  identical
+  ------------------------------------------------------
+  success-seed2      Setup                 12  yes
+  success-seed2      Success per kind      20  yes
+  success-seed2-E4   Setup                 11  yes
+  success-seed2-E4   Success per kind       6  yes
+  success-seed2-E2   Setup                 11  yes
+  success-seed2-E2   Success per kind       6  yes
+  unfiltered-seed2   Setup                 12  yes
+  unfiltered-seed2   Success per kind      20  yes
+
+  First difference: none. Every table, line for line, the same.
+  Setup holds the adapters merged and their sha256, so 'yes' there also
+  says the same four SFT models were scored; lines: of the longer of the
+  two.
+
+  Wall clock (not compared): original vs rescore
+  success-seed2      R 752 s, L 137 s vs R 753 s, L 137 s
+  success-seed2-E4   R 339 s vs R 340 s
+  success-seed2-E2   R 314 s vs R 314 s
+  unfiltered-seed2   R 616 s, L 137 s vs R 617 s, L 137 s

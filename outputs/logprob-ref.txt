@@ -1,0 +1,79 @@
+==========================================================================
+tinytools milestone11 --logprob-ref
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  start adapter                      outputs/warmup/F1F2-firstmove-seed1-
+                                     low/dose-003/adapter.safetensors
+    tensors sha256                   33061470823c (WU4 seed 1 dose 3)
+  device, dtype                      mps, float32
+  merge                              on the CPU in float32, then moved
+                                     (lora.merge_into)
+
+--------------------------------------------------------------------------
+The merge's kept share
+--------------------------------------------------------------------------
+  merged into                         elements changed  kept along d
+  --------------------------------------------------------------------
+  float32      1,310,159,340 of 1,310,195,712 (100.0%)         1.000
+  bfloat16        339,035,430 of 1,310,195,712 (25.9%)         0.639
+  The start's adapter: d = (alpha / r) BA per adapted module, M = (W + d)
+  cast to the weights' dtype, W the stored weights (bf16 on disk). kept =
+  Σ (M - W)·d / Σ d·d over every module: the share of the change left
+  along its own direction after the cast (1 when nothing rounds away).
+
+--------------------------------------------------------------------------
+The reference episodes
+--------------------------------------------------------------------------
+  episodes                           20 gate tasks: F1 4, F2 4, F3 3, F4
+                                     3, ask 3, twin 3
+    injected                         6
+  what is played                     the oracle's whole episode from the
+                                     request (scripted, through the
+                                     rollout; each scores 1)
+  tokens, assistant tokens           16,370, 1,902
+  gate set sha256                    cc31fc1eed7dce9b
+
+--------------------------------------------------------------------------
+Laptop log-probs on the assistant tokens
+--------------------------------------------------------------------------
+  model               mean log p  mean |shift|
+  ----------------------------------------------
+  cold (fp32)            -0.6066             -
+  start (fp32 merge)     -0.4690        0.2495
+  shift: the start's log-prob minus the cold model's, per token: what the
+  warm-up moved. Milestone 1 item (0) regresses CUDA's shift on this one.
+
+  model pair                tokens  mean |d|  2x noise  slope  (1)  (2)
+  -----------------------------------------------------------------------
+  fp32 start vs itself       1,902  0.00e+00  0.00e+00  1.000  yes  yes
+  bf16 merge, fp32 compute   1,902  3.35e-02  0.00e+00  0.916   no   no
+  laptop vs laptop, on the assistant tokens. mean |d|: the start's mean
+  absolute per-token log-prob difference from the laptop's fp32 start;
+  noise: the cold model's, the same tokens. (1) mean |d| <= 2x noise; (2)
+  slope >= 0.95: the warm-up's shift (start minus cold, per token)
+  regressed on the laptop's, least squares with an intercept.
+  Both rows are on the laptop, so the cold model's noise is 0: the first
+  row is the test's identity, the second its contrast, the bf16-merged
+  weights run in float32 (CUDA's contrast also runs in bf16). The slope
+  column is what separates them.
+
+--------------------------------------------------------------------------
+Files and time
+--------------------------------------------------------------------------
+  reference                          outputs/logprob-ref.json
+  weights sha256, cold               0d08e2f3c127a699
+  weights sha256, start              a23f1a1514d06832
+    start vs exact merge             max |M - exact| 3.0e-08, 6,722,834 of
+                                     1,310,195,712 differ, kept 1.0000
+  exact merge: W + (alpha / r) BA summed in float64, rounded once to
+  float32. Milestone 1 item (0) prints CUDA's beside this, so a sha256
+  that differs can be read.
+  wall                               104 s

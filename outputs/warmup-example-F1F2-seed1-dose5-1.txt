@@ -1,0 +1,49 @@
+==========================================================================
+tinytools warmup-example
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Warm-up example wf-warmup-0292 (F2)
+--------------------------------------------------------------------------
+  checkpoint                         F1F2-seed1, dose 5
+  trained examples                   40 (5 steps of 8)
+  this one                           number 1: step 1, row 1
+  request                            Update Ursula's team to Legal.
+  rebuilt rows' sha256               the checkpoint's data_sha256: yes
+     1a9ad24d705ee28884aab80348b7abe74ac8863299353fefd03d0093c91d651a
+
+  1. prompt                          469 tokens, context
+     <|im_start|>system You are Qwen, created by Alibaba Cloud. You are a
+     helpful assistant. The current time is 2026-03-11 09:30, Wednesday. #
+     Tools You may call one or more functions to assist with the user
+     query. You are provided with function signatures within
+     <tools></tools> XML tags: <tools> {"type": "function", "function":
+     {"name": "search_contacts", "description": "Search the user's
+     contacts by name. Returns every contact whose name contains all the
+     words of the query (case-insensitive), with email, phone and team.",
+     "parameters": {"type": "object", "properties": {"query": {"type":
+     "string" ...
+  2. assistant                       22 tokens, trained
+     <tool_call> {"name": "search_contacts", "arguments": {"query":
+     "Ursula"}} </tool_call><|im_end|>
+  3. tool                            79 tokens, not trained
+     <|im_start|>user <tool_response> {"contacts": [{"id": "c_7451",
+     "name": "Ursula Vasquez", "email": "ursula.vasquez@example.com",
+     "phone": "+1-555-932-3076", "team": "Design"}]}
+     </tool_response><|im_end|> <|im_start|>assistant
+  4. assistant                       31 tokens, trained
+     <tool_call> {"name": "update_contact", "arguments": {"id": "c_7451",
+     "team": "Legal"}} </tool_call><|im_end|>
+  5. tool                            78 tokens, not trained
+     <|im_start|>user <tool_response> {"updated": {"id": "c_7451", "name":
+     "Ursula Vasquez", "email": "ursula.vasquez@example.com", "phone":
+     "+1-555-932-3076", "team": "Legal"}} </tool_response><|im_end|>
+     <|im_start|>assistant
+  6. assistant                       12 tokens, trained
+     Done. I updated Ursula Vasquez's team.<|im_end|>
+
+  assistant tokens (trained)         65 of 691 (9.4%)

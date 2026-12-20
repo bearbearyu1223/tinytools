@@ -444,3 +444,10 @@ def test_post_is_required_and_names_fit_lambdas_limit():
     with pytest.raises(ValueError, match="at most 64"):
         lr.parse_experiment(good.replace('"demo"', f'"{long}"'), long)
     assert len(lr.instance_name("milestone0", time.time())) <= lr.NAME_MAX
+
+
+def test_post_cap_raised_for_post_11_only():
+    from tinytools import lambda_run as L
+
+    assert L.post_cap(11) == 145.0  # $100 + the turn-cost follow-up $45 (2026-12-14)
+    assert L.post_cap(10) == L.post_cap(12) == L.POST_CAP_USD == 50.0

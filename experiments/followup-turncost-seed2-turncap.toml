@@ -1,0 +1,46 @@
+# Not run; see post 11 §5.
+# The turn-cost follow-up to post 11, seed 2, arm B (ep-grpo --arm turncap: rl's GRPO
+# and reward, training episodes capped at 4 turns); then scored at E (trained chains,
+# held-out, L) and at its E/4 and E/2 checkpoints (held-out), every scoring at 6 turns.
+# Written by tinytools.turncost.experiment_toml (uv run python -m tinytools.turncost;
+# tests/test_turncost.py checks this file is its text). Everything else is
+# post11-seed1-rl's: start, lr, schedule, E = 70, adapters at E/4 and E/2
+# (the turn-cost follow-up, post 11 §5).
+# Hours from post11-seed1-rl's measured run (3.13 h, $6.22): expected that
+# rounded up to 0.1; max_hours rl's own 4.3 h. Worst case: 4.3 h x $1.99 = $8.56.
+# Resume: ep-grpo stops before the deadline with a checkpoint (exit 75). Copy the
+# fetched runs/<run>/outputs/... into outputs/ (with checkpoint/), commit them and launch again:
+# --skip-done passes what finished. The runner then ends EXIT 1 ('nothing they wrote matched')
+# for the skipped runs' patterns: expected after a relaunch. Never commit a finished run's
+# stale checkpoint/ (.gitignore).
+#   scripts/lambda.sh estimate followup-turncost-seed2-turncap, then
+#   scripts/lambda.sh run followup-turncost-seed2-turncap --share-laptop-key --approve 9
+name = "followup-turncost-seed2-turncap"
+post = 11
+instance_type = "gpu_1x_a100_sxm4"  # 40 GB, as post 11
+max_hours = 4.3  # post11-seed1-rl's
+expected_hours = 3.2  # post11-seed1-rl's measured 3.13 h, rounded up to 0.1
+cap_usd = 9  # the worst case $8.56, rounded up
+commands = [
+  'export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True',
+  "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+  'uv run tinytools ep-grpo --arm turncap --seed 2 --train-max-turns 4 --batch-size 64 --skip-done --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
+  'echo TINYTOOLS_FETCH_NOW',
+  'uv run tinytools ep-score --arm turncap --seed 2 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm turncap --seed 2 --budget E/4 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm turncap --seed 2 --budget E/2 --batch-size 64 --skip-done',
+]
+fetch = [
+  "outputs/epgrpo/turncap-seed2/*.json",
+  "outputs/epgrpo/turncap-seed2/*.jsonl",
+  "outputs/epgrpo/turncap-seed2/*.safetensors",
+  "outputs/epgrpo/turncap-seed2/checkpoint/*",
+  "outputs/ep-grpo-turncap-seed2.txt",
+  "outputs/epscore/turncap-seed2/*",
+  "outputs/ep-score-turncap-seed2.txt",
+  "outputs/epscore/turncap-seed2-E4/*",
+  "outputs/ep-score-turncap-seed2-E4.txt",
+  "outputs/epscore/turncap-seed2-E2/*",
+  "outputs/ep-score-turncap-seed2-E2.txt",
+]
+setup_record = "outputs/epgrpo/turncap-seed2/run.json"

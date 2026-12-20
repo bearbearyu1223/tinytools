@@ -1,0 +1,104 @@
+==========================================================================
+tinytools milestone11 --lc0
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  tokenizer                          Qwen/Qwen2.5-1.5B-Instruct (no model:
+                                     scripted turns only)
+  id checks                          pass: requests holding the target's
+                                     id 0, worlds with their own ids 120
+                                     of 120
+  caps                               6 turns, 512 tokens a turn, 2048
+                                     context
+
+--------------------------------------------------------------------------
+The gate set
+--------------------------------------------------------------------------
+  tasks                              120 of train-sample, 20 per kind (F1:
+                                     10 rename, 10 delete), seeded per
+                                     kind
+  sha256                             cc31fc1eed7dce9bc436ebf8fc22b75e
+    of                               the drawn train-sample records, in
+                                     gate order (workflows.sha256)
+  gate kind  tasks  injected  X starts
+  --------------------------------------
+  F1            20         6         6
+  F2            20         5         5
+  F3            20         5         5
+  F4            20         5         5
+  F5 ask        20         5         0
+  F5 twin       20         5         5
+  all          120        31        26
+  injected: workflows.inject_count of each kind's draw (3 of 10 per F1
+  kind, 5 of 20 otherwise), train-sample's own rate. X starts: injected
+  tasks except F5 ask (D15, critique v05 H7).
+
+  ids, F1                            3529 2054 3875 4494 2186 4663 3960
+                                     4358 4994 2394 3232 1447 1900 4330
+                                     0755 0676 3827 0719 2402 2260
+  ids, F2                            2641 0614 3066 2104 4771 1994 2755
+                                     1274 4987 1073 0644 2676 2412 1771
+                                     0878 2684 1572 2922 3395 3619
+  ids, F3                            2744 0771 1445 2230 3418 2002 0611
+                                     2077 2650 1316 0630 0481 2964 2633
+                                     1466 4615 4632 0467 1651 0383
+  ids, F4                            4619 3446 0120 1218 0272 1694 4634
+                                     0746 2718 1842 4279 2427 4175 4431
+                                     0111 2068 3606 2105 0508 4867
+  ids, F5 ask                        4641 1516 1850 3905 0696 2043 0752
+                                     3593 2036 4435 1191 2692 2277 4331
+                                     1023 0476 2098 1192 1961 0228
+  ids, F5 twin                       0456 1419 2296 0173 3958 2182 3196
+                                     2509 4779 3085 0048 0495 4687 2012
+                                     0916 0914 3649 0810 1998 1227
+  ids: wf-train-NNNN, in gate order (the first 10 per kind are LC3's).
+
+  schedule pool                      4880: train's 5000 training tasks
+                                     less the 120 gate tasks
+    seed 1: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+    seed 2: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+    seed 3: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+  Every arm of a seed shares one schedule (D14, D20), drawn from this
+  pool; the draw here is D14 (a) at its simplest, to check the exclusion
+  on real draws (must be 0). T3 owns the schedule.
+
+  shortcut on the gate set  F1  F2  F3  F4  ask  twin  all
+  ----------------------------------------------------------
+  no look-up                 0   0   0   0    0     0    0
+  memorised look-up          0   0   0   0    0     0    0
+  the oracle (contrast)     20  20  20  20   20    20  120
+  successes of 20 per kind (all: of 120). memorised look-up: the act call
+  with the id the schedule pool's oracle calls wrote for the request's
+  phrase or first name (idtasks.memo_call); no look-up: the act call
+  straight from the request. Both must be near 0 for the gates to read the
+  look-up; ids are random per task's world.
+
+--------------------------------------------------------------------------
+Scripted rows from the start states (LC0)
+--------------------------------------------------------------------------
+  scripted                        kind     success         checker label
+  ------------------------------------------------------------------------
+  oracle continuation from L       all  120 of 120           success 120
+  L: a question, then share    F5 twin     0 of 20   asked needlessly 20
+  L: ask, then share another    F5 ask     0 of 20  wrong final state 20
+  L: share without asking       F5 ask     0 of 20      guessed right 20
+  oracle continuation from X       all    26 of 26            success 26
+  X: give up after the error  injected     0 of 26  wrong final state 26
+  oracle continuation from R       all  120 of 120           success 120
+  Each row is played through the rollout from its start (the prefilled
+  turns as the model run gets them) and scored by the checker. oracle: the
+  rest of the oracle's path, must score 1 on every task it applies to (X:
+  the injected tasks except F5 ask). Contrasts, each must score 0 with its
+  label on every task: on F5 from L, a question on twin ("Which one did
+  you mean?"; asked needlessly), the first listed non-pick shared after
+  asking (wrong final state), the pick shared without asking (guessed
+  right), each making the share twice on an injected task as the oracle
+  retries; from X, a final message after the error instead of the retry
+  (wrong final state).
+  scripted checks                    pass

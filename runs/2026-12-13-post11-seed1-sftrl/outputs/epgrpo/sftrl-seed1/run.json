@@ -1,0 +1,91 @@
+{
+  "label": "sftrl-seed1",
+  "arm": "sftrl",
+  "seed": 1,
+  "quick": false,
+  "settings": {
+    "group": 8,
+    "tasks": 16,
+    "steps": 70,
+    "lr": 3e-05,
+    "clip": 0.2,
+    "beta": 0.04,
+    "inner_steps": 1,
+    "temperature": 1.0,
+    "turn_tokens": 512,
+    "context_cap": 2048,
+    "max_turns": 6,
+    "rank": 16,
+    "alpha": 32.0,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08,
+    "weight_decay": 0.0,
+    "token_budget": 2048
+  },
+  "schedule_sha256": "9ecad2f7dfb3a2217d5d2995207a0cc679ba7f4fa6fece7c8dc9317f9b0e91ff",
+  "gate_tasks_in_schedule": 0,
+  "l_only": false,
+  "first_step": 35,
+  "steps_run": 35,
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "merged": [
+    {
+      "path": "/home/ubuntu/tinytools/outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors",
+      "sha256": "33061470823c1e539af34f50c9c2d971adc51357b8baa71e2b11d8bf1b8eaf57",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "warmup",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    },
+    {
+      "path": "/home/ubuntu/tinytools/inputs/post11/seed1/sftrl-sft-adapter.safetensors",
+      "sha256": "1d6d810585d2818bfa51ce8685c236e506a2f3c64cb82f76c11da75d37d4b19c",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "epsft",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    }
+  ],
+  "sft_adapter": {
+    "arm": "success",
+    "seed": "1",
+    "budget": "E/2",
+    "rows": "269",
+    "label": "success-seed1-E2"
+  },
+  "kept": [
+    {
+      "dtype": "float32",
+      "modules": 196,
+      "elements": 1310195712,
+      "changed": 1310159340,
+      "kept": 1.0000000001147613
+    },
+    {
+      "dtype": "bfloat16",
+      "modules": 196,
+      "elements": 1310195712,
+      "changed": 339035430,
+      "kept": 0.6389444033357259
+    }
+  ],
+  "reference_sha256": "dbe11b1fe4c2124525d965d752a6770b0f5bc0be3de4481a6de22ce1e90dfb69",
+  "init_sha256": "48473f756c69945a0c8cac00788d9d4ed2561866f89ce36023fab8a87f00bffc",
+  "adapter_sha256": "ebbc18027df614c281cbf1e422d444994f8007b9724321e70c7be113f861b833",
+  "device": "cuda",
+  "dtype": "float32",
+  "matmul": "TF32 matmuls on",
+  "seconds": 5099.505241957,
+  "gen_seconds": 3886.6880474189998,
+  "update_seconds": 1181.1291288270004,
+  "memory_bytes": 27674697728,
+  "determinism_note": "",
+  "save_at": [],
+  "tag": "",
+  "resumed_after": null
+}

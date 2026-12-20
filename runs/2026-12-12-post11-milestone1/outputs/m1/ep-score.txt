@@ -1,0 +1,49 @@
+==========================================================================
+tinytools ep-score (rl-seed1-lr3e-5)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  arm                                rl, seed 1, budget E
+  merged                             dose-003/adapter.safetensors, sha256
+                                     33061470823c
+  then merged                        rl-seed1-lr3e-5/adapter.safetensors,
+                                     sha256 7fa0118856d8
+  device, matmuls                    cuda, TF32 matmuls on
+  decoding                           greedy, one episode per task, 512 tok
+    ens a turn
+  sets                               from R: 110 tasks; from L
+                                     (descriptive): 35
+  limit                              the first 10 task(s) per kind
+  H1-H4 are played under the ID-keyed tools (D26 (a)): H1 is documents ->
+  share, workspace contact, H3's chain on a contact named in full.
+
+--------------------------------------------------------------------------
+Success per kind
+--------------------------------------------------------------------------
+  kind       from  success  tasks
+  ---------------------------------
+  F1 delete     R        6     10
+  F1 rename     R        7     10
+  F2            R       10     10
+  F3            R        0     10
+  F4            R        5     10
+  F5 ask        R        0     10
+  F5 twin       R       10     10
+  H1            R        3     10
+  H2            R        0     10
+  H3            R        5     10
+  H4            R        0     10
+  F1 delete     L        0      3
+  F1 rename     L        3      5
+  F2            L        3      3
+  F3            L        0      2
+  F4            L        0      2
+  F5 ask        L        0     10
+  F5 twin       L       10     10
+  wall                               R 78 s, L 17 s

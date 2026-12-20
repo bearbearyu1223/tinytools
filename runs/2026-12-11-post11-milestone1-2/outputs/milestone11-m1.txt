@@ -1,0 +1,131 @@
+==========================================================================
+tinytools milestone11
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  device                             cuda (NVIDIA A100-SXM4-40GB)
+  runs                               outputs/m1; trees m1-epgrpo,
+                                     m1-epsft, m1-epscore
+  seed                               1 (the schedule's, the LoRA's, the
+                                     sampling's)
+  sizes                              gate_first 20, samples 8, lr_steps
+                                     20, g3_per_kind 10, dev_per_kind 10,
+                                     det_steps 5, resume_after 2,
+                                     contrast_steps 20, handover_steps 6,
+                                     bf16_steps 5, score_limit 10,
+                                     g3_samples 8, group None, tasks None,
+                                     probe_rows None
+  deadline                           2026-12-12 05:16:20 UTC
+
+--------------------------------------------------------------------------
+(0) Item (0): the fp32 merge against the exact merge
+--------------------------------------------------------------------------
+  logprob-check                      exit 0: PASS
+  capture                            outputs/logprob-check-cuda.txt
+
+--------------------------------------------------------------------------
+(0b) Preflight: one fp32 update at the worst case
+--------------------------------------------------------------------------
+  settings                           128 episodes (16 groups x G = 8), 6
+                                     turns x 512 tokens, context cap 2048,
+                                     token budget 2048 (1 rows a micro-
+                                     batch at the cap), engine batch 64,
+                                     LoRA rank 16, fp32, 2047 tokens
+                                     scored each
+  peak memory (allocated)            20.2 GiB
+  update                             140 s (one update, every row at the
+                                     cap)
+  A safety check before the hours of items: the largest step's update,
+  fresh LoRA on the fp32 start. Item (5) measures its own probe later.
+
+--------------------------------------------------------------------------
+(1) G1 and G2 re-read (gate set, fp32 start)
+--------------------------------------------------------------------------
+  start's gate run                   exit 0; cold model from L on F5: exit
+                                     0
+  gate report                        exit 0: outputs/m1/gate-report.txt
+    episodes                         outputs/m1/gates/gate-1.5B-
+                                     F5askF5twin-L-episodes.jsonl
+    episodes                         outputs/m1/gates/gate-1.5B-warmup-
+                                     firstmove-
+                                     low-3-seed1-L-episodes.jsonl
+    episodes                         outputs/m1/gates/gate-1.5B-warmup-
+                                     firstmove-
+                                     low-3-seed1-R-episodes.jsonl
+    episodes                         outputs/m1/gates/gate-1.5B-warmup-
+                                     firstmove-
+                                     low-3-seed1-X-episodes.jsonl
+  G1 and G2 read the sampled episodes (G = 8, T = 1, the gate's settings);
+  the gate report prints every line, the memorised-look-up row beside, and
+  the branches. The CUDA reading decides (critique v05 M4).
+  generation, start                  0.65 s an episode (1391 s over 2128
+                                     gate episodes from L, X, R)
+  s/step estimate                    224 s: the fit checks use it until a
+                                     step is measured
+
+--------------------------------------------------------------------------
+(2) Filter-and-imitate yield (from (1))
+--------------------------------------------------------------------------
+  start  episodes  wins  distinct  won grp  per task
+  ----------------------------------------------------
+  L           960    55        54   35/120      1.54
+  X           208     3         3     3/26      1.00
+  R           960    35        34   26/120      1.31
+  all        2128    93        91   64/266      2.17
+  From (1)'s sampled episodes of the start: distinct successes per start
+  state (distinct: the task and identical assistant ids); per task: of
+  tasks with one.
+
+--------------------------------------------------------------------------
+(3) lr: 20 steps each, then G3
+--------------------------------------------------------------------------
+  lr 3e-05 fit check                 20 steps x 224 s/step x 1.2 + 5 min:
+                                     fits; estimate: generation 0.65
+                                     s/episode (1391 s over 2128 gate
+                                     episodes from L, X, R) x 128 episodes
+                                     + the preflight's update 140 s
+  lr 1e-05 fit check                 20 steps x 170 s/step x 1.2 + 5 min:
+                                     fits; measured: p95 of 20 fp32 steps
+  lr     steps  reward 1st   last  G3 arm  start   diff    95% interval  p
+    ass  act|res
+  ------------------------------------------------------------------------
+  3e-05     20       0.078  0.383    38.8    2.9  +35.8  [+26.9, +45.0]   
+    yes  218/410
+  1e-05     20       0.078  0.055    10.4    2.9   +7.5   [+4.4, +10.8]   
+    yes    0/382
+  G3: from-the-request sampled success (points) on the first 10 gate tasks
+  per kind (60), G = 8, minus the start's on the same tasks and turn seeds
+  ((1)'s R episodes), paired by task, bootstrap 10,000: passes when the
+  95% lower bound is above 0. act|res: the act tool right after the first
+  look-up's result.
+  lr forward                         3e-05 by 136 episodes
+
+--------------------------------------------------------------------------
+(4) SFT epochs: a mini SFT-success at 1 and 3 epochs, scored on dev
+--------------------------------------------------------------------------
+
+--------------------------------------------------------------------------
+Stopped: out of memory
+--------------------------------------------------------------------------
+  during                             (4) SFT epochs
+  error                              CUDA out of memory. Tried to allocate
+                                     260.00 MiB. GPU 0 has a total
+                                     capacity of 39.49 GiB of which 127.56
+                                     MiB is free. Including non-PyTorch
+                                     memory, this process has 39.36 GiB
+                                     memory in use. Of the al
+  peak memory (allocated)            38.7 GiB
+  settings                           128 episodes (16 groups x G = 8), 6
+                                     turns x 512 tokens, context cap 2048,
+                                     token budget 2048 (1 rows a micro-
+                                     batch at the cap), engine batch 64,
+                                     LoRA rank 16, fp32
+  Milestone 1                        stops here, back to Han: what was
+                                     measured is kept in the record

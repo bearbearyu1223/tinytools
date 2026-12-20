@@ -1,0 +1,79 @@
+==========================================================================
+tinytools ep-sample (sample-seed3)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Settings (fixed before the run)
+--------------------------------------------------------------------------
+  run                                sample-seed3
+  what                               the start at T = 1 on RL seed N's
+                                     (task, start) pairs, in its order,
+                                     with RL's turn seeds (D20): SFT-
+                                     success's tries
+  G episodes per pair, pairs         8, 16 (128 a step)
+  steps                              70 (8960 episodes: E)
+  caps                               6 turns (prefilled ones counted), 512
+                                     tokens a turn, 2048 context
+  start                              Qwen/Qwen2.5-1.5B-Instruct + dose-003
+                                     (sha256 33061470823c), fp32, merged
+                                     on the CPU
+  matmuls                            TF32 matmuls on
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+
+--------------------------------------------------------------------------
+The schedule
+--------------------------------------------------------------------------
+  schedule seed, steps x groups      3, 70 x 16 = 1120 (task, start) pairs
+    sha256                           419a8d73eac5eefc
+    rule                             D14 (a): L with probability 0.5, else
+                                     R, per group, for the whole run
+    D15 (X on X-eligible tasks)      on: GATE-H, 2026-12-10
+    90% branch (L -> R)              none fired
+    gate tasks in it                 0 of 1120 pairs
+    realised starts                  L 408 (36.4%), X 135 (12.1%), R 577
+                                     (51.5%)
+  family   L   X    R  all
+  --------------------------
+  F1      75  35  108  218
+  F2      74  27  123  224
+  F3      83  28  136  247
+  F4      79  29  107  215
+  F5      97  16  103  216
+  Groups per family and start over the whole schedule. X replaces an L
+  draw on injected tasks except F5 ask (D15); F5-ask injected tasks keep
+  L. Every arm of this seed reads this list (D20); the gate set is never
+  in it.
+
+--------------------------------------------------------------------------
+Filter-and-imitate yield
+--------------------------------------------------------------------------
+  start  episodes  wins  distinct   won grp  per task
+  -----------------------------------------------------
+  L          3264   314       313   184/408      1.70
+  X          1080    10        10     9/135      1.11
+  R          4616   215       213   137/577      1.55
+  all        8960   539       536  330/1120      1.62
+  wins: successful episodes; distinct: of them, distinct per task (SFT-
+  success's rows at E); won grp: groups with a success; per task: distinct
+  successes per task that has one.
+
+  family   L  X   R  all
+  ------------------------
+  F1      79  1  69  149
+  F2      68  2  65  135
+  F3      21  3   0   24
+  F4      71  4  33  108
+  F5      74  0  46  120
+  Distinct successes per family and start state.
+
+--------------------------------------------------------------------------
+Files and time
+--------------------------------------------------------------------------
+  run directory                      outputs/epsft/sample-seed3
+  generation                         5867 s
+  wall                               98.8 min

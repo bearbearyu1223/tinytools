@@ -1,0 +1,664 @@
+{
+  "experiment": "post11-milestone1",
+  "post": 11,
+  "experiment_file": "experiments/post11-milestone1.toml",
+  "experiment_sha256": "d394096f6c79d6bb4fc83120eb92b028630745c781fa5d487d083da7ac121140",
+  "commit": "866e96d6f67a9c5535f597143969b2c301ed656b",
+  "commands": [
+    "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+    "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+    "uv run tinytools milestone11 --batch-size 64 --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\" --resume-from runs/2026-12-11-post11-milestone1-2"
+  ],
+  "instance": {
+    "id": "91b89e980a3845d2bc758a255ffa666a",
+    "name": "tinytools-post11-milestone1-20261212-103445",
+    "tag": "2026-12-12-post11-milestone1-4bf43911",
+    "type": "gpu_1x_a100_sxm4",
+    "region": "asia-south-1",
+    "price_usd_per_hour": 1.99
+  },
+  "max_hours": 4.3,
+  "launched_at": "2026-12-12T18:34:45+00:00",
+  "ended_at": "2026-12-12T21:40:27+00:00",
+  "hours": 3.0951,
+  "cost_usd": 6.1592,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "ok",
+  "terminated": true,
+  "remote_exit_code": 0,
+  "versions": {
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "driver": "570.148.08",
+    "cuda (torch build)": "12.6",
+    "torch": "2.13.0+cu126",
+    "transformers": "5.14.1",
+    "bfcl-eval": "2025.12.17",
+    "python": "3.12.16",
+    "uv": "uv 0.13.15 (x86_64-unknown-linux-gnu)",
+    "os": "Linux-6.8.0-60-generic-x86_64-with-glibc2.35"
+  },
+  "seeds": null,
+  "determinism": null,
+  "dtype": null,
+  "experiment_setup": {
+    "quick": false,
+    "parts": {
+      "(0) item (0): the fp32 merge on CUDA": {
+        "status": "pass"
+      },
+      "(0b) preflight: one worst-case update": {
+        "status": "done",
+        "settings": "128 episodes (16 groups x G = 8), 6 turns x 512 tokens, context cap 2048, token budget 2048 (1 rows a micro-batch at the cap), engine batch 64, LoRA rank 16, fp32",
+        "sft_settings": "16 rows a step at the 2048 context cap, token budget 2048 (1 rows a micro-batch at the cap), LoRA rank 16, fp32, 2047 tokens scored each",
+        "sft": {
+          "rows": 16,
+          "tokens": 2048,
+          "scored": 2047,
+          "seconds": 15.313997472999972,
+          "bytes": 21666240512,
+          "token_budget": 2048,
+          "measure": "peak memory (allocated)",
+          "oom": null,
+          "kind": "sft"
+        },
+        "rows": 128,
+        "tokens": 2048,
+        "scored": 2047,
+        "seconds": 141.19316798299997,
+        "bytes": 21668451840,
+        "token_budget": 2048,
+        "measure": "peak memory (allocated)",
+        "oom": null,
+        "kind": "rl"
+      },
+      "(1) G1 and G2 on the gate set": {
+        "status": "done",
+        "gate": "reused",
+        "cold": "reused",
+        "report": 0,
+        "gen_per_episode": null,
+        "gen_rate_from": "no gate rollout timed",
+        "step_estimate": null,
+        "step_estimate_from": "no gate rollout timed"
+      },
+      "(2) yield": {
+        "status": "done",
+        "episodes": 2128,
+        "distinct": 91
+      },
+      "(3) lr and G3": {
+        "status": "done",
+        "chosen": 3e-05,
+        "why": "3e-05 by 136 episodes",
+        "g3": {
+          "3e-05": [
+            35.833333333333336,
+            26.875,
+            45.0
+          ],
+          "1e-05": [
+            7.500000000000001,
+            4.375,
+            10.838541666666591
+          ]
+        },
+        "fit_checks": {
+          "3e-05": "20 steps x 171 s/step x 1.2 + 5 min: fits; measured: p95 of 40 fp32 steps",
+          "1e-05": "20 steps x 171 s/step x 1.2 + 5 min: fits; measured: p95 of 40 fp32 steps"
+        }
+      },
+      "(4) SFT epochs": {
+        "status": "done",
+        "epochs": 1,
+        "dev": {
+          "1": 36,
+          "3": 36
+        }
+      },
+      "(5) throughput and memory": {
+        "status": "done",
+        "fp32": {
+          "steps": 40,
+          "median": 127.070394653,
+          "p95": 170.53077566869996,
+          "gen": 95.46391336250053,
+          "sampler": 94.75808797950094,
+          "env": 0.6668294305004565,
+          "update": 30.987143073999732
+        },
+        "bf16": {
+          "steps": 5,
+          "median": 87.17016468199995,
+          "p95": 109.90577320000003,
+          "gen": 70.16208607199997,
+          "sampler": 69.53681012399989,
+          "env": 0.6336265809998167,
+          "update": 17.008078609999984
+        },
+        "memory": {
+          "rows": 128,
+          "tokens": 2048,
+          "scored": 2047,
+          "seconds": 140.25970774899997,
+          "bytes": 21668451840,
+          "token_budget": 2048,
+          "measure": "peak memory (allocated)",
+          "oom": null,
+          "kind": "rl"
+        }
+      },
+      "(6) determinism and resume": {
+        "status": "done",
+        "twice": [],
+        "resumed": [],
+        "adapters": {
+          "twice (a)": "0d1c831aa18f483185e09ecb19fa098cc4a26559efeb2c93ffe1888039d14868",
+          "twice (b)": "0d1c831aa18f483185e09ecb19fa098cc4a26559efeb2c93ffe1888039d14868",
+          "resumed": "0d1c831aa18f483185e09ecb19fa098cc4a26559efeb2c93ffe1888039d14868"
+        }
+      },
+      "(7) the shuffle control and (7b) L-only": {
+        "status": "done",
+        "rows": [
+          [
+            "shuffle control",
+            "-1.0",
+            "[-3.3, +1.2]",
+            "no",
+            "1/400",
+            "10/367"
+          ],
+          [
+            "L-only",
+            "+24.4",
+            "[+17.3, +31.9]",
+            "yes",
+            "1/371",
+            "10/367"
+          ]
+        ],
+        "fit_checks": {
+          "shuffle control": "20 steps x 169 s/step x 1.2 + 5 min: fits; measured: p95 of 55 fp32 steps",
+          "L-only": "20 steps x 169 s/step x 1.2 + 5 min: fits; measured: p95 of 75 fp32 steps"
+        }
+      },
+      "(8) the SFT->RL handover": {
+        "status": "done",
+        "exit": 0,
+        "steps": 3
+      },
+      "(9) one scoring of a trained adapter": {
+        "status": "done",
+        "exit": 0,
+        "s_per_episode": 0.6548611329241324
+      },
+      "(10) masking check and a rendered F1 episode": {
+        "status": "done",
+        "episodes": 2560,
+        "scored": 354234,
+        "wrong": 0,
+        "prefilled_episodes": 1344
+      },
+      "(11) ep-report": {
+        "status": "done"
+      },
+      "(12) steps and the floor": {
+        "status": "done",
+        "steps": 36,
+        "floor": false,
+        "cost": 51.411127930947494
+      }
+    },
+    "stopped": null,
+    "resumed_from": {
+      "run": "/home/ubuntu/tinytools/runs/2026-12-11-post11-milestone1-2",
+      "files": {
+        "m1/ep-grpo-rl-lr1e-5.txt": "320e70b1c93b255937b6dbe94bc08b083e88d631ebb4de0e23ba96a41dceb57d",
+        "m1/ep-grpo-rl-lr3e-5.txt": "904fa10e03bf5da1f19db4fe567030f6a66818f76df43f427bb6baf00b7e883d",
+        "m1/g3-lr1e-5.jsonl": "7cd32ac22cdbe296be5b0dec11252edf69703a1a24cfbd6d81a0689fba75585a",
+        "m1/g3-lr3e-5.jsonl": "a399b5715a3ea850f5eb396700f9b25ffbb4e26cc9d5070e1b625a5f87cbace6",
+        "m1/gates/gate-1.5B-F5askF5twin-L-episodes.jsonl": "9cc556d6e703210ada86f5e95e181aef6644bf9a34767a135531da2c9cb38973",
+        "m1/gates/gate-1.5B-F5askF5twin-L-replies-to-label.jsonl": "cab2e1bd148d64216ecaea01db22265d3618c406c7002a8f8a7b1c4b4a1e6415",
+        "m1/gates/gate-1.5B-F5askF5twin-L.txt": "63c58509ee76653f526ec149344b19576f04d98d2dcec384bfabac6c578bfe18",
+        "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-L-episodes.jsonl": "5e6810ffdc231f132e725b7f30efd77ede8f2c63cfc682ac6dde485264f3c727",
+        "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-L-replies-to-label.jsonl": "1cc7f617d75e5b4ae5570cd183d844d7e5dcc039e75214bb3e546ed111572c32",
+        "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-LXR.txt": "432b924c4b66888f9d4d8ea47ab2f31ad76b21e6aa062c8cc955211b9e830aae",
+        "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-R-episodes.jsonl": "b0b9b6ec8c29677c47008d2002d04e7d353746d777659c4effd0a6f4a6e7bd79",
+        "m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-X-episodes.jsonl": "74abea768a231ee54f5e2270b6dde54a35e40ce5ac5a1b9782aa03589ee4b908",
+        "m1-epgrpo/rl-seed1-lr3e-5/adapter.safetensors": "0b65a73e4ff0b5a3f21ccdac986e179f967b93a9488df4486a7b515814775b6e",
+        "m1-epgrpo/rl-seed1-lr3e-5/checkpoints.jsonl": "2ec8c10f52b91a5719a9be1c8f6cda34db270efd6bdfddda2c347bf948ed6efe",
+        "m1-epgrpo/rl-seed1-lr3e-5/episodes.jsonl": "f32eabe1e092efde713b0bd342cc9ade9761b28e70cac6ef04c77fdc62f0c371",
+        "m1-epgrpo/rl-seed1-lr3e-5/run.json": "c74b6d4fdf46b61726c48654571d416c84db93ebc5abbe8a578fcf8a8881612c",
+        "m1-epgrpo/rl-seed1-lr3e-5/schedule.json": "c43406adb5fa2f37a668ea58e735435cdef80c7dfd17d3eee608cd61303ccd0b",
+        "m1-epgrpo/rl-seed1-lr3e-5/steps.jsonl": "4d3be9acb75383dcd9253e9e21bcb14f429d0db719695b97cbaf42cbd5a6a5ea",
+        "m1-epgrpo/rl-seed1-lr1e-5/adapter.safetensors": "ad5c7bef47d53314aa7c43e16ea9f2dee10787060ac25085b8c4212b89de37cd",
+        "m1-epgrpo/rl-seed1-lr1e-5/checkpoints.jsonl": "6334421f0f80d75c9989bbe70e6a7d56adb9482126e0cd91eda1bbfc2ffeee9f",
+        "m1-epgrpo/rl-seed1-lr1e-5/episodes.jsonl": "afe965bb5b0ac4c965df87f5de046016448d40a6a57153fe5fd25ca73273e47f",
+        "m1-epgrpo/rl-seed1-lr1e-5/run.json": "5348631b3d09989d918370105f815d5c1a48f614e4009eccf066613eb4c86ccc",
+        "m1-epgrpo/rl-seed1-lr1e-5/schedule.json": "c43406adb5fa2f37a668ea58e735435cdef80c7dfd17d3eee608cd61303ccd0b",
+        "m1-epgrpo/rl-seed1-lr1e-5/steps.jsonl": "5fb07c083326c4e8d3a10fc1281661dd654603e798718b8de7a5741aaff0acb3"
+      }
+    }
+  },
+  "fetched": [
+    {
+      "path": "outputs/logprob-check-cuda.txt",
+      "sha256": "2e9d1100af8852ff92843fb24e1aaaecfe0199c581144e0a9ee7287596e5e8ee",
+      "bytes": 3760
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/adapter.safetensors",
+      "sha256": "0d0a46f02b0747b378c1146db00149eb6c96dee011e3f5db8319a71109cba643",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/checkpoint/adapter.safetensors",
+      "sha256": "76f9638311e44aa9c2568a62a2bf243135f45e0a6d53f109f8e49c333c64a921",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/checkpoint/optimizer.pt",
+      "sha256": "cb1291b9f8cd3e5a2caa02c176333ecc3e3507c259ef23cdd66d278bf01bba93",
+      "bytes": 148047995
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/checkpoint/rng.pt",
+      "sha256": "d9ab049f55691581006d9a844683e76b69122a546610e18564655194bb07195f",
+      "bytes": 10565
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/checkpoint/state.json",
+      "sha256": "4155c120da801ace646b29cd0a15f8d03ecda74da94e915bc78345d405f5881b",
+      "bytes": 965
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/checkpoints.jsonl",
+      "sha256": "7d698dc5e8f6617e6081c955670918eafde05e628810d8f55e6c5b623844cb18",
+      "bytes": 99
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/episodes.jsonl",
+      "sha256": "fecf2c5b8273fe8ad7127c106e58bc303e23fab619e768891a9664064cdb9404",
+      "bytes": 15636334
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/run.json",
+      "sha256": "1a5c2272c3663299204bfe9c3644301a4eb11ffc061571fb8d0fe02bf2d8630e",
+      "bytes": 1947
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/schedule.json",
+      "sha256": "c43406adb5fa2f37a668ea58e735435cdef80c7dfd17d3eee608cd61303ccd0b",
+      "bytes": 7878
+    },
+    {
+      "path": "outputs/m1-epgrpo/control-seed1-m1/steps.jsonl",
+      "sha256": "f495680cf7845522ea0e51b3b16dfbffb54c3c5ab1864a5e9e45807d9ab6ae52",
+      "bytes": 43635
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-bf16timing/adapter.safetensors",
+      "sha256": "d019579a661a0dfaac7e5042eb36ec8212e9c830b2cff4f229f99378cbb84485",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-bf16timing/episodes.jsonl",
+      "sha256": "b2561789e24ed9cc58a24fc465092d693a9874ce8f281bca9b7ee4a1fbae00ac",
+      "bytes": 4124259
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-bf16timing/run.json",
+      "sha256": "ccdeda6f6626fed85eadaac8da151421c890f009e79e7db3f4e9fbd2e2fab604",
+      "bytes": 1955
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-bf16timing/schedule.json",
+      "sha256": "64ccc56daba51995e20fb3050584c3fa925ca0653aa0221f76007794ee03eff6",
+      "bytes": 2087
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-bf16timing/steps.jsonl",
+      "sha256": "e032b8a899bd2099f4f2c7e78786e6cb930635b3a3a49b630164d862c59ec516",
+      "bytes": 10871
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-a/adapter.safetensors",
+      "sha256": "c8e2a27d9f2c04375973c95702f5e6c92e3564ac4c9e8db855575e92f06602e9",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-a/episodes.jsonl",
+      "sha256": "be90c306d734b2c21b1d9474bfaf10194c549cca00fb9b3b3990fc729a579db0",
+      "bytes": 4213413
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-a/run.json",
+      "sha256": "bfeb6a5c0ae02fc2ad087d700d9b1b23b59049330eccc3c601c2a79ae41eb1a3",
+      "bytes": 1944
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-a/schedule.json",
+      "sha256": "64ccc56daba51995e20fb3050584c3fa925ca0653aa0221f76007794ee03eff6",
+      "bytes": 2087
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-a/steps.jsonl",
+      "sha256": "0ccf1be0439b7e3d1eeec07feac91c35ee42d7c56fd6041247a77dd72f98b014",
+      "bytes": 10884
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-b/adapter.safetensors",
+      "sha256": "1ab502784c3dad273c1a1cfdaa757b01c03590594a6604dc5c645335fec33d67",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-b/episodes.jsonl",
+      "sha256": "be90c306d734b2c21b1d9474bfaf10194c549cca00fb9b3b3990fc729a579db0",
+      "bytes": 4213413
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-b/run.json",
+      "sha256": "ab15f00cfbe9d86e19914b5a7504c23832c627e7e606d929eda7e78213750a25",
+      "bytes": 1940
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-b/schedule.json",
+      "sha256": "64ccc56daba51995e20fb3050584c3fa925ca0653aa0221f76007794ee03eff6",
+      "bytes": 2087
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-b/steps.jsonl",
+      "sha256": "5881814c23e649a36aede93ef9278ba627cc6ed2adcc5a7790036de710604458",
+      "bytes": 10890
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/adapter.safetensors",
+      "sha256": "8d776cda882fbf4cfc7e1cf12ecc442c452b34eff92bb9c405037ac7484a0298",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/checkpoint/adapter.safetensors",
+      "sha256": "36b4368761435246e3a80cd297460ee11b3af2fc28889e2bfe2c0bbb509cdfd0",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/checkpoint/optimizer.pt",
+      "sha256": "e56bfa69aee78194836470df7ce438eb54949570e2a35c2c2d7b10b49566b9e2",
+      "bytes": 148047995
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/checkpoint/rng.pt",
+      "sha256": "d9ab049f55691581006d9a844683e76b69122a546610e18564655194bb07195f",
+      "bytes": 10565
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/checkpoint/state.json",
+      "sha256": "cead0967d598d7161652270e3583820bbeb78ccddcfb72c69136581c52c7c279",
+      "bytes": 960
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/checkpoints.jsonl",
+      "sha256": "01a1cb605041c953c01656925170533eab9986f6c9d12812b0f79c0f4b97cd56",
+      "bytes": 98
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/episodes.jsonl",
+      "sha256": "be90c306d734b2c21b1d9474bfaf10194c549cca00fb9b3b3990fc729a579db0",
+      "bytes": 4213413
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/run.json",
+      "sha256": "d84fcd2f01b00275536a588fc178e257e78fa01a1fb1a580122ea6790d7dc0f4",
+      "bytes": 1950
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/schedule.json",
+      "sha256": "64ccc56daba51995e20fb3050584c3fa925ca0653aa0221f76007794ee03eff6",
+      "bytes": 2087
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-det-resume/steps.jsonl",
+      "sha256": "b8269f9001868b302ddde791ca02642f14260805a8a040e704798a09d1d5359f",
+      "bytes": 10888
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/adapter.safetensors",
+      "sha256": "f0fb1a81c7abecbe91279d9eedc317973b7c941fc5e32a531d769aac5162db65",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/checkpoint/adapter.safetensors",
+      "sha256": "8386670ce7ea6de2f1306cf904837c1e3bb3c622f62e1eebf7fb2104d295c7a4",
+      "bytes": 73900072
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/checkpoint/optimizer.pt",
+      "sha256": "3f1c85ec192a406e00878752a6e4551d7e91cb55dbdeb6535def6c03bb0c9cea",
+      "bytes": 148047995
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/checkpoint/rng.pt",
+      "sha256": "d9ab049f55691581006d9a844683e76b69122a546610e18564655194bb07195f",
+      "bytes": 10565
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/checkpoint/state.json",
+      "sha256": "9de1684304b004e331a3d15b9f3f74f0988c1c410ecec930b34966f09e1f2afc",
+      "bytes": 956
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/checkpoints.jsonl",
+      "sha256": "66e3085dfd9d1704fdb13c9e8406060d0858f770aebe6138e9de75da1668bed7",
+      "bytes": 99
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/episodes.jsonl",
+      "sha256": "cdc925890091a13226136756dd08cf895be933dd8091883624b6c6c6de6cf76d",
+      "bytes": 18475243
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/run.json",
+      "sha256": "4cf64b3710134bf6e70ce37e6cf59a0c996c7c14d63d0a78ec1fff5a00c9e115",
+      "bytes": 1951
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/schedule.json",
+      "sha256": "1597d2abe0ec0ab3c96539f3dddd99f106533235ee1fa2f61556abab7c7e839c",
+      "bytes": 7878
+    },
+    {
+      "path": "outputs/m1-epgrpo/rl-seed1-lonly-m1/steps.jsonl",
+      "sha256": "d31a99e6a3193e38f171dce6d45d64d9c115a32d937c6d002c19baf23b2e183f",
+      "bytes": 38367
+    },
+    {
+      "path": "outputs/m1-epgrpo/sftrl-seed1-m1/adapter.safetensors",
+      "sha256": "3459d06a12b93c1946c0817f4365febadc2a6cc40cd8eadc3ac8143845d1dcf9",
+      "bytes": 73900136
+    },
+    {
+      "path": "outputs/m1-epgrpo/sftrl-seed1-m1/episodes.jsonl",
+      "sha256": "a2ba873af9330ff3f25fcbeb08386aadb5bc8efef35b2db10f06dbe1f8d5ee9f",
+      "bytes": 2564265
+    },
+    {
+      "path": "outputs/m1-epgrpo/sftrl-seed1-m1/run.json",
+      "sha256": "667a2c56e9c7ae8e96940be41f8e4aa7b97e48ce9d2c0473824a71a2e93bda5a",
+      "bytes": 2383
+    },
+    {
+      "path": "outputs/m1-epgrpo/sftrl-seed1-m1/schedule.json",
+      "sha256": "e86e003bfe027ca2f89031e1cd145beacf8dc8be03930ee78c8d3877c02e2e08",
+      "bytes": 2473
+    },
+    {
+      "path": "outputs/m1-epgrpo/sftrl-seed1-m1/steps.jsonl",
+      "sha256": "8c58049363d33439e6553a0e8ce7dea4f04878ce4649b466c5a746fb6eac19e9",
+      "bytes": 6486
+    },
+    {
+      "path": "outputs/m1-epscore/rl-seed1-lr3e-5/L.jsonl",
+      "sha256": "7afa494f6d9f6e3418a24c02ef45cf2c63255023ece668c47f2c1831a13faf83",
+      "bytes": 86851
+    },
+    {
+      "path": "outputs/m1-epscore/rl-seed1-lr3e-5/R.jsonl",
+      "sha256": "1a4c3fab8d8502dd1f9f6c3dac97350f614e86d2439f1f83252529078f22589b",
+      "bytes": 273650
+    },
+    {
+      "path": "outputs/m1-epscore/rl-seed1-lr3e-5/score.json",
+      "sha256": "31be5841ffc9fff73345992fb376cd4b5459aaa12ea78c170316ff58390e7abc",
+      "bytes": 1229
+    },
+    {
+      "path": "outputs/m1-epsft/success-seed1-m1-e1/adapter.safetensors",
+      "sha256": "2793721a26dae9514243fe5b0955a336c4be019905f8a1e42f23b07a99483f20",
+      "bytes": 73900056
+    },
+    {
+      "path": "outputs/m1-epsft/success-seed1-m1-e1/losses.jsonl",
+      "sha256": "6b6120f1229a9893587454f651400ae55e1d1cbd36c0757e86d8bf45d62a4636",
+      "bytes": 627
+    },
+    {
+      "path": "outputs/m1-epsft/success-seed1-m1-e1/train.json",
+      "sha256": "91d29daef040b54597ed310f6f4efe081002d3074cf25e133fe1fad19fc8ba18",
+      "bytes": 3809
+    },
+    {
+      "path": "outputs/m1-epsft/success-seed1-m1-e3/adapter.safetensors",
+      "sha256": "a3e79488f96a5d06e9fd44d07d9297fa1567752a762b3a47be4877fe2ac36050",
+      "bytes": 73900056
+    },
+    {
+      "path": "outputs/m1-epsft/success-seed1-m1-e3/losses.jsonl",
+      "sha256": "7c9decd39db986792884c94212e3ce0b9bf39efad92efd4afc396bd15a373e11",
+      "bytes": 1955
+    },
+    {
+      "path": "outputs/m1-epsft/success-seed1-m1-e3/train.json",
+      "sha256": "d74606c6b1c15f1743dae9d0c8fa97f37debf672442ead119db3e386ba900e66",
+      "bytes": 4104
+    },
+    {
+      "path": "outputs/m1/dev-e1.jsonl",
+      "sha256": "0f6b45dc9881860b83d723d9c55d4bb0cb057309828e6c45a829046b1163391e",
+      "bytes": 157965
+    },
+    {
+      "path": "outputs/m1/dev-e3.jsonl",
+      "sha256": "c3bcb38cdc444b129431fd5bc141604b03a7511f61b27cbfec212551e03d7e74",
+      "bytes": 157254
+    },
+    {
+      "path": "outputs/m1/ep-grpo-control-m1.txt",
+      "sha256": "cceec786020a19fd894be2d37485a23e26b09e79af54c305be769dbdc1b1c5c9",
+      "bytes": 15353
+    },
+    {
+      "path": "outputs/m1/ep-grpo-rl-bf16timing.txt",
+      "sha256": "4a700242354c45ffc92bed6f8bbc939697743a94dda41b54f92ea09270f2f7ee",
+      "bytes": 9874
+    },
+    {
+      "path": "outputs/m1/ep-grpo-rl-det-a.txt",
+      "sha256": "a042e909dfba1b76e71f097692da1fe60f7070bf3e87da03d768799d6e98d7de",
+      "bytes": 9754
+    },
+    {
+      "path": "outputs/m1/ep-grpo-rl-det-b.txt",
+      "sha256": "f680f7628b57f78fcaf8e120fd6f283e2c94d331bfe090b30d39497331bba5af",
+      "bytes": 9754
+    },
+    {
+      "path": "outputs/m1/ep-grpo-rl-det-resume.txt",
+      "sha256": "a0b49c7504252df1fd70a7149517fc685a14f47c30c2365e499abf4719499409",
+      "bytes": 9840
+    },
+    {
+      "path": "outputs/m1/ep-grpo-rl-m1.txt",
+      "sha256": "13fa7b48df959fd06eb3983e24037fafae2b647a1ff095690e8faba663ee8b51",
+      "bytes": 14023
+    },
+    {
+      "path": "outputs/m1/ep-grpo-sftrl-m1.txt",
+      "sha256": "90a0da268593fff8352141aa12c35ee374107e48b516a50be3058f941e402cdd",
+      "bytes": 9556
+    },
+    {
+      "path": "outputs/m1/ep-report.txt",
+      "sha256": "f167172f01787ccb47125fa96281276e53b40c535fd442644ab47d5e98a15b02",
+      "bytes": 34936
+    },
+    {
+      "path": "outputs/m1/ep-score.txt",
+      "sha256": "70bfc290b3d998afe46f0bf8a9fa8edb65c14e9825ffb5bd6915a297272aff61",
+      "bytes": 2180
+    },
+    {
+      "path": "outputs/m1/ep-sft-e1.txt",
+      "sha256": "c3db9d79688a0c39e0140d30837f524e626d59568bb7127891f99a0c0ffc1a8b",
+      "bytes": 2527
+    },
+    {
+      "path": "outputs/m1/ep-sft-e3.txt",
+      "sha256": "6d83741bd3fca5ed01d868c461450d41b3b06832013e37ea26245d9a11688f15",
+      "bytes": 2528
+    },
+    {
+      "path": "outputs/m1/episode-view-F1-wf-train-3092.txt",
+      "sha256": "62b36f5f797e189ea011f4cd3e822017bb33929e819e466d506ee8ed652d80a9",
+      "bytes": 3126
+    },
+    {
+      "path": "outputs/m1/g3-control.jsonl",
+      "sha256": "e73c54ac4568e3ab8e4c9556b5e6ff195cbcebaab04fa507c82613885201deb8",
+      "bytes": 978827
+    },
+    {
+      "path": "outputs/m1/g3-lr1e-5.jsonl",
+      "sha256": "7cd32ac22cdbe296be5b0dec11252edf69703a1a24cfbd6d81a0689fba75585a",
+      "bytes": 1091899
+    },
+    {
+      "path": "outputs/m1/g3-lr3e-5.jsonl",
+      "sha256": "a399b5715a3ea850f5eb396700f9b25ffbb4e26cc9d5070e1b625a5f87cbace6",
+      "bytes": 1121078
+    },
+    {
+      "path": "outputs/m1/g3-rl-lonly.jsonl",
+      "sha256": "5983e87ef5f55c8c44c5c3cbac6c8995f6211257497c5699479018c521975286",
+      "bytes": 1203768
+    },
+    {
+      "path": "outputs/m1/gate-report.txt",
+      "sha256": "3cc8c0ffc5ad8b832bc6865a30e6f5cf13167e47201f0aec329d5d208830aa3a",
+      "bytes": 15534
+    },
+    {
+      "path": "outputs/milestone11-m1.json",
+      "sha256": "7ffd8561062f864d37397806e12d35ec21bfb094dbcc8f1a9c5407e72938e03c",
+      "bytes": 7657
+    },
+    {
+      "path": "outputs/milestone11-m1.txt",
+      "sha256": "2ea6f570aeb27cf2a7da4219b7c2754f3919c7e05503a2208577dfc9c203a89c",
+      "bytes": 13157
+    }
+  ],
+  "not_found": [
+    "outputs/m1/gates/*"
+  ],
+  "checkpoints": 3,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 15026,
+    "key_removed": true
+  }
+}

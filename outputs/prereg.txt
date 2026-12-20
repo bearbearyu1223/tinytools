@@ -1,0 +1,328 @@
+==========================================================================
+tinytools ep-prereg
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Settings fixed before the main runs
+--------------------------------------------------------------------------
+  E (RL steps)                       70
+    source                           epgrpo.E_STEPS; T-PR, Han's floor
+                                     decision 2026-12-12 (plan 3h: fp32 at
+                                     70 steps, post 11 cap $100)
+  E (episodes per arm per seed)      8,960
+    source                           70 steps x 16 pairs x G 8
+  G (episodes per pair)              8
+    source                           epgrpo.MAIN.group; plan 3b
+  pairs a step                       16
+    source                           epgrpo.MAIN.tasks =
+                                     gates.GROUPS_PER_STEP; plan 3b
+  lr (GRPO, AdamW, constant)         3e-05
+    source                           epgrpo.MAIN.lr; Milestone 1 item (3):
+                                     3e-05 by 136 episodes
+  SFT epochs                         1
+    source                           epsft.EPOCHS; Milestone 1 item (4):
+                                     dev successes 1 epoch(s) 36, 3
+                                     epoch(s) 36, the tie rule gives 1
+  SFT lr, rows a step                0.0002, 16
+    source                           post 9's (train.MAIN) via
+                                     epsft.sft_settings
+  token budget, GRPO update          2048
+    source                           epgrpo.MAIN.token_budget (1 row at
+                                     the context cap; Milestone 1 attempt
+                                     1's OOM at 8,192)
+  token budget, SFT                  2048
+    source                           epsft.SFT_TOKEN_BUDGET (Milestone 1
+                                     attempt 2's OOM at 8,192)
+  LoRA (every arm)                   r16, alpha 32, q_proj,k_proj,v_proj,o
+                                     _proj,gate_proj,up_proj,down_proj
+    source                           epgrpo.MAIN, epsft.sft_settings; post
+                                     10's
+  KL beta, clip, inner steps         0.04, 0.2, 1
+    source                           epgrpo.MAIN; post 10's
+  temperature, turn tokens           1, 512
+    source                           epgrpo.MAIN (the gate runs' 512)
+  context cap, turn cap              2048, 6
+    source                           eprun.CONTEXT_CAP, episodes.MAX_TURNS
+                                     (T-PR)
+  precision                          fp32 on CUDA, every arm
+    source                           Han (plan 3c, B3);
+                                     fp32start.load_chain
+  L share, D15                       0.5, X on X-eligible tasks
+    source                           gates.L_SHARE (D14 (a));
+                                     curriculum.D15_FIRED
+  seeds                              1, 2, 3
+    source                           gates.SCHEDULE_SEEDS; plan 3b
+  price, instance                    $1.99/h, gpu_1x_a100_sxm4
+    source                           epstats.PRICE; the runner reads the
+                                     live price at launch
+  start adapter                      outputs/warmup/F1F2-firstmove-seed1-
+                                     low/dose-003/adapter.safetensors
+    tensors sha256 (gates.START_SHA) 33061470823c1e53
+    the file here                    matches
+
+--------------------------------------------------------------------------
+The schedules (curriculum.build, one per seed)
+--------------------------------------------------------------------------
+  seed  steps  pairs    L    X    R  gate            sha256
+  -----------------------------------------------------------
+  1        70   1120  443  118  559     0  9ecad2f7dfb3a221
+  2        70   1120  425  136  559     0  d8ebd45500ac68ba
+  3        70   1120  408  135  577     0  419a8d73eac5eefc
+  Every arm of a seed reads its list (D20); pairs per step in
+  outputs/prereg.json. Budget checkpoints (RL adapters, SFT-success's
+  samples): steps 17, 35 (E/4, E/2); SFT->RL plays steps 36-70 after SFT
+  on steps 1-35. gate: gate tasks in it (must be 0).
+
+--------------------------------------------------------------------------
+Gates and branches (Milestone 1's CUDA gate report)
+--------------------------------------------------------------------------
+  report                             runs/2026-12-12-post11-
+                                     milestone1/outputs/m1/gate-report.txt
+    sha256                           3cc8c0ffc5ad8b83
+  G1.1 pooled mixed from L           >= 25%
+    reading                          35 of 120 (29%)
+    status                           pass
+  G1.2 F1 mixed from L               >= 3 of 20
+    reading                          8 of 20
+    status                           at or over
+  G1.2 F2 mixed from L               >= 3 of 20
+    reading                          5 of 20
+    status                           at or over
+  G1.2 F3 mixed from L               >= 3 of 20
+    reading                          5 of 20
+    status                           at or over
+  G1.2 F4 mixed from L               >= 3 of 20
+    reading                          6 of 20
+    status                           at or over
+  G1.2 F5 ask mixed from L           >= 3 of 20
+    reading                          8 of 20
+    status                           at or over
+  G1.2 F5 twin mixed from L          >= 3 of 20
+    reading                          3 of 20
+    status                           at or over
+  G1.3a F5 ask asked+solved; mixed   >= 5% and >= 5 of 20
+    reading                          13 of 160 (8%); 8 of 20
+    status                           pass
+  G1.3b F5 twin solved; needless     solved > 0, needless < ask
+    reading                          solved 5 of 160 (3%); needless 75 of
+                                     160 (47%) < ask 115 of 160 (72%)
+    status                           pass
+  G1.4 injected mixed from L         under 15% of X-eligible fires D15
+    reading                          X-eligible 1 of 26 (4%); all injected
+                                     1 of 31 (3%)
+    status                           D15 fires: X starts on injected tasks
+                                     (not F5 ask)
+  G1.4 X: mixed from X               under 15%: no RL signal claimed
+    reading                          3 of 26 (12%)
+    status                           under: recovery measured, no RL
+                                     signal claimed
+  G1.5 informative groups, 70 steps  >= 200
+    reading                          294 (L/X 37 of 120 (31%), R 26 of 120
+                                     (22%))
+    status                           pass
+  G2.1 pooled mixed from R           >= 15%
+    reading                          26 of 120 (22%)
+    status                           pass
+  G2.2 families mixed from R         >= 3 of 5
+    reading                          4 of 5 (F1 10, F2 5, F4 2, F5 9)
+    status                           pass
+  G2.3 chain's look-up first from R  >= 60%
+    reading                          728 of 960 (76%); any look-up 722 of
+                                     960
+    status                           pass
+  G1                                 PASS (G1.1, G1.3a, G1.3b and G1.5;
+                                     G1.2 and G1.4 trigger branches)
+  G2                                 PASS (G2.1-G2.3)
+
+  check                                            code agrees
+  --------------------------------------------------------------
+  G1 passes                                                yes
+  G2 passes                                                yes
+  D15 fires (curriculum.D15_FIRED True)                    yes
+  no 90% branch (curriculum.NEAR_ALL_KINDS empty)          yes
+  The CUDA reading decides (critique v05 M4); the code's branches
+  (curriculum.D15_FIRED, NEAR_ALL_KINDS, epstats.BRANCHES) must agree with
+  it.
+
+--------------------------------------------------------------------------
+Milestone 1 measurements used for sizing
+--------------------------------------------------------------------------
+  fp32 s/step                        median 126.7, p95 169.2 (98 steps)
+  generation s/step (item (5))       95.46 (at the median)
+  scoring s an episode (item (9))    0.655 (greedy)
+  item (12)                          36 steps fit $52; floor fired (Han:
+                                     fp32 at 70)
+  prices capture agrees              yes
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/milestone11-
+                                     m1.json
+    sha256                           7ffd8561062f864d
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/m1/prices.txt
+    sha256                           3e203731f3a0c154
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/m1/gate-report.txt
+    sha256                           3cc8c0ffc5ad8b83
+  file                               runs/2026-12-11-post11-milestone1-
+                                     2/outputs/m1-epgrpo/rl-
+                                     seed1-lr3e-5/steps.jsonl
+    sha256                           4d3be9acb75383dc
+  file                               runs/2026-12-11-post11-milestone1-
+                                     2/outputs/m1-epgrpo/rl-
+                                     seed1-lr1e-5/steps.jsonl
+    sha256                           5fb07c083326c4e8
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/m1-epgrpo/rl-
+                                     seed1-det-a/steps.jsonl
+    sha256                           0ccf1be0439b7e3d
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/m1-epgrpo/rl-
+                                     seed1-det-b/steps.jsonl
+    sha256                           5881814c23e649a3
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/m1-epgrpo/rl-
+                                     seed1-det-resume/steps.jsonl
+    sha256                           b8269f9001868b30
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/m1-epgrpo/control-
+                                     seed1-m1/steps.jsonl
+    sha256                           f495680cf7845522
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/m1-epgrpo/rl-
+                                     seed1-lonly-m1/steps.jsonl
+    sha256                           d31a99e6a3193e38
+  file                               runs/2026-12-12-post11-
+                                     milestone1/outputs/m1-epgrpo/sftrl-
+                                     seed1-m1/steps.jsonl
+    sha256                           8c58049363d33439
+
+--------------------------------------------------------------------------
+The experiment split (launched one at a time, D9)
+--------------------------------------------------------------------------
+  experiment            median h  p95 h  max_hours  cap $  worst $
+  ------------------------------------------------------------------
+  post11-seed1-rl           3.38   4.21        4.3      9     8.56
+  post11-seed1-control      3.16   3.99          4      8     7.96
+  post11-seed1-sft          4.03   4.65        4.7     10     9.36
+  post11-seed1-sftrl        1.93   2.35        2.4      5     4.78
+  post11-seed2-rl           3.38   4.21        4.3      9     8.56
+  post11-seed2-control      3.16   3.99          4      8     7.96
+  post11-seed2-sft          3.73   4.35        4.4      9     8.76
+  post11-seed2-sftrl        1.93   2.35        2.4      5     4.78
+  post11-seed3-rl           3.38   4.21        4.3      9     8.56
+  post11-seed3-control      3.16   3.99          4      8     7.96
+  post11-seed3-sft          3.73   4.35        4.4      9     8.76
+  post11-seed3-sftrl        1.93   2.35        2.4      5     4.78
+  worst case, all 12                 $90.78 = sum of max_hours x $1.99
+  post 11 cap, spent, left           $100.00, $11.49 (runs/ledger.csv),
+                                     $88.51
+  expected, all 12                   $73.45 = sum of the median hours x
+                                     $1.99: fits
+  worst case fits                    no, by $2.27: if every experiment ran
+                                     to its p95, the runner would refuse
+                                     the last launches (each launch's
+                                     worst case is checked against what is
+                                     left then); nothing is spent past the
+                                     cap
+  Hours: GRPO steps x s/step, sampling steps x generation s/step, 0.35 h
+  for the five SFT trainings, scored episodes x 0.655 s (750 + 600 an arm
+  at E, 600 a budget checkpoint), plus 0.4 h setup; at the p95, generation
+  scales by p95 / median. max_hours: the p95 rounded up to 0.1 h;
+  expected_hours: the median rounded up to 0.1 h; cap: the worst case
+  rounded up to the dollar. Launch order per seed: rl, control, sft, sftrl
+  (sftrl after sft: its input is sft's E/2 adapter).
+  L set in the sizing                ep-score's descriptive L set, 302
+                                     episodes beside each scoring at E
+                                     (+0.055 h each)
+
+--------------------------------------------------------------------------
+The reading (epstats.VERDICT_RULES and the rules around it)
+--------------------------------------------------------------------------
+  margin M = 5 points; bootstrap 10000 resamples, 95%, seed 0; seeds 3
+  condition pre: precondition: RL - control above 0, every seed pair
+  agreeing
+  condition sft_above: RL - SFT-success differs above (held-out)
+  condition oracle_read: RL - oracle-SFT was read (held-out)
+  condition oracle_above: RL - oracle-SFT differs above (held-out)
+  condition sft_md_above: RL - SFT-success matches, differs above 0
+  condition sft_matches: RL - SFT-success matches (inside +/-M, either
+  side)
+  condition sft_below: RL - SFT-success differs below
+  outcome 1: RL ahead, demonstrations matter only when free <- sft_above
+  and oracle_read and not oracle_above: Post 10 flips when demonstrations
+  aren't free.
+  outcome 2: RL ahead regardless <- sft_above and oracle_read and
+  oracle_above: RL beat imitation even of perfect demonstrations.
+  outcome 3: ahead, within the margin <- sft_md_above: With a checker,
+  filter-and-imitate did almost as well; RL slightly ahead.
+  outcome 4: imitation is enough <- sft_matches: With a checker, filter-
+  and-imitate did as well, in minutes of training.
+  outcome 5: SFT still ahead <- sft_below: Post 10's finding holds even
+  without free answers.
+  outcome 6: can't tell <- nothing: Can't tell.
+  precondition fails (pre false) on outcomes RL ahead, demonstrations
+  matter only when free, RL ahead regardless, ahead, within the margin:
+  the loop, not the reward: RL's gain over its shuffle control is not
+  shown: the loop, not the reward.
+  precondition unread: an RL-ahead outcome reads can't tell (precondition
+  unread: no RL - control reading on held-out success)
+  second dimension (oracle-SFT - SFT-success): differs above -> free
+  demonstrations helped; matches or matches, differs -> the source didn't
+  matter; else can't tell
+  qualifier: learned the trained chains, not the new dependencies <- RL -
+  SFT-success differs above on primary 2 and not on primary 1
+  qualifier: RL still improving at E <- last-50 slope interval above 0 and
+  every seed's slope above 0
+  qualifier (asking line): also asks on unambiguous requests <- the arm's
+  F1-F4/H1-H4 question rate minus the start's, interval above 0
+  branch: a kind under 15% mixed from L (F3 likely): not fired: stays in
+  training as a zero-signal kind (D16); none
+  branch: a kind 90%+ from L: not fired: its L starts become R starts
+  (schedule only)
+  branch: injected tasks under 15% mixed from L (D15): fired: X starts on
+  X-eligible tasks; recovery stays a test-from-R row; X's signal is 'retry
+  a shown correct call'
+  branch: F5-ask or F5-twin fails its line: not fired: back to Han
+  branch: G2 fails: not fired: G3 decides
+  sha256 of this text                180cb2f5c90a1734
+  sha256 of src/tinytools/epstats.py df7c415a59dbf890
+  episode-view's selection rule      the first held-out task in id order
+                                     where RL and SFT-success differ, seed
+                                     1
+
+--------------------------------------------------------------------------
+T-PR comments in the code
+--------------------------------------------------------------------------
+  epgrpo.Settings.steps              fixed: 20 (Milestone 1's runs) ->
+                                     E_STEPS = 70
+  epsft.EPOCHS                       fixed: 1, the placeholder's value,
+                                     now Milestone 1 item (4)'s pick
+  cli ep-grpo/ep-sample --steps help fixed: default E = 70
+  cli ep-sft --epochs                fixed: default epsft.EPOCHS (was a
+                                     literal 1, 'until T-PR')
+  episodes.MAX_TURNS                 fixed: 6, the placeholder's value:
+                                     the gates, Milestone 1 and the sizing
+                                     all ran at 6 turns
+
+--------------------------------------------------------------------------
+Checks
+--------------------------------------------------------------------------
+  check                                                           holds
+  -----------------------------------------------------------------------
+  lr is Milestone 1's pick                                          yes
+  epochs are Milestone 1's pick                                     yes
+  prices capture shows the same median and p95                      yes
+  the start adapter's tensors are gates.START_SHA                   yes
+  seed 1: no gate task, no bad start                                yes
+  seed 2: no gate task, no bad start                                yes
+  seed 3: no gate task, no bad start                                yes
+  gate report: G1 passes                                            yes
+  gate report: G2 passes                                            yes
+  gate report: D15 fires (curriculum.D15_FIRED True)                yes
+  gate report: no 90% branch (curriculum.NEAR_ALL_KINDS empty)      yes
+  every max_hours <= 6 h                                            yes
+  the 12 experiments' expected cost fits what is left of the cap    yes

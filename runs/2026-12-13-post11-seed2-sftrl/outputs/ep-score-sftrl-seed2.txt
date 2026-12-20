@@ -1,0 +1,50 @@
+==========================================================================
+tinytools ep-score (sftrl-seed2)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  arm                                sftrl, seed 2, budget E
+  merged                             dose-003/adapter.safetensors, sha256
+                                     33061470823c
+  then merged                        seed2/sftrl-sft-adapter.safetensors,
+                                     sha256 bb37b9718d4b
+  then merged                        sftrl-seed2/adapter.safetensors,
+                                     sha256 2daa86eba4e5
+  device, matmuls                    cuda, TF32 matmuls on
+  decoding                           greedy, one episode per task, 512 tok
+    ens a turn
+  sets                               from R: 1350 tasks; from L
+                                     (descriptive): 302
+  H1-H4 are played under the ID-keyed tools (D26 (a)): H1 is documents ->
+  share, workspace contact, H3's chain on a contact named in full.
+
+--------------------------------------------------------------------------
+Success per kind
+--------------------------------------------------------------------------
+  kind       from  success  tasks
+  ---------------------------------
+  F1 delete     R       74     75
+  F1 rename     R       70     75
+  F2            R      141    150
+  F3            R        0    150
+  F4            R      133    150
+  F5 ask        R       73     75
+  F5 twin       R        0     75
+  H1            R        0    150
+  H2            R        0    150
+  H3            R        0    150
+  H4            R        0    150
+  F1 delete     L       19     19
+  F1 rename     L       19     19
+  F2            L       35     38
+  F3            L       17     38
+  F4            L       35     38
+  F5 ask        L       74     75
+  F5 twin       L        0     75
+  wall                               R 791 s, L 157 s

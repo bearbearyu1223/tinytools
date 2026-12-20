@@ -1,0 +1,48 @@
+{
+  "label": "sample-seed1",
+  "seed": 1,
+  "quick": false,
+  "settings": {
+    "group": 8,
+    "tasks": 16,
+    "steps": 70,
+    "lr": 3e-05,
+    "clip": 0.2,
+    "beta": 0.04,
+    "inner_steps": 1,
+    "temperature": 1.0,
+    "turn_tokens": 512,
+    "context_cap": 2048,
+    "max_turns": 6,
+    "rank": 16,
+    "alpha": 32.0,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08,
+    "weight_decay": 0.0,
+    "token_budget": 2048
+  },
+  "schedule_sha256": "9ecad2f7dfb3a2217d5d2995207a0cc679ba7f4fa6fece7c8dc9317f9b0e91ff",
+  "gate_tasks_in_schedule": 0,
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "merged": [
+    {
+      "path": "/home/ubuntu/tinytools/outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors",
+      "sha256": "33061470823c1e539af34f50c9c2d971adc51357b8baa71e2b11d8bf1b8eaf57",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "warmup",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    }
+  ],
+  "device": "cuda",
+  "matmul": "TF32 matmuls on",
+  "episodes": 8960,
+  "gen_seconds": 5990.948037505,
+  "seconds": 6050.449826157001,
+  "generated_tokens": 998538,
+  "resumed_after": null
+}

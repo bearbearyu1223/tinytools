@@ -1,0 +1,38 @@
+# Post 11's main run, seed 3, control (T-PR, written by tinytools ep-prereg's
+# epprereg.experiment_toml; tests/test_epprereg.py checks this file is its text):
+# the shuffle control (ep-grpo --arm control: rewards permuted within each group, the
+# same schedule), then scored at E.
+# Settings are epgrpo.MAIN's and epsft's as T-PR fixed them (E = 70 steps, lr 3e-05, epochs 1, fp32);
+# no command passes them, so the commit is the recipe (outputs/prereg.txt).
+# Hours (Milestone 1's fp32 step times, plus 0.4 h setup): median 3.16 h, p95 3.99 h.
+# Worst case: max_hours x price, 4 h x $1.99 = $7.96.
+# Resume: ep-grpo and ep-sample stop before the deadline with a checkpoint (exit 75). Copy the
+# fetched runs/<run>/outputs/... into outputs/ (with checkpoint/), commit them and launch again:
+# --skip-done passes what finished. The runner then ends EXIT 1 ('nothing they wrote matched')
+# for the skipped runs' patterns: expected after a relaunch. Never commit a finished run's
+# stale checkpoint/ (.gitignore).
+#   scripts/lambda.sh estimate post11-seed3-control, then
+#   scripts/lambda.sh run post11-seed3-control --share-laptop-key --approve 8
+name = "post11-seed3-control"
+post = 11
+instance_type = "gpu_1x_a100_sxm4"  # 40 GB, as Milestone 1
+max_hours = 4  # the p95's 3.99 h, rounded up to 0.1
+expected_hours = 3.2  # the median's 3.16 h, rounded up to 0.1
+cap_usd = 8  # the worst case $7.96, rounded up
+commands = [
+  'export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True',
+  "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+  'uv run tinytools ep-grpo --arm control --seed 3 --batch-size 64 --skip-done --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
+  'echo TINYTOOLS_FETCH_NOW',
+  'uv run tinytools ep-score --arm control --seed 3 --batch-size 64 --skip-done',
+]
+fetch = [
+  "outputs/epgrpo/control-seed3/*.json",
+  "outputs/epgrpo/control-seed3/*.jsonl",
+  "outputs/epgrpo/control-seed3/*.safetensors",
+  "outputs/epgrpo/control-seed3/checkpoint/*",
+  "outputs/ep-grpo-control-seed3.txt",
+  "outputs/epscore/control-seed3/*",
+  "outputs/ep-score-control-seed3.txt",
+]
+setup_record = "outputs/epgrpo/control-seed3/run.json"

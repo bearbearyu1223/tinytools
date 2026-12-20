@@ -1,0 +1,44 @@
+{
+  "label": "success-seed3-E2",
+  "arm": "success",
+  "seed": 3,
+  "budget": "E/2",
+  "quick": false,
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "merged": [
+    {
+      "path": "/home/ubuntu/tinytools/outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors",
+      "sha256": "33061470823c1e539af34f50c9c2d971adc51357b8baa71e2b11d8bf1b8eaf57",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "warmup",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    },
+    {
+      "path": "/home/ubuntu/tinytools/outputs/epsft/success-seed3-E2/adapter.safetensors",
+      "sha256": "d4614637b26adc55e66dccc9baf1174a34f4f88aa26676229bb10fa731cac81d",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "epsft",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    }
+  ],
+  "chain_sha256": [
+    "33061470823c1e539af34f50c9c2d971adc51357b8baa71e2b11d8bf1b8eaf57",
+    "d4614637b26adc55e66dccc9baf1174a34f4f88aa26676229bb10fa731cac81d"
+  ],
+  "limit": null,
+  "heldout_mode": "idkeyed",
+  "device": "cuda",
+  "seconds": {
+    "R": 311.13604290400053
+  },
+  "generated_tokens": {
+    "R": 93377
+  },
+  "tasks": {
+    "R": 600
+  }
+}

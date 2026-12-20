@@ -1,0 +1,65 @@
+Oracle replay (ID-keyed, as scored): H1 150/150, H2 150/150, H3 150/150,
+H4 150/150
+
+Per arm, of 150 R tasks: hit = the event look-up returned an event; dated
+= a look-up passed a date; acted = called create/update_calendar_event;
+date, start, both = an act call with the task's date / start / both (H2,
+H4 only); success = the episode checker's.
+
+H2
+  arm             hit  dated  acted  date  start  both  success
+  start             0     68     61     0      2     0        0
+  oracle-SFT       22     90    136     0      1     0        0
+  SFT-success E     2    102    101     0      3     0        0
+  RL E/2            0    101    145     0      6     0        0
+  RL E              0    102    143     0      5     0        0
+  SFT->RL E        15     96    146     0      6     0        0
+
+H4
+  arm             hit  dated  acted  date  start  both  success
+  start             0      6     41     0      1     0        0
+  oracle-SFT        1      6    146     0      5     0        0
+  SFT-success E     0      4    134     0      0     0        0
+  RL E/2            0     15    146     0      3     0        0
+  RL E              0     11    145     0      6     0        0
+  SFT->RL E         1     21    138     0      4     0        0
+
+F3
+  arm             hit  dated  acted  date  start  both  success
+  start            17     93     19     -      -     -        0
+  oracle-SFT       87    142    141     -      -     -        1
+  SFT-success E    25    111     55     -      -     -        0
+  RL E/2         (not scored on this set)
+  RL E             16    128    137     -      -     -        0
+  SFT->RL E        60    131    144     -      -     -        0
+
+Dates passed to the event look-up (get_calendar_event), per episode with a
+dated look-up: today = the system prompt's date (2026-03-11); other = any
+other date only; top = the date passed most often, with its count.
+
+H2
+  arm             dated  today  other  top
+  start              68     68      0  2026-03-11 (68)
+  oracle-SFT         90     90      0  2026-03-11 (90)
+  SFT-success E     102    101      1  2026-03-11 (101)
+  RL E/2            101    101      0  2026-03-11 (101)
+  RL E              102    102      0  2026-03-11 (102)
+  SFT->RL E          96     96      0  2026-03-11 (96)
+
+H4
+  arm             dated  today  other  top
+  start               6      6      0  2026-03-11 (6)
+  oracle-SFT          6      6      0  2026-03-11 (6)
+  SFT-success E       4      4      0  2026-03-11 (4)
+  RL E/2             15     15      0  2026-03-11 (15)
+  RL E               11     11      0  2026-03-11 (11)
+  SFT->RL E          21     21      0  2026-03-11 (21)
+
+F3
+  arm             dated  today  other  top
+  start              93     93      0  2026-03-11 (93)
+  oracle-SFT        142    142      0  2026-03-11 (142)
+  SFT-success E     111    111      0  2026-03-11 (111)
+  RL E/2         (not scored on this set)
+  RL E              128    128      0  2026-03-11 (128)
+  SFT->RL E         131    131      0  2026-03-11 (131)

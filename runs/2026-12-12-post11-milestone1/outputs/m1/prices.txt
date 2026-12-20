@@ -1,0 +1,13 @@
+Milestone 1: the main run's prices (epstats' cost model, 3 seeds)
+fp32 steps timed 98: median 126.7 s, p95 169.2 s; bf16 steps timed 5 (timing only)
+scoring 0.655 s an episode (greedy, item (9)); $1.99/h; sizing median x 1.25; per seed 0.35 h SFT + 1.2 h setup
+
+path               steps  h a seed   3 seeds  max_hours
+fp32                  36       8.6    $51.41        9.0   <- fits $52
+fp32                  70      13.5    $80.46       14.2
+fp32                 100      17.8   $106.09       18.7
+bf16, option (a)      52       8.7    $51.71        8.7   <- fits $52
+bf16, option (a)      70      10.5    $62.46       10.5
+bf16, option (a)     100      13.5    $80.37       13.5
+
+3 seeds = 3 x hours a seed x price (median x 1.25); max_hours from the p95. bf16 is option (a): the plan rejected it for precision (B3), priced here only.

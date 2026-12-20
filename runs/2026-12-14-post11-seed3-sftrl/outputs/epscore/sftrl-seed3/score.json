@@ -1,0 +1,57 @@
+{
+  "label": "sftrl-seed3",
+  "arm": "sftrl",
+  "seed": 3,
+  "budget": "E",
+  "quick": false,
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "merged": [
+    {
+      "path": "/home/ubuntu/tinytools/outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors",
+      "sha256": "33061470823c1e539af34f50c9c2d971adc51357b8baa71e2b11d8bf1b8eaf57",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "warmup",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    },
+    {
+      "path": "/home/ubuntu/tinytools/inputs/post11/seed3/sftrl-sft-adapter.safetensors",
+      "sha256": "d4614637b26adc55e66dccc9baf1174a34f4f88aa26676229bb10fa731cac81d",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "epsft",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    },
+    {
+      "path": "/home/ubuntu/tinytools/outputs/epgrpo/sftrl-seed3/adapter.safetensors",
+      "sha256": "934e6d4d68c67276e9f6b9458dcb8fb77bfcdcc9f47ad99c40da3a2e25f1e289",
+      "modules": 196,
+      "rank": 16,
+      "alpha": 32.0,
+      "kind": "epgrpo",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct"
+    }
+  ],
+  "chain_sha256": [
+    "33061470823c1e539af34f50c9c2d971adc51357b8baa71e2b11d8bf1b8eaf57",
+    "d4614637b26adc55e66dccc9baf1174a34f4f88aa26676229bb10fa731cac81d",
+    "934e6d4d68c67276e9f6b9458dcb8fb77bfcdcc9f47ad99c40da3a2e25f1e289"
+  ],
+  "limit": null,
+  "heldout_mode": "idkeyed",
+  "device": "cuda",
+  "seconds": {
+    "R": 665.0206700030003,
+    "L": 127.93590051000047
+  },
+  "generated_tokens": {
+    "R": 225650,
+    "L": 40605
+  },
+  "tasks": {
+    "R": 1350,
+    "L": 302
+  }
+}

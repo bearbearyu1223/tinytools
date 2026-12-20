@@ -1,0 +1,270 @@
+==========================================================================
+tinytools ep-grpo (rl-seed1-lr3e-5)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Settings (fixed before the run)
+--------------------------------------------------------------------------
+  run                                rl-seed1-lr3e-5
+  arm                                GRPO over episodes, real reward
+  G episodes per pair, pairs         8, 16 (128 episodes)
+  steps                              20
+  lr (AdamW, constant)               3e-05, betas 0.9/0.999, wd 0
+  clip, beta (k3 KL), inner steps    0.2, 0.04, 1
+  temperature                        1
+  caps                               6 turns (prefilled ones counted), 512
+                                     tokens a turn, 2048 context, 10 hits
+                                     shown
+  reward                             final state, 0 or 1 (episodes.check)
+  advantage                          per episode: (r - mean) / (std +
+                                     1e-4) in its group of G, on every
+                                     assistant token
+  scored tokens                      assistant turns only: prompt, tool
+                                     results, user replies and prefilled
+                                     turns masked; the normaliser counts
+                                     assistant tokens
+  new LoRA                           r16, alpha 32, q k v o gate up down,
+                                     fp32
+    A init sha256                    48473f756c69945a
+  question rule                      v4
+  engine batch, update token budget  64 rows, 2048
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+  checkpoints                        every 10 steps (adapter, optimizer, R
+    NG, traces)
+  budget checkpoints (adapters)      none
+
+--------------------------------------------------------------------------
+The start (fp32 path)
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  merged                             adapter.safetensors in dose-003,
+                                     sha256 33061470823c
+  merge                              on the CPU in float32, then moved
+  device, dtype                      cuda, float32
+  matmuls                            TF32 matmuls on
+  KL reference                       this model, the new LoRA off; weights
+                                     a23f1a1514d0
+
+  merged into                         elements changed  kept along d
+  --------------------------------------------------------------------
+  float32      1,310,159,340 of 1,310,195,712 (100.0%)         1.000
+  bfloat16        339,035,430 of 1,310,195,712 (25.9%)         0.639
+  The start adapter: d = (alpha / r) BA per adapted module, M = (W + d)
+  cast to the weights' dtype, W the stored weights (bf16 on disk). kept =
+  Σ (M - W)·d / Σ d·d over every module: the share of the change left
+  along its own direction after the cast (1 when nothing rounds away).
+
+--------------------------------------------------------------------------
+The schedule
+--------------------------------------------------------------------------
+  schedule seed, steps x groups      1, 20 x 16 = 320 (task, start) pairs
+    sha256                           f57661e45fb4de0f
+    rule                             D14 (a): L with probability 0.5, else
+                                     R, per group, for the whole run
+    D15 (X on X-eligible tasks)      on: GATE-H, 2026-12-10
+    90% branch (L -> R)              none fired
+    gate tasks in it                 0 of 320 pairs
+    realised starts                  L 131 (40.9%), X 37 (11.6%), R 152
+                                     (47.5%)
+  family   L   X   R  all
+  -------------------------
+  F1      29   9  27   65
+  F2      27  11  33   71
+  F3      25   7  31   63
+  F4      19   5  27   51
+  F5      31   5  34   70
+  Groups per family and start over the whole schedule. X replaces an L
+  draw on injected tasks except F5 ask (D15); F5-ask injected tasks keep
+  L. Every arm of this seed reads this list (D20); the gate set is never
+  in it.
+
+  step  L  X   R  F1  F2  F3  F4  F5
+  ------------------------------------
+  1     9  1   6   3   1   2   4   6
+  2     6  4   6   4   8   1   2   1
+  3     6  3   7   3   2   4   4   3
+  4     6  0  10   4   4   6   1   1
+  5     9  1   6   5   2   5   2   2
+  6     6  2   8   3   3   2   2   6
+  7     6  3   7   2   2   6   1   5
+  8     3  4   9   5   4   1   4   2
+  9     4  0  12   6   1   2   2   5
+  10    6  2   8   2   6   1   4   3
+  11    7  3   6   2   5   4   2   3
+  12    5  2   9   2   5   1   4   4
+  13    7  1   8   2   3   5   3   3
+  14    8  2   6   3   2   4   4   3
+  15    7  0   9   3   6   3   1   3
+  16    7  1   8   7   5   1   2   1
+  17    8  3   5   0   4   5   2   5
+  18    7  1   8   2   3   3   2   6
+  19    8  1   7   5   2   3   3   3
+  20    6  3   7   2   3   4   2   5
+  Per step: groups from each start, and per family.
+
+--------------------------------------------------------------------------
+Training, step by step
+--------------------------------------------------------------------------
+  step  reward  mixed      KL   r min   r max  clip     loss
+  ------------------------------------------------------------
+  1      0.078   5/16  0.0000  1.0000  1.0000  0.0%  -0.0000
+  2      0.078   8/16  0.0011  1.0000  1.0000  0.0%  +0.0000
+  3      0.109   5/16  0.0036  1.0000  1.0000  0.0%  +0.0001
+  4      0.164   9/16  0.0033  1.0000  1.0000  0.0%  +0.0001
+  5      0.117   7/16  0.0086  1.0000  1.0000  0.0%  +0.0003
+  6      0.180   9/16  0.0083  1.0000  1.0000  0.0%  +0.0003
+  7      0.148   5/16  0.0207  1.0000  1.0000  0.0%  +0.0008
+  8      0.258   9/16  0.0193  1.0000  1.0000  0.0%  +0.0008
+  9      0.258  10/16  0.0100  1.0000  1.0000  0.0%  +0.0004
+  10     0.273  13/16  0.0142  1.0000  1.0000  0.0%  +0.0006
+  11     0.273  10/16  0.0219  1.0000  1.0000  0.0%  +0.0009
+  12     0.234   9/16  0.0188  1.0000  1.0000  0.0%  +0.0008
+  13     0.133   7/16  0.0179  1.0000  1.0000  0.0%  +0.0007
+  14     0.391   9/16  0.0168  1.0000  1.0000  0.0%  +0.0007
+  15     0.469  11/16  0.0219  1.0000  1.0000  0.0%  +0.0009
+  16     0.484  14/16  0.0268  1.0000  1.0000  0.0%  +0.0011
+  17     0.477  12/16  0.0269  1.0000  1.0000  0.0%  +0.0011
+  18     0.445  12/16  0.0363  1.0000  1.0000  0.0%  +0.0015
+  19     0.500  11/16  0.0527  1.0000  1.0000  0.0%  +0.0021
+  20     0.383  10/16  0.0745  1.0000  1.0000  0.0%  +0.0030
+  reward: mean final-state reward over the step's episodes; mixed: groups
+  whose episodes are not all equal; r min / r max: the ratio's range over
+  assistant tokens (1 at the first inner step); clip: tokens where the
+  clip was active.
+
+  step  start  grp  reward  mixed  act|res  look|rep  F1-4 q  win|q
+  -------------------------------------------------------------------
+  1         L    9   0.097      4     7/72     10/36   13/40    4/7
+  1         X    1   0.000      0        -       1/1     1/8      -
+  1         R    6   0.062      1     2/41      5/25   15/32    3/3
+  1       all   16   0.078      5    9/113     16/62   29/80   7/10
+  2         L    6   0.083      4     0/48      8/28   28/48    4/4
+  2         X    4   0.031      1        -       0/7    7/32    1/1
+  2         R    6   0.104      3     0/41     11/31   26/40    5/5
+  2       all   16   0.078      8     0/89     19/66  61/120  10/10
+  3         L    6   0.208      4     1/48      8/33   28/40   9/10
+  3         X    3   0.000      0        -       1/4    3/16      -
+  3         R    7   0.071      1     0/37      8/26   21/48    4/4
+  3       all   16   0.109      5     1/85     17/63  52/104  13/14
+  4         L    6   0.250      4     1/48     13/33   25/40  12/12
+  4         R   10   0.113      5     2/61     12/45   45/80    8/9
+  4       all   16   0.164      9    3/109     25/78  70/120  20/21
+  5         L    9   0.167      5     0/72     15/50   45/64  12/12
+  5         X    1   0.000      0        -       0/1     1/8      -
+  5         R    6   0.062      2     0/33     10/31   25/40    3/3
+  5       all   16   0.117      7    0/105     25/82  71/112  15/15
+  6         L    6   0.208      5     0/48     15/37   22/32  10/10
+  6         X    2   0.125      1        -       1/7     4/8    2/2
+  6         R    8   0.172      3     0/59     15/44   26/40  11/11
+  6       all   16   0.180      9    0/107     31/88   52/80  23/23
+  7         L    6   0.208      3     0/48      3/30   17/32  10/10
+  7         X    3   0.000      0        -      4/10    6/16      -
+  7         R    7   0.161      2     1/38      6/33   23/40    8/9
+  7       all   16   0.148      5     1/86     13/73   46/88  18/19
+  8         L    3   0.542      3     0/24      3/17   17/24  13/13
+  8         X    4   0.062      1        -      7/10    7/24    1/2
+  8         R    9   0.250      5     1/46      7/43   38/64  17/18
+  8       all   16   0.258      9     1/70     17/70  62/112  31/33
+  9         L    4   0.250      2     1/32      6/29     6/8    7/8
+  9         R   12   0.260      8     0/88     25/72   57/80  25/25
+  9       all   16   0.258     10    1/120    31/101   63/88  32/33
+  10        L    6   0.458      6     0/48      6/42   34/40  22/22
+  10        X    2   0.188      2        -       2/7    7/16    3/3
+  10        R    8   0.156      5     1/49      9/47   34/48   9/10
+  10      all   16   0.273     13     1/97     17/96  75/104  34/35
+  11        L    7   0.375      5     1/56      6/47   34/40  20/21
+  11        X    3   0.042      1        -       2/9    9/24    1/1
+  11        R    6   0.271      4     0/43      6/42   35/40  13/13
+  11      all   16   0.273     10     1/99     14/98  78/104  34/35
+  12        L    5   0.250      4     0/40      0/32   25/32  10/10
+  12        X    2   0.188      2        -       1/5    5/16    3/3
+  12        R    9   0.236      3     0/67      8/57   38/48  17/17
+  12      all   16   0.234      9    0/107      9/94   68/96  30/30
+  13        L    7   0.196      4     0/56      1/48   33/40  11/11
+  13        X    1   0.125      1        -       3/4     4/8    1/1
+  13        R    8   0.078      2     0/36      7/40   33/56    5/5
+  13      all   16   0.133      7     0/92     11/92  70/104  17/17
+  14        L    8   0.672      6     6/64      4/48   40/56  38/43
+  14        X    2   0.062      1        -       4/6    6/16    1/1
+  14        R    6   0.125      2     0/34      6/37   22/32    6/6
+  14      all   16   0.391      9     6/98     14/91  68/104  45/50
+  15        L    7   0.536      5     4/56      2/39   32/48  26/30
+  15        R    9   0.417      6     5/63      9/49   34/56  26/30
+  15      all   16   0.469     11    9/119     11/88  66/104  52/60
+  16        L    7   0.643      6     2/56      2/46   39/48  34/36
+  16        X    1   0.250      1        -       1/2     2/8    1/2
+  16        R    8   0.375      7     7/56      9/48   48/64  18/24
+  16      all   16   0.484     14    9/112     12/96  89/120  53/62
+  17        L    8   0.484      5    16/64      0/43   28/48  23/31
+  17        X    3   0.417      3        -      5/11   11/24   9/10
+  17        R    5   0.500      4     6/37      8/29   14/16  16/20
+  17      all   16   0.477     12   22/101     13/83   53/88  48/61
+  18        L    7   0.679      6    19/56      0/31   27/40  19/38
+  18        X    1   0.375      1        -       3/6     6/8    3/3
+  18        R    8   0.250      5    12/52     11/45   20/32  13/16
+  18      all   16   0.445     12   31/108     14/82   53/80  35/57
+  19        L    8   0.719      6    24/64      1/35   25/48  31/46
+  19        X    1   0.500      1        -       3/5     5/8    4/4
+  19        R    7   0.250      4    18/46     10/33   29/48   9/14
+  19      all   16   0.500     11   42/110     14/73  59/104  44/64
+  20        L    6   0.625      4    29/48      2/18   16/32  10/30
+  20        X    3   0.167      2        -      3/10    7/16    4/4
+  20        R    7   0.268      4    20/51     12/36   27/40   8/15
+  20      all   16   0.383     10    49/99     17/64   50/88  22/49
+  By start state. grp: groups; reward: mean; mixed: mixed groups; act|res:
+  the turn after the first look-up's result is the act tool, of episodes
+  with such a turn of the model's own (L, R; from X it is the prefilled
+  act call, '-'); look|rep: a look-up right after the user's reply to a
+  question, of episodes with a reply; F1-4 q: F1-F4 episodes with a
+  question (D17: counted, not scored); win|q: successes that came after a
+  question, of successes.
+
+--------------------------------------------------------------------------
+The run, by start state
+--------------------------------------------------------------------------
+  start  groups  episodes  reward  mixed   act|res  look|rep     F1-4 q   
+     win|q
+  ------------------------------------------------------------------------
+  L         131      1048   0.385     91  111/1048   105/722    534/800  3
+    25/404
+  X          37       296   0.125     18         -    41/105     91/256   
+     34/37
+  R         152      1216   0.211     76    75/978   194/813    610/944  2
+    24/257
+  all       320      2560   0.273    185  186/2026  340/1640  1235/2000  5
+    83/698
+  X: retried after the error         55/296 of the episodes that met it
+                                     (the act tool called again in a later
+                                     turn)
+
+  start  episodes  turns/ep  calls/ep  short  gen s/ep
+  ------------------------------------------------------
+  L          1048      2.71      1.87    211      0.71
+  X           296      1.87      2.46    187      0.45
+  R          1216      3.89      1.90     19      0.91
+  turns/ep: generated turns per episode (prefilled ones not counted);
+  calls/ep: call attempts; short: episodes of at most 1 generated turn;
+  gen s/ep: each episode's turns' share of their batches' wall time.
+  tokens: assistant (scored)         354,234 of 2,231,050 (15.9%)
+    masked: prompt, tool, user       1,474,216, 327,627, 34,429
+    masked: prefilled turns          40,544
+  episodes ended at a cap            294 of 2560
+  sampler gap, largest |d log p|     3.55e-02
+  sampler gap, mean |d log p|        4.11e-04
+  (the update's forward vs the probabilities the engine sampled with, on
+  assistant tokens; the ratio uses the update's own, so it is 1 at the
+  first inner step)
+
+--------------------------------------------------------------------------
+Files and time
+--------------------------------------------------------------------------
+  run directory                      outputs/m1-epgrpo/rl-seed1-lr3e-5
+  generation, update                 2001 s, 642 s
+  s/step mean                        132.2
+  peak memory (allocated)            26.2 GiB
+  wall                               44.4 min

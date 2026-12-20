@@ -1,0 +1,48 @@
+==========================================================================
+tinytools ep-score (success-seed3)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  arm                                success, seed 3, budget E
+  merged                             dose-003/adapter.safetensors, sha256
+                                     33061470823c
+  then merged                        success-seed3/adapter.safetensors,
+                                     sha256 34a2ded6267c
+  device, matmuls                    cuda, TF32 matmuls on
+  decoding                           greedy, one episode per task, 512 tok
+    ens a turn
+  sets                               from R: 1350 tasks; from L
+                                     (descriptive): 302
+  H1-H4 are played under the ID-keyed tools (D26 (a)): H1 is documents ->
+  share, workspace contact, H3's chain on a contact named in full.
+
+--------------------------------------------------------------------------
+Success per kind
+--------------------------------------------------------------------------
+  kind       from  success  tasks
+  ---------------------------------
+  F1 delete     R       53     75
+  F1 rename     R       51     75
+  F2            R      101    150
+  F3            R        0    150
+  F4            R       84    150
+  F5 ask        R       54     75
+  F5 twin       R        6     75
+  H1            R        5    150
+  H2            R        0    150
+  H3            R        3    150
+  H4            R        0    150
+  F1 delete     L        0     19
+  F1 rename     L        1     19
+  F2            L        1     38
+  F3            L        7     38
+  F4            L        0     38
+  F5 ask        L       54     75
+  F5 twin       L        6     75
+  wall                               R 675 s, L 129 s

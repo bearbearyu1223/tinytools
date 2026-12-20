@@ -1,0 +1,180 @@
+==========================================================================
+tinytools ep-grpo (sftrl-seed1-m1)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Settings (fixed before the run)
+--------------------------------------------------------------------------
+  run                                sftrl-seed1-m1
+  arm                                SFT->RL: GRPO from the SFT model,
+                                     real reward
+  G episodes per pair, pairs         8, 16 (128 episodes)
+  steps                              3: the second half of 6 (schedule ste
+    ps 4-6)
+  lr (AdamW, constant)               3e-05, betas 0.9/0.999, wd 0
+  clip, beta (k3 KL), inner steps    0.2, 0.04, 1
+  temperature                        1
+  caps                               6 turns (prefilled ones counted), 512
+                                     tokens a turn, 2048 context, 10 hits
+                                     shown
+  reward                             final state, 0 or 1 (episodes.check)
+  advantage                          per episode: (r - mean) / (std +
+                                     1e-4) in its group of G, on every
+                                     assistant token
+  scored tokens                      assistant turns only: prompt, tool
+                                     results, user replies and prefilled
+                                     turns masked; the normaliser counts
+                                     assistant tokens
+  new LoRA                           r16, alpha 32, q k v o gate up down,
+                                     fp32
+    A init sha256                    48473f756c69945a
+  question rule                      v4
+  engine batch, update token budget  64 rows, 2048
+  determinism                        deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+  checkpoints                        every 10 steps (adapter, optimizer, R
+    NG, traces)
+  budget checkpoints (adapters)      none
+
+--------------------------------------------------------------------------
+The start (fp32 path)
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  merged                             adapter.safetensors in dose-003,
+                                     sha256 33061470823c
+  then merged                        adapter.safetensors in success-
+                                     seed1-m1-e1, sha256 ef0bc85919b2
+    SFT adapter                      success seed 1, budget E, 91 rows
+  merge                              on the CPU in float32, then moved
+  device, dtype                      cuda, float32
+  matmuls                            TF32 matmuls on
+  KL reference                       this model (start + SFT, merged), the
+                                     new LoRA off; weights 37ac9a7a5f2a
+
+  merged into                         elements changed  kept along d
+  --------------------------------------------------------------------
+  float32      1,310,159,340 of 1,310,195,712 (100.0%)         1.000
+  bfloat16        339,035,430 of 1,310,195,712 (25.9%)         0.639
+  The start adapter: d = (alpha / r) BA per adapted module, M = (W + d)
+  cast to the weights' dtype, W the stored weights (bf16 on disk). kept =
+  Σ (M - W)·d / Σ d·d over every module: the share of the change left
+  along its own direction after the cast (1 when nothing rounds away).
+
+--------------------------------------------------------------------------
+The schedule
+--------------------------------------------------------------------------
+  schedule seed, steps x groups      1, 6 x 16 = 96 (task, start) pairs
+    sha256                           9b6b3ad47617fb60
+    rule                             D14 (a): L with probability 0.5, else
+                                     R, per group, for the whole run
+    D15 (X on X-eligible tasks)      on: GATE-H, 2026-12-10
+    90% branch (L -> R)              none fired
+    gate tasks in it                 0 of 96 pairs
+    realised starts                  L 42 (43.8%), X 11 (11.5%), R 43
+                                     (44.8%)
+  family   L  X   R  all
+  ------------------------
+  F1      12  2   8   22
+  F2       8  3   9   20
+  F3       6  4  10   20
+  F4       7  0   8   15
+  F5       9  2   8   19
+  Groups per family and start over the whole schedule. X replaces an L
+  draw on injected tasks except F5 ask (D15); F5-ask injected tasks keep
+  L. Every arm of this seed reads this list (D20); the gate set is never
+  in it.
+
+  step  L  X   R  F1  F2  F3  F4  F5
+  ------------------------------------
+  1     9  1   6   3   1   2   4   6
+  2     6  4   6   4   8   1   2   1
+  3     6  3   7   3   2   4   4   3
+  4     6  0  10   4   4   6   1   1
+  5     9  1   6   5   2   5   2   2
+  6     6  2   8   3   3   2   2   6
+  Per step: groups from each start, and per family.
+  SFT->RL plays steps 4-6; its SFT phase read SFT-success's samples of
+  steps 1-3 (D20).
+
+--------------------------------------------------------------------------
+Training, step by step
+--------------------------------------------------------------------------
+  step  reward  mixed      KL   r min   r max  clip     loss
+  ------------------------------------------------------------
+  1      0.273   7/16  0.0000  1.0000  1.0000  0.0%  +0.0000
+  2      0.320  11/16  0.0022  1.0000  1.0000  0.0%  +0.0001
+  3      0.445  12/16  0.0016  1.0000  1.0000  0.0%  +0.0001
+  reward: mean final-state reward over the step's episodes; mixed: groups
+  whose episodes are not all equal; r min / r max: the ratio's range over
+  assistant tokens (1 at the first inner step); clip: tokens where the
+  clip was active.
+
+  step  start  grp  reward  mixed  act|res  look|rep  F1-4 q  win|q
+  -------------------------------------------------------------------
+  1         L    6   0.458      3     6/48      2/25   20/40  18/22
+  1         R   10   0.163      4    11/57     11/44   44/80   6/13
+  1       all   16   0.273      7   17/105     13/69  64/120  24/35
+  2         L    9   0.486      8    14/72      5/45   42/64  28/35
+  2         X    1   0.125      1        -       0/4     4/8    1/1
+  2         R    6   0.104      2     4/30      8/26   20/40    5/5
+  2       all   16   0.320     11   18/102     13/75  66/112  34/41
+  3         L    6   0.604      6    14/48      5/27   17/32  17/29
+  3         X    2   0.188      1        -       1/8     5/8    3/3
+  3         R    8   0.391      5    11/50     14/45   29/40  14/25
+  3       all   16   0.445     12    25/98     20/80   51/80  34/57
+  By start state. grp: groups; reward: mean; mixed: mixed groups; act|res:
+  the turn after the first look-up's result is the act tool, of episodes
+  with such a turn of the model's own (L, R; from X it is the prefilled
+  act call, '-'); look|rep: a look-up right after the user's reply to a
+  question, of episodes with a reply; F1-4 q: F1-F4 episodes with a
+  question (D17: counted, not scored); win|q: successes that came after a
+  question, of successes.
+
+--------------------------------------------------------------------------
+The run, by start state
+--------------------------------------------------------------------------
+  start  groups  episodes  reward  mixed  act|res  look|rep   F1-4 q   win
+    |q
+  ------------------------------------------------------------------------
+  L          21       168   0.512     17   34/168     12/97   79/136   63/
+    86
+  X           3        24   0.167      2        -      1/12     9/16     4
+    /4
+  R          24       192   0.224     11   26/137    33/115   93/160   25/
+    43
+  all        48       384   0.346     30   60/305    46/224  181/312  92/1
+    33
+  X: retried after the error         6/24 of the episodes that met it (the
+                                     act tool called again in a later
+                                     turn)
+
+  start  episodes  turns/ep  calls/ep  short  gen s/ep
+  ------------------------------------------------------
+  L           168      2.59      1.90     34      0.71
+  X            24      2.00      2.42     12      0.38
+  R           192      3.79      1.89      7      0.87
+  turns/ep: generated turns per episode (prefilled ones not counted);
+  calls/ep: call attempts; short: episodes of at most 1 generated turn;
+  gen s/ep: each episode's turns' share of their batches' wall time.
+  tokens: assistant (scored)         46,850 of 320,310 (14.6%)
+    masked: prompt, tool, user       220,576, 43,245, 4,751
+    masked: prefilled turns          4,888
+  episodes ended at a cap            42 of 384
+  sampler gap, largest |d log p|     1.27e-02
+  sampler gap, mean |d log p|        3.97e-04
+  (the update's forward vs the probabilities the engine sampled with, on
+  assistant tokens; the ratio uses the update's own, so it is 1 at the
+  first inner step)
+
+--------------------------------------------------------------------------
+Files and time
+--------------------------------------------------------------------------
+  run directory                      outputs/m1-epgrpo/sftrl-seed1-m1
+  generation, update                 297 s, 87 s
+  s/step mean                        128.1
+  peak memory (allocated)            21.8 GiB
+  wall                               6.4 min

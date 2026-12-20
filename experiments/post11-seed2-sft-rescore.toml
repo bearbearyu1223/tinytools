@@ -1,0 +1,49 @@
+# Post 11, seed 2: rescoring post11-seed2-sft's five SFT models (approved 2026-12-13).
+# post11-seed2-sft (tinytools d55a015) trained all five and fetched them (checkpoint 2,
+# 14:37 PST), but the laptop runner was killed at 15:27 PST (memory
+# pressure) while the instance was scoring, and the instance terminated itself before its
+# scores were fetched. This experiment runs only that experiment's five ep-score commands,
+# unchanged, on the same adapters: inputs/post11/seed2/sft-rescore/<label>/ holds each run's adapter.safetensors
+# (LFS, checked against its adapter.sha256 first), train.json and losses.jsonl, copied from
+# runs/2026-12-13-post11-seed2-sft/outputs/epsft/<label>/ and copied here into
+# outputs/epsft/ where ep-score reads them. No training; greedy scoring is deterministic
+# up to GPU numerics.
+# Hours: post11-seed2-sft's scoring walls (success E 15.4 min, E/4 6.1, E/2 5.7, unfiltered
+# 13.1, oracle about 13) plus model loads and 0.4 h setup: about 1.4 h.
+# Worst case: max_hours x price, 1.8 h x $1.99 = $3.58.
+#   scripts/lambda.sh estimate post11-seed2-sft-rescore, then
+#   scripts/lambda.sh run post11-seed2-sft-rescore --share-laptop-key --approve 4
+name = "post11-seed2-sft-rescore"
+post = 11
+instance_type = "gpu_1x_a100_sxm4"  # 40 GB, as Milestone 1
+max_hours = 1.8
+expected_hours = 1.4
+cap_usd = 4  # the worst case $3.58, rounded up
+commands = [
+  'export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True',
+  "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+  "uv run python -c \"from pathlib import Path; from tinytools.epprereg import check_sha_file; check_sha_file(Path('inputs/post11/seed2/sft-rescore/success-seed2/adapter.safetensors'))\"",
+  "uv run python -c \"from pathlib import Path; from tinytools.epprereg import check_sha_file; check_sha_file(Path('inputs/post11/seed2/sft-rescore/success-seed2-E4/adapter.safetensors'))\"",
+  "uv run python -c \"from pathlib import Path; from tinytools.epprereg import check_sha_file; check_sha_file(Path('inputs/post11/seed2/sft-rescore/success-seed2-E2/adapter.safetensors'))\"",
+  "uv run python -c \"from pathlib import Path; from tinytools.epprereg import check_sha_file; check_sha_file(Path('inputs/post11/seed2/sft-rescore/unfiltered-seed2/adapter.safetensors'))\"",
+  "uv run python -c \"from pathlib import Path; from tinytools.epprereg import check_sha_file; check_sha_file(Path('inputs/post11/seed2/sft-rescore/oracle-seed2/adapter.safetensors'))\"",
+  'mkdir -p outputs/epsft && cp -R inputs/post11/seed2/sft-rescore/* outputs/epsft/ && ls outputs/epsft',
+  'uv run tinytools ep-score --arm success --seed 2 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm success --seed 2 --budget E/4 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm success --seed 2 --budget E/2 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm unfiltered --seed 2 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm oracle --seed 2 --batch-size 64 --skip-done',
+]
+fetch = [
+  "outputs/epscore/success-seed2/*",
+  "outputs/ep-score-success-seed2.txt",
+  "outputs/epscore/success-seed2-E4/*",
+  "outputs/ep-score-success-seed2-E4.txt",
+  "outputs/epscore/success-seed2-E2/*",
+  "outputs/ep-score-success-seed2-E2.txt",
+  "outputs/epscore/unfiltered-seed2/*",
+  "outputs/ep-score-unfiltered-seed2.txt",
+  "outputs/epscore/oracle-seed2/*",
+  "outputs/ep-score-oracle-seed2.txt",
+]
+setup_record = "outputs/epscore/success-seed2/score.json"

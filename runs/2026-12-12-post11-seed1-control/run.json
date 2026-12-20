@@ -1,0 +1,57 @@
+{
+  "experiment": "post11-seed1-control",
+  "post": 11,
+  "experiment_file": "experiments/post11-seed1-control.toml",
+  "experiment_sha256": "02249d989cd3ab0d11ffc8b58eb731fce4a784dba9486966a8a1ddf4bf9f011e",
+  "commit": "8543c2573d2921eaf788ca553fa892f6318a46bf",
+  "commands": [
+    "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True",
+    "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+    "uv run tinytools ep-grpo --arm control --seed 1 --batch-size 64 --skip-done --deadline-epoch \"$TINYTOOLS_DEADLINE_EPOCH\"",
+    "echo TINYTOOLS_FETCH_NOW",
+    "uv run tinytools ep-score --arm control --seed 1 --batch-size 64 --skip-done"
+  ],
+  "instance": {
+    "id": "33c6a30dc65f423899c17b9bd3c3e157",
+    "name": "tinytools-post11-seed1-control-20261212-192259",
+    "tag": "2026-12-12-post11-seed1-control-0ed8ee71",
+    "type": "gpu_1x_a100_sxm4",
+    "region": "asia-south-1",
+    "price_usd_per_hour": 1.99
+  },
+  "max_hours": 4.0,
+  "launched_at": "2026-12-13T03:22:59+00:00",
+  "ended_at": "2026-12-13T03:54:06+00:00",
+  "hours": 0.5185,
+  "cost_usd": 1.0318,
+  "cost_basis": "API price at launch x (confirmed termination - launch request); worst case while not confirmed. Lambda's invoice is authoritative.",
+  "status": "failed: RuntimeError: setup did not finish within 25 minutes (copying the repo timed out)",
+  "terminated": true,
+  "remote_exit_code": null,
+  "versions": {},
+  "seeds": null,
+  "determinism": null,
+  "dtype": null,
+  "experiment_setup": {},
+  "fetched": [],
+  "not_found": [
+    "outputs/epgrpo/control-seed1/*.json",
+    "outputs/epgrpo/control-seed1/*.jsonl",
+    "outputs/epgrpo/control-seed1/*.safetensors",
+    "outputs/epgrpo/control-seed1/checkpoint/*",
+    "outputs/ep-grpo-control-seed1.txt",
+    "outputs/epscore/control-seed1/*",
+    "outputs/ep-score-control-seed1.txt"
+  ],
+  "checkpoints": 0,
+  "self_termination": {
+    "armed": true,
+    "key": "LAMBDA_API_KEY",
+    "key_sent": true,
+    "grace_s": 900,
+    "fresh_s": 600,
+    "start_within_s": 2400,
+    "deadline_in_s": 14021,
+    "key_removed": true
+  }
+}

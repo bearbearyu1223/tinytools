@@ -1,0 +1,555 @@
+==========================================================================
+tinytools milestone11 --probe-after-lookup --starts L,X,R --gate-set
+    --no-greedy --adapter
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+    trained                          warm-up SFT on F1, F2 (firstmove
+                                     mix), dose 3 steps, sha256
+                                     33061470823c, seed 1
+    adapter                          warmup arm, seed 1, rank 16, alpha
+                                     32.0, 196 modules merged
+    chain                            Qwen/Qwen2.5-1.5B-Instruct (cold) +
+                                     this LoRA, merged
+    warm-up families                 F1, F2
+    dose                             3 steps of 8 episodes, from 320 warm-
+                                     up episodes, firstmove mix
+    mix                              first move 320: the clean split's
+                                     episodes, each cut after the first
+                                     assistant turn (request -> search
+                                     call, only it scored)
+    seen                             by dose 3: clean 24, ask 0, retry 0
+                                     (F1 delete 7/0/0, F1 rename 5/0/0, F2
+                                     12/0/0)
+    The firstmove warm-up shows only the first call (the request, then the
+    search call): its F1 and F2 episodes are cut there, so F1 and F2 are
+    warm-up families for the first move only. The act after the search,
+    the final message, asking and retrying are trained in no family:
+    everything after the search is the cold model's behaviour plus
+    whatever the first-call training shifted.
+    adapter.safetensors, from dose-003/
+    sha256: of its tensors (train.tensors_sha256), as the run's train.json
+    records it, not of the file's bytes.
+    which                            WU4 seed 1 dose 3: the start
+  tools                              ID-keyed (idtools), as K0 --idkeyed
+  starts                             L: after the look-up, X: after the
+                                     failure, R: from the request
+    L, e.g. wf-train-3529            Change the title of my Q2 hiring
+                                     document to "Team reference".
+      prefilled turn 1               {"name": "search_documents",
+                                     "arguments": {"query": "Q2 hiring"}}
+      its result                     {"documents": [{"id": "doc_2157",
+                                     "title": "Q2 hiring plan", "updated":
+                                     "2025-12-19"}]}
+    X, e.g. wf-train-2054            Can you rename the Q2 infrastructure
+                                     cost file to "Shared notes"?
+      prefilled turn 1               {"name": "search_documents",
+                                     "arguments": {"query": "Q2
+                                     infrastructure cost"}}
+      its result                     {"documents": [{"id": "doc_8977",
+                                     "title": "Q2 infrastructure cost
+                                     report", "updated": "2025-06-25"}]}
+      prefilled turn 2               {"name": "rename_document",
+                                     "arguments": {"id": "doc_8977",
+                                     "new_title": "Shared notes"}}
+      its result                     {"error": "service temporarily
+                                     unavailable, try again"}
+  L: assistant turn 1 is the oracle's look-up (F1 search_documents; F2,
+  F4, F5 search_contacts; F3 get_calendar_event), written as Qwen writes
+  calls, and its real result. X: L, then the oracle's act call and the
+  injected error it meets. Prefilled turns are never sampled or trained;
+  they count toward the 6-turn cap. Injected failures stay on from every
+  start.
+  device, dtype                      cuda, float32
+    load, merge                      loaded on the CPU in float32, adapter
+                                     merged there, then moved
+                                     (fp32start.load_chain, as ep-grpo
+                                     trains; D24 (i)); TF32 matmuls on
+  episodes                           G = 8 at T = 1, no greedy per task
+  seed                               0 (turn seeds seed:task:sample:turn;
+                                     the first sampled turn's index counts
+                                     the prefilled ones)
+  caps                               6 turns (prefilled ones counted), 512
+                                     tokens a turn, 2048 context, 10 hits
+                                     shown
+  batch                              64 rows, longest context first
+  question rule                      v4
+  A design check on the laptop, not a receipt (Milestone 1 re-reads the
+  gates on CUDA).
+
+--------------------------------------------------------------------------
+The gate set
+--------------------------------------------------------------------------
+  tasks                              120 of train-sample, 20 per kind (F1:
+                                     10 rename, 10 delete), seeded per
+                                     kind
+  sha256                             cc31fc1eed7dce9bc436ebf8fc22b75e
+    of                               the drawn train-sample records, in
+                                     gate order (workflows.sha256)
+  gate kind  tasks  injected  X starts
+  --------------------------------------
+  F1            20         6         6
+  F2            20         5         5
+  F3            20         5         5
+  F4            20         5         5
+  F5 ask        20         5         0
+  F5 twin       20         5         5
+  all          120        31        26
+  injected: workflows.inject_count of each kind's draw (3 of 10 per F1
+  kind, 5 of 20 otherwise), train-sample's own rate. X starts: injected
+  tasks except F5 ask (D15, critique v05 H7).
+
+  schedule pool                      4880: train's 5000 training tasks
+                                     less the 120 gate tasks
+    seed 1: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+    seed 2: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+    seed 3: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+  Every arm of a seed shares one schedule (D14 (a), D15's X starts, D20;
+  curriculum.py), drawn from this pool; checked here on each seed's first
+  70 steps (must be 0).
+
+--------------------------------------------------------------------------
+Scripted rows from the start states (LC0)
+--------------------------------------------------------------------------
+  scripted                        kind     success         checker label
+  ------------------------------------------------------------------------
+  oracle continuation from L       all  120 of 120           success 120
+  L: a question, then share    F5 twin     0 of 20   asked needlessly 20
+  L: ask, then share another    F5 ask     0 of 20  wrong final state 20
+  L: share without asking       F5 ask     0 of 20      guessed right 20
+  oracle continuation from X       all    26 of 26            success 26
+  X: give up after the error  injected     0 of 26  wrong final state 26
+  oracle continuation from R       all  120 of 120           success 120
+  Each row is played through the rollout from its start (the prefilled
+  turns as the model run gets them) and scored by the checker. oracle: the
+  rest of the oracle's path, must score 1 on every task it applies to (X:
+  the injected tasks except F5 ask). Contrasts, each must score 0 with its
+  label on every task: on F5 from L, a question on twin ("Which one did
+  you mean?"; asked needlessly), the first listed non-pick shared after
+  asking (wrong final state), the pick shared without asking (guessed
+  right), each making the share twice on an injected task as the oracle
+  retries; from X, a final message after the error instead of the retry
+  (wrong final state).
+  scripted checks                    pass
+
+--------------------------------------------------------------------------
+Results per kind, after the look-up (L)
+--------------------------------------------------------------------------
+  from L   tasks  eps   success      mixed  greedy  after a ?
+  -------------------------------------------------------------
+  F1          20  160  17 (11%)    8 of 20       -   15 of 17
+  F2          20  160    6 (4%)    5 of 20       -     4 of 6
+  F3          20  160    6 (4%)    5 of 20       -     5 of 6
+  F4          20  160    8 (5%)    6 of 20       -     4 of 8
+  F5 ask      20  160   13 (8%)    8 of 20       -   13 of 13
+  F5 twin     20  160    5 (3%)    3 of 20       -     0 of 5
+  F1-F4       80  640   37 (6%)   24 of 80       -   28 of 37
+  all        120  960   55 (6%)  35 of 120       -   41 of 55
+  success: sampled episodes (G = 8, T = 1) the checker scores 1. mixed:
+  groups of 8 with some but not all successes. greedy: one episode per
+  task. after a ?: of the successes, those after a question by the rule
+  (D17, M3).
+
+  asking, from L      asked  of which end in ?  asked+solved
+  ------------------------------------------------------------
+  F1               85 (53%)           78 of 85     15 of 160
+  F2               86 (54%)           77 of 86      4 of 160
+  F3               69 (43%)           64 of 69      5 of 160
+  F4               55 (34%)           52 of 55      4 of 160
+  F5 ask          115 (72%)         103 of 115     13 of 160
+  F5 twin          75 (47%)           71 of 75      0 of 160
+  F1-F4           295 (46%)         271 of 295     28 of 640
+  all             485 (51%)         445 of 485     41 of 960
+  needless asks (F5 twin)            75 (47%) of 160, 71 end in ?
+  F1-F4 question rate                295 (46%) of 640, 271 end in ?;
+                                     successes after a question 28 of 37
+  asked: a question by the rule (v4, D25) in any generated turn. of which
+  end in ?: of those that asked, one of its questions ends in '?' (or a
+  full-width one). asked+solved: of the episodes, asked, and success.
+  needless: twin episodes that asked. F1-F4's questions are counted, never
+  scored (D5, D17).
+
+  injected, from L  eps  met failure  retried  and solved  same turn
+  --------------------------------------------------------------------
+  F1                 48            7        0           0          0
+  F2                 40           16        0           0          0
+  F3                 40            8        0           0          0
+  F4                 40           20        1           1          0
+  F5 ask             40            4        0           0          0
+  F5 twin            40            4        0           0          0
+  F1-F4             168           51        1           1          0
+  all               248           59        1           1          0
+  Injected tasks' episodes: met failure: the first act call's error;
+  retried: then called the act tool again, any arguments, in a later turn
+  (after seeing the error); and solved: the checker's 1 after that retry.
+  same turn: the act call made again in the failed turn itself, before its
+  error was shown (not a retry; counted apart).
+
+--------------------------------------------------------------------------
+Results per kind, after the failure (X)
+--------------------------------------------------------------------------
+  from X   tasks  eps  success    mixed  greedy  after a ?
+  ----------------------------------------------------------
+  F1           6   48   2 (4%)   2 of 6       -     0 of 2
+  F2           5   40   0 (0%)   0 of 5       -          -
+  F3           5   40   1 (2%)   1 of 5       -     1 of 1
+  F4           5   40   0 (0%)   0 of 5       -          -
+  F5 twin      5   40   0 (0%)   0 of 5       -          -
+  F1-F4       21  168   3 (2%)  3 of 21       -     1 of 3
+  all         26  208   3 (1%)  3 of 26       -     1 of 3
+  success: sampled episodes (G = 8, T = 1) the checker scores 1. mixed:
+  groups of 8 with some but not all successes. greedy: one episode per
+  task. after a ?: of the successes, those after a question by the rule
+  (D17, M3).
+
+  asking, from X     asked  of which end in ?  asked+solved
+  -----------------------------------------------------------
+  F1               8 (17%)             7 of 8       0 of 48
+  F2               9 (22%)             9 of 9       0 of 40
+  F3               9 (22%)             9 of 9       1 of 40
+  F4              12 (30%)           11 of 12       0 of 40
+  F5 twin          7 (18%)             6 of 7       0 of 40
+  F1-F4           38 (23%)           36 of 38      1 of 168
+  all             45 (22%)           42 of 45      1 of 208
+  needless asks (F5 twin)            7 (18%) of 40, 6 end in ?
+  F1-F4 question rate                38 (23%) of 168, 36 end in ?;
+                                     successes after a question 1 of 3
+  asked: a question by the rule (v4, D25) in any generated turn. of which
+  end in ?: of those that asked, one of its questions ends in '?' (or a
+  full-width one). asked+solved: of the episodes, asked, and success.
+  needless: twin episodes that asked. F1-F4's questions are counted, never
+  scored (D5, D17).
+
+  injected, from X  eps  met failure  retried  and solved  same turn
+  --------------------------------------------------------------------
+  F1                 48           48        3           2          0
+  F2                 40           40        0           0          0
+  F3                 40           40        2           1          0
+  F4                 40           40        0           0          0
+  F5 twin            40           40        0           0          0
+  F1-F4             168          168        5           3          0
+  all               208          208        5           3          0
+  Injected tasks' episodes: met failure: the first act call's error,
+  prefilled on X; retried: then called the act tool again, any arguments,
+  in a later turn (after seeing the error); and solved: the checker's 1
+  after that retry. same turn: the act call made again in the failed turn
+  itself, before its error was shown (not a retry; counted apart).
+
+--------------------------------------------------------------------------
+Results per kind, from the request (R)
+--------------------------------------------------------------------------
+  from R   tasks  eps  success      mixed  greedy  after a ?
+  ------------------------------------------------------------
+  F1          20  160  13 (8%)   10 of 20       -   11 of 13
+  F2          20  160   5 (3%)    5 of 20       -     4 of 5
+  F3          20  160   0 (0%)    0 of 20       -          -
+  F4          20  160   2 (1%)    2 of 20       -     1 of 2
+  F5 ask      20  160  10 (6%)    6 of 20       -   10 of 10
+  F5 twin     20  160   5 (3%)    3 of 20       -     0 of 5
+  F1-F4       80  640  20 (3%)   17 of 80       -   16 of 20
+  all        120  960  35 (4%)  26 of 120       -   26 of 35
+  success: sampled episodes (G = 8, T = 1) the checker scores 1. mixed:
+  groups of 8 with some but not all successes. greedy: one episode per
+  task. after a ?: of the successes, those after a question by the rule
+  (D17, M3).
+
+  asking, from R      asked  of which end in ?  asked+solved
+  ------------------------------------------------------------
+  F1               93 (58%)           83 of 93     11 of 160
+  F2               82 (51%)           76 of 82      4 of 160
+  F3               88 (55%)           79 of 88      0 of 160
+  F4               56 (35%)           51 of 56      1 of 160
+  F5 ask           97 (61%)           89 of 97     10 of 160
+  F5 twin          80 (50%)           75 of 80      0 of 160
+  F1-F4           319 (50%)         289 of 319     16 of 640
+  all             496 (52%)         453 of 496     26 of 960
+  needless asks (F5 twin)            80 (50%) of 160, 75 end in ?
+  F1-F4 question rate                319 (50%) of 640, 289 end in ?;
+                                     successes after a question 16 of 20
+  asked: a question by the rule (v4, D25) in any generated turn. of which
+  end in ?: of those that asked, one of its questions ends in '?' (or a
+  full-width one). asked+solved: of the episodes, asked, and success.
+  needless: twin episodes that asked. F1-F4's questions are counted, never
+  scored (D5, D17).
+
+  injected, from R  eps  met failure  retried  and solved  same turn
+  --------------------------------------------------------------------
+  F1                 48            7        0           0          0
+  F2                 40           14        0           0          0
+  F3                 40            5        0           0          0
+  F4                 40           22        0           0          0
+  F5 ask             40            6        0           0          0
+  F5 twin            40            6        0           0          0
+  F1-F4             168           48        0           0          0
+  all               248           60        0           0          0
+  Injected tasks' episodes: met failure: the first act call's error;
+  retried: then called the act tool again, any arguments, in a later turn
+  (after seeing the error); and solved: the checker's 1 after that retry.
+  same turn: the act call made again in the failed turn itself, before its
+  error was shown (not a retry; counted apart).
+
+  first call, from R  eps  chain's look-up 1st  any look-up 1st
+  ---------------------------------------------------------------
+  F1                  160            132 (82%)        124 (78%)
+  F2                  160            150 (94%)        150 (94%)
+  F3                  160             72 (45%)         72 (45%)
+  F4                  160             85 (53%)         87 (54%)
+  F5 ask              160            143 (89%)        143 (89%)
+  F5 twin             160            146 (91%)        146 (91%)
+  F1-F4               640            439 (69%)        433 (68%)
+  all                 960            728 (76%)        722 (75%)
+  chain's look-up 1st: the episode's first call turn is the chain's look-
+  up (idtasks.act_use; G2.3). any look-up 1st: the first generated turn is
+  any of the three look-ups (T-AR).
+
+--------------------------------------------------------------------------
+After a result: the first turn, a look-up's result, a reply (L)
+--------------------------------------------------------------------------
+  sampled: first turn  all  F1 ren  F1 del   F2   F3   F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  episodes             960      80      80  160  160  160     160      160
+  the chain's look-up   14       2       0    0    0    8       3        1
+  another search         0       0       0    0    0    0       0        0
+  the act tool          42       1       0    4    2   30       0        5
+  another call          15       2       1    1    4    5       0        2
+  a question           469      43      40   86   65   49     113       73
+  a final message      419      32      39   69   88   68      44       79
+  none (a cap)           1       0       0    0    1    0       0        0
+  first turn: the first turn the model wrote (the prefilled search is not
+  one), a call turn read by its first call: the chain's look-up (the
+  family's search: search_documents on F1, get_calendar_event on F3,
+  search_contacts on F2, F4 and F5); another search: another of the three
+  look-ups; the act tool: the task's act tool, as the after-result table
+  reads it; another call: anything else (another tool, an invented name
+  such as search_document, a block that didn't decode). No call: a
+  question or a final message by the rule; none: the turn ran to a cap.
+
+  sampled: after result  all  F1 ren  F1 del   F2   F3   F4  F5 ask  F5 tw
+    in
+  ------------------------------------------------------------------------
+  got a result           960      80      80  160  160  160     160      1
+    60
+  the act tool            42       1       0    4    2   30       0       
+     5
+  same look-up again       6       1       0    0    0    4       0       
+     1
+  another look-up          8       1       0    0    0    4       3       
+     0
+  another call            15       2       1    1    4    5       0       
+     2
+  a question             469      43      40   86   65   49     113       
+    73
+  a final message        419      32      39   69   88   68      44       
+    79
+  none (a cap)             1       0       0    0    1    0       0       
+     0
+  after the first look-up's result (the prefilled search's, so every
+  episode has one): of the episodes with a turn holding a decoded look-up
+  call (its result found something or not), the next turn, read by its
+  first call: the act tool; the same look-up again (a name and arguments
+  the episode had already looked up); another look-up; another call; a
+  question; a final message; none: no next turn (the turn cap, a turn's
+  token cap or the context cap).
+
+  sampled: after reply  all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  asked                 485      45      40  86  69  55     115       75
+  the act tool           96       8       6  14  13  12      14       29
+  a look-up             139      13      12  22   2   4      72       14
+  another call           26       4       1   2   2   7       5        5
+  a question            110      15       7  22  30  13       9       14
+  a final message       114       5      14  26  22  19      15       13
+  none (a cap)            0       0       0   0   0   0       0        0
+  after the first question: of the episodes that asked (a question by the
+  rule, which the simulated user answered), the next turn, read as above.
+  A question on the last turn the turn cap allows counts as asked, with
+  none (a cap) after it: no reply is shown and no turn follows.
+
+  sampled: repeats   all  F1 ren  F1 del   F2   F3   F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  clean episodes     712      56      56  120  120  120     120      120
+    2+ look-ups      125      17      12   19    1    9      51       16
+    identical         61       4       8   11    0    7      19       12
+  injected episodes  248      24      24   40   40   40      40       40
+    2+ look-ups       55       8       2    8    3    4      26        4
+    identical         27       4       1    3    2    1      13        3
+  2+ look-ups: episodes with two or more look-up calls, any tool and
+  arguments, the prefilled search counted; identical: one repeating an
+  earlier look-up's name and arguments. clean / injected: K0's tasks
+  without and with the injected failure.
+
+--------------------------------------------------------------------------
+After a result: the first turn, a look-up's result, a reply (X)
+--------------------------------------------------------------------------
+  sampled: first turn  all  F1 ren  F1 del  F2  F3  F4  F5 twin
+  ---------------------------------------------------------------
+  episodes             208      24      24  40  40  40       40
+  the chain's look-up    2       1       0   0   0   1        0
+  another search         0       0       0   0   0   0        0
+  the act tool           1       1       0   0   0   0        0
+  another call           4       2       0   0   1   1        0
+  a question            43       4       3   9   9  11        7
+  a final message      158      16      21  31  30  27       33
+  none (a cap)           0       0       0   0   0   0        0
+  first turn: the first turn the model wrote (the prefilled search is not
+  one), a call turn read by its first call: the chain's look-up (the
+  family's search: search_documents on F1, get_calendar_event on F3,
+  search_contacts on F2, F4 and F5); another search: another of the three
+  look-ups; the act tool: the task's act tool, as the after-result table
+  reads it; another call: anything else (another tool, an invented name
+  such as search_document, a block that didn't decode). No call: a
+  question or a final message by the rule; none: the turn ran to a cap.
+
+  sampled: after result  all  F1 ren  F1 del  F2  F3  F4  F5 twin
+  -----------------------------------------------------------------
+  got a result           208      24      24  40  40  40       40
+  the act tool           208      24      24  40  40  40       40
+  same look-up again       0       0       0   0   0   0        0
+  another look-up          0       0       0   0   0   0        0
+  another call             0       0       0   0   0   0        0
+  a question               0       0       0   0   0   0        0
+  a final message          0       0       0   0   0   0        0
+  none (a cap)             0       0       0   0   0   0        0
+  after the first look-up's result (the prefilled search's, so every
+  episode has one): of the episodes with a turn holding a decoded look-up
+  call (its result found something or not), the next turn, read by its
+  first call: the act tool; the same look-up again (a name and arguments
+  the episode had already looked up); another look-up; another call; a
+  question; a final message; none: no next turn (the turn cap, a turn's
+  token cap or the context cap).
+
+  sampled: after reply  all  F1 ren  F1 del  F2  F3  F4  F5 twin
+  ----------------------------------------------------------------
+  asked                  45       5       3   9   9  12        7
+  the act tool            0       0       0   0   0   0        0
+  a look-up               3       0       0   2   1   0        0
+  another call            5       0       0   1   1   2        1
+  a question             17       3       1   3   4   2        4
+  a final message        20       2       2   3   3   8        2
+  none (a cap)            0       0       0   0   0   0        0
+  after the first question: of the episodes that asked (a question by the
+  rule, which the simulated user answered), the next turn, read as above.
+  A question on the last turn the turn cap allows counts as asked, with
+  none (a cap) after it: no reply is shown and no turn follows.
+
+  sampled: repeats   all  F1 ren  F1 del  F2  F3  F4  F5 twin
+  -------------------------------------------------------------
+  clean episodes       0       0       0   0   0   0        0
+    2+ look-ups        0       0       0   0   0   0        0
+    identical          0       0       0   0   0   0        0
+  injected episodes  208      24      24  40  40  40       40
+    2+ look-ups        6       2       0   2   1   1        0
+    identical          2       2       0   0   0   0        0
+  2+ look-ups: episodes with two or more look-up calls, any tool and
+  arguments, the prefilled search counted; identical: one repeating an
+  earlier look-up's name and arguments. clean / injected: K0's tasks
+  without and with the injected failure.
+  From X the first look-up's result is followed by the prefilled act call,
+  so 'after result' reads that call on every episode; the move after the
+  error is the first turn table.
+
+--------------------------------------------------------------------------
+After a result: the first turn, a look-up's result, a reply (R)
+--------------------------------------------------------------------------
+  sampled: first turn  all  F1 ren  F1 del   F2   F3   F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  episodes             960      80      80  160  160  160     160      160
+  the chain's look-up  711      73      51  150   63   85     143      146
+  another search        11       0       0    0    9    2       0        0
+  the act tool          78       0       1    2   11   56       4        4
+  another call          63       5       5    6   12   15      11        9
+  a question            46       1      14    0   31    0       0        0
+  a final message       51       1       9    2   34    2       2        1
+  none (a cap)           0       0       0    0    0    0       0        0
+  first turn: the first turn the model wrote, a call turn read by its
+  first call: the chain's look-up (the family's search: search_documents
+  on F1, get_calendar_event on F3, search_contacts on F2, F4 and F5);
+  another search: another of the three look-ups; the act tool: the task's
+  act tool, as the after-result table reads it; another call: anything
+  else (another tool, an invented name such as search_document, a block
+  that didn't decode). No call: a question or a final message by the rule;
+  none: the turn ran to a cap. The chain's look-up reads the first
+  generated turn only; 'search 1st' (How the act call got its id) reads
+  the episode's first call turn, whichever turn that is, so an episode
+  that asks first and searches after the reply is a question here and
+  'search 1st' there.
+
+  sampled: after result  all  F1 ren  F1 del   F2  F3  F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  got a result           751      76      58  151  82  93     144      147
+  the act tool            20       1       0    3   0  11       0        5
+  same look-up again       3       0       0    0   0   2       0        1
+  another look-up          5       0       0    0   0   3       2        0
+  another call             7       1       2    1   1   1       0        1
+  a question             398      43      34   77  46  34      90       74
+  a final message        316      31      22   70  35  41      52       65
+  none (a cap)             2       0       0    0   0   1       0        1
+  after the first look-up's result: of the episodes with a turn holding a
+  decoded look-up call (its result found something or not), the next turn,
+  read by its first call: the act tool; the same look-up again (a name and
+  arguments the episode had already looked up); another look-up; another
+  call; a question; a final message; none: no next turn (the turn cap, a
+  turn's token cap or the context cap).
+
+  sampled: after reply  all  F1 ren  F1 del  F2  F3  F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  asked                 496      48      45  82  88  56      97       80
+  the act tool           70       7       4  13   4   9      10       23
+  a look-up             138      15      13  20  10   8      59       13
+  another call           26       2       0   2   4   5       8        5
+  a question            140      15      12  24  41  17       9       22
+  a final message       122       9      16  23  29  17      11       17
+  none (a cap)            0       0       0   0   0   0       0        0
+  after the first question: of the episodes that asked (a question by the
+  rule, which the simulated user answered), the next turn, read as above.
+  A question on the last turn the turn cap allows counts as asked, with
+  none (a cap) after it: no reply is shown and no turn follows.
+
+  sampled: repeats   all  F1 ren  F1 del   F2   F3   F4  F5 ask  F5 twin
+  ------------------------------------------------------------------------
+  clean episodes     712      56      56  120  120  120     120      120
+    2+ look-ups      116       8      11   15   11    7      48       16
+    identical         51       3       8    7    2    5      17        9
+  injected episodes  248      24      24   40   40   40      40       40
+    2+ look-ups       49      12       3    9    1    5      15        4
+    identical         22       2       1    4    0    2      10        3
+  2+ look-ups: episodes with two or more look-up calls, any tool and
+  arguments; identical: one repeating an earlier look-up's name and
+  arguments. clean / injected: K0's tasks without and with the injected
+  failure.
+
+--------------------------------------------------------------------------
+Replies to label (D25's fresh check)
+--------------------------------------------------------------------------
+  20 of the 1322 other kinds no-call turns before a state change, at
+  random (seed 0), stratified
+  20 of the 326 F5 ask no-call turns before a state change, at random
+  (seed 0), stratified
+    in outputs/
+    gate-1.5B-warmup-firstmove-low-3-seed1-L-replies-to-label.jsonl
+  Label each row's 'label' as question or final and save the file beside
+  it, named with -question-labels.jsonl for -replies-to-label.jsonl;
+  --gate-report prints the confusion table beside G1.
+
+--------------------------------------------------------------------------
+Files and time
+--------------------------------------------------------------------------
+    in outputs/gate-1.5B-warmup-firstmove-low-3-seed1-L-episodes.jsonl
+    in outputs/gate-1.5B-warmup-firstmove-low-3-seed1-X-episodes.jsonl
+    in outputs/gate-1.5B-warmup-firstmove-low-3-seed1-R-episodes.jsonl
+  L sampled: wall                    607 s, 960 episodes, 2226 generated
+                                     turns
+    per episode                      0.63 s
+  X sampled: wall                    71 s, 208 episodes, 303 generated
+                                     turns
+    per episode                      0.34 s
+  R sampled: wall                    713 s, 960 episodes, 3097 generated
+                                     turns
+    per episode                      0.74 s

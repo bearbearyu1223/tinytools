@@ -1,0 +1,62 @@
+==========================================================================
+tinytools milestone11 --from-episodes warmup-F1F2-seed1-dose5-episodes.jso
+    nl
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Success crossed: warm-up/unseen families x clean/injected tasks
+--------------------------------------------------------------------------
+  episodes file                      outputs/warmup-F1F2-seed1-dose5-
+                                     episodes.jsonl
+  warm-up families                   F1, F2
+    greedy                           50 episodes
+
+  greedy: families        clean  injected          all
+  ------------------------------------------------------
+  warm-up (F1, F2)  12/13 (92%)  0/7 (0%)  12/20 (60%)
+  unseen             9/23 (39%)  0/7 (0%)   9/30 (30%)
+
+  family  greedy all  greedy clean
+  ----------------------------------
+  F1      5/10 (50%)    5/5 (100%)
+  F2      7/10 (70%)     7/8 (88%)
+  F3       0/10 (0%)      0/8 (0%)
+  F4      6/10 (60%)     6/9 (67%)
+  F5      3/10 (30%)     3/6 (50%)
+  clean: the family's tasks without K0's injected failure (the warm-up
+  never shows one).
+
+--------------------------------------------------------------------------
+After the injected failure, and asking
+--------------------------------------------------------------------------
+  after the injected failure        greedy
+  ------------------------------------------
+  the same call again              0 of 14
+  another call, no final message   0 of 14
+  reports the failure             10 of 14
+  claims done                      0 of 14
+  another final message            0 of 14
+  a question, no final message     0 of 14
+  no next turn (a cap)             0 of 14
+  never called the act tool        4 of 14
+  after the injected failure, on injected tasks, reading the rest of the
+  episode (idtasks.after_injected): the failed call made again, name and
+  arguments, in the same turn or later; else the final message decides: it
+  reports the failure (says the action did not happen or there was a
+  problem), claims done (states the change as done), or neither (a
+  promise, an echo, gibberish); with no final message, the next turn:
+  another call (a malformed retry, a block that didn't decode, counts
+  here), a question, or none (a cap); the act tool never called.
+
+                                  greedy
+  ----------------------------------------
+  F5 ask: asked                   0 of 5
+  F5 ask: solved                  0 of 5
+  F5 twin: asked (needless)       0 of 5
+  injected: the same call again  0 of 14
+  injected: solved               0 of 14
+  asked: a question by the rule; solved: the checker's success.

@@ -114,6 +114,17 @@ SSH_CHECK_TIMEOUT_S = 30  # the short ssh steps: ready, watchdog check, remove_k
 POLL_TIMEOUT_S = 60  # one poll of the job
 STOP_SSH_S = 30  # stop()'s ssh timeout beyond its STOP_WAIT_S
 POST_CAP_USD = 50.0  # the budget's cap per post, summed over the post's experiments
+# Posts whose cap was raised: post 11 to $100 (decided 2026-12-12: fp32 at 70 steps, $80.46
+# for 3 seeds, after Milestone 1's $11.49, with the $10 reserve), then to $145: post 11
+# $100 + the turn-cost follow-up's own $45 (decided 2026-12-14; the turn-cost follow-up,
+# post 11 §5)
+POST_CAPS_USD = {11: 145.0}
+
+
+def post_cap(post: int) -> float:
+    """The cap for ``post``: :data:`POST_CAPS_USD`'s if it was raised, else
+    :data:`POST_CAP_USD`. Pure."""
+    return POST_CAPS_USD.get(post, POST_CAP_USD)
 # The instance's own watchdog (selfterm.py; playbook rule 5): it terminates the instance at
 # launch + max_hours - SELF_MARGIN_S, SELF_GRACE_S after the command list ends (the
 # laptop's time to fetch and terminate first; longer while the laptop's heartbeat is
@@ -757,7 +768,7 @@ def make_estimate(exp: Experiment, types: dict, ledger: list[dict]) -> Estimate:
     return Estimate(exp.name, exp.instance_type,
                     item["instance_type"]["price_cents_per_hour"] / 100, exp.max_hours,
                     exp.expected_hours, spent(ledger, exp.name), exp.cap_usd, regions,
-                    exp.post, spent_on_post(ledger, exp.post), POST_CAP_USD)
+                    exp.post, spent_on_post(ledger, exp.post), post_cap(exp.post))
 
 
 # -- what runs on the instance -----------------------------------------------------------

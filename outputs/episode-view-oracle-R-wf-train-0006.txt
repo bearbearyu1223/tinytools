@@ -1,0 +1,48 @@
+==========================================================================
+tinytools episode-view
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Episode wf-train-0006 (F1 rename)
+--------------------------------------------------------------------------
+  start                              R: from the request
+  verdict                            success (success: yes)
+
+  1. prompt                          608 tokens, context
+     <|im_start|>system You are Qwen, created by Alibaba Cloud. You are a
+     helpful assistant. The current time is 2026-03-11 09:30, Wednesday. #
+     Tools You may call one or more functions to assist with the user
+     query. You are provided with function signatures within
+     <tools></tools> XML tags: <tools> {"type": "function", "function":
+     {"name": "delete_calendar_event", "description": "Delete an event
+     from the user's calendar.", "parameters": {"type": "object",
+     "properties": {"event_id": {"type": "string", "description": "The
+     event's id."}}, "required": ["event_id"]}}} {"type": "function",
+     "function": {"n ...
+  2. assistant                       22 tokens, trained
+     <tool_call> {"name": "search_documents", "arguments": {"query": "Q2
+     support"}} </tool_call><|im_end|>
+  3. tool                            57 tokens, not trained
+     <|im_start|>user <tool_response> {"documents": [{"id": "doc_4601",
+     "title": "Q2 support ticket summary", "updated": "2025-12-09"}]}
+     </tool_response><|im_end|> <|im_start|>assistant
+  4. assistant                       33 tokens, trained
+     <tool_call> {"name": "rename_document", "arguments": {"id":
+     "doc_4601", "new_title": "Reference copy"}} </tool_call><|im_end|>
+  5. tool                            54 tokens, not trained
+     <|im_start|>user <tool_response> {"renamed": {"id": "doc_4601",
+     "title": "Reference copy", "updated": "2025-12-09"}}
+     </tool_response><|im_end|> <|im_start|>assistant
+  6. assistant                       17 tokens, trained
+     Done. "Q2 support ticket summary" is now called "Reference
+     copy".<|im_end|>
+
+  prompt: the system turn, the tools and the request; tool: a tool's
+  result; user: the simulated user's reply; prefill: the oracle's turns a
+  start from L or X begins with. Only assistant segments are trained.
+  assistant tokens (trained)         72 of 791 (9.1%)
+  masked                             719 (90.9%)

@@ -1,0 +1,97 @@
+==========================================================================
+tinytools warmup-train
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct (cold),
+                                     LoRA rank 16, alpha 32
+    targets                          q_proj, k_proj, v_proj, o_proj,
+                                     gate_proj, up_proj, down_proj
+    optimizer                        AdamW lr 0.0002, cosine with 3%
+                                     warmup over 10 steps
+    batch                            8 episodes a step, micro-batches of
+                                     1100 tokens
+    seed                             1 (LoRA init and episode order)
+  device, dtype                      mps, float32
+  warm-up families                   F1, F2
+  episodes                           320: F1 delete 80, F1 rename 80, F2
+                                     160
+    generator seed                   101, ids wf-warmup-NNNN, own records
+                                     and ids
+    shape                            look up (one match), act on the id, a
+                                     final message; no injected failure,
+                                     no ask
+    tokens                           243617 in all, 21970 scored
+                                     (assistant), longest 1053
+
+--------------------------------------------------------------------------
+Warm-up split checks
+--------------------------------------------------------------------------
+  requests also in train/dev/test    0 (must be 0)
+  target records sharing a word      0 (must be 0)
+  ids that are dev/test targets      0 (must be 0)
+  oracle search finds one record     320 of 320
+  oracle episodes scoring 1          320 of 320
+  injected failures                  0
+  shared word: a warm-up list word (place, project, name, event short
+  name) of a target record found in any train, dev or test request or
+  record.
+
+--------------------------------------------------------------------------
+Dose table: K0d's 50 dev tasks, greedy
+--------------------------------------------------------------------------
+  dose   F1   F2  F3   F4   F5  all  clean  inj  warm  unseen
+  -------------------------------------------------------------
+  3     20%   0%  0%   0%   0%   4%     6%   0%   10%      0%
+  5     50%  70%  0%  60%  30%  42%    58%   0%   60%     30%
+  10    50%  70%  0%  60%  30%  42%    58%   0%   60%     30%
+  success per family (10 tasks each), over all 50, on K0's clean and
+  injected tasks, and on the warm-up families and the unseen ones. Dose:
+  optimizer steps (8 episodes each); 0 is the cold model.
+
+  dose  F1 1st/id  F2 1st/id  F3 1st/id  F4 1st/id  F5 1st/id  turns
+  --------------------------------------------------------------------
+  3           4/4        0/0        1/0        0/1        2/0    5.3
+  5         10/10       10/8        4/0        7/7       10/5    3.7
+  10        10/10       10/9        5/0       10/9       10/7    3.2
+  1st/id: episodes (of 10) whose first call was the search / whose first
+  act call used the target's id from an earlier result. turns: assistant
+  turns per episode.
+
+  dose  warm clean  warm inj  unseen clean  unseen inj
+  ------------------------------------------------------
+  3        2 of 13    0 of 7       0 of 23      0 of 7
+  5       12 of 13    0 of 7       9 of 23      0 of 7
+  10      12 of 13    0 of 7       9 of 23      0 of 7
+  the 2x2: warm-up families / unseen families x K0's clean / injected
+  tasks. Each dose's episodes:
+    outputs/warmup-F1F2-seed1-dose<D>-episodes.jsonl
+
+--------------------------------------------------------------------------
+Training
+--------------------------------------------------------------------------
+  steps                              10 (0.2 epochs)
+  dose 3                             loss 0.3890, sha256 73a01b3c51d0
+    outputs/warmup/F1F2-seed1/dose-003/adapter.safetensors
+  dose 5                             loss 0.1703, sha256 ba488c62a33c
+    outputs/warmup/F1F2-seed1/dose-005/adapter.safetensors
+  dose 10                            loss 0.0817, sha256 5f389979a170
+    outputs/warmup/F1F2-seed1/dose-010/adapter.safetensors
+  first step's loss                  0.7210
+  loss: mean cross-entropy per assistant token of that step's episodes;
+  sha256 of the adapter's tensors (train.tensors_sha256).
+
+--------------------------------------------------------------------------
+Time
+--------------------------------------------------------------------------
+  training                           206 s, 20.59 s a step
+    check at dose 3                  785 s
+    check at dose 5                  445 s
+    check at dose 10                 340 s
+  all                                1786 s

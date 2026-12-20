@@ -562,6 +562,36 @@ are built from those numbers.
 | `LAMBDA REFUSES THE INSTANCE'S KEY` | the instance key was revoked or expired mid-run; the run goes on and the laptop terminates as always: keep it awake until the run ends; then make a new instance key before the next run |
 | run finished but `list` shows an instance | terminate it by hand (`down <id>`), then find out why `down` didn't |
 
+## Post 11's runs
+
+Post 11 launched 18 times (`runs/ledger.csv`, post 11's rows): 17 for the experiment itself
+(Milestone 1 in three attempts, then the four experiments of each of three seeds, one seed 1
+control relaunch and seed 2's rescore), 13 of them `ok`, $78.22 in all as `ep-report` sums
+them (its Cost section); and one for the turn-cost follow-up (`followup-turncost-seed1-turnpen`,
+`ok`, $7.35), which `ep-report` leaves out of the post's total. The four that aren't `ok`:
+Milestone 1's first two attempts (out of memory; the second's items (0)-(3) are reused by the
+third, below), seed 1's first control launch (setup timed out copying the repo) and seed 2's
+`sft` run (the laptop runner was killed while the instance scored, so its scores were lost and
+`post11-seed2-sft-rescore` scored the same adapters again). The runner's cap for post 11 is
+$145 (`lambda_run.POST_CAPS_USD`: $100 for the experiment plus the follow-up's $45).
+
+**What the instance reads.** `.gitattributes` marks all of `runs/` `export-ignore` (19a97f0),
+so no post 11 experiment reads a run folder on the instance. What a later run needs from an
+earlier one is committed under `inputs/post11/` instead (`inputs/post11/README.md`): each
+seed's SFT-success E/2 adapter for SFT->RL, and seed 2's five SFT models for the rescore. The
+start adapter (`outputs/warmup/F1F2-firstmove-seed1-low/dose-003/`) is in the archive through
+Git LFS. One exception: `post11-milestone1` resumes from its second attempt
+(`--resume-from runs/2026-12-11-post11-milestone1-2`), so `.gitattributes` unsets
+`export-ignore` for that folder's `outputs/` alone (the folder, `outputs/` and everything under
+it, since an `export-ignore` directory hides its subtree); that adds about 200 MB to every
+post 11 archive, mostly its two 74 MB lr-run adapters.
+
+**Links into `runs/`.** `scripts/gather_post11.sh` links each run's
+`outputs/{epgrpo,epsft,epscore}/<label>` into `outputs/` so `ep-report` and `figures11` read
+all twelve experiments in one place. Unlike post 10's links, these are not committed
+(`.gitignore` lists the three folders): run the script after cloning. For a rerun, edit its
+`RUNS` list to your run folders first.
+
 ## After a run
 
 1. `list` shows nothing flagged, and `run` exited 0 or 1 (never 3).

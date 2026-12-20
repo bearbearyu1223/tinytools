@@ -1,0 +1,234 @@
+==========================================================================
+tinytools milestone11
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  device                             cuda (NVIDIA A100-SXM4-40GB)
+  runs                               outputs/m1; trees m1-epgrpo,
+                                     m1-epsft, m1-epscore
+  seed                               1 (the schedule's, the LoRA's, the
+                                     sampling's)
+  sizes                              gate_first 20, samples 8, lr_steps
+                                     20, g3_per_kind 10, dev_per_kind 10,
+                                     det_steps 5, resume_after 2,
+                                     contrast_steps 20, handover_steps 6,
+                                     bf16_steps 5, score_limit 10,
+                                     g3_samples 8, group None, tasks None,
+                                     probe_rows None
+  deadline                           2026-12-12 22:42:18 UTC
+  resumed from                       /home/ubuntu/tinytools/runs/2026-12-
+                                     11-post11-milestone1-2: 24 files of
+                                     items (1)-(3) copied in (sha256 in
+                                     the json)
+  Resume: items (0) and (0b) run again on this instance; (1) reads the
+  copied gate episodes instead of sampling, (3) skips each finished lr run
+  (run.json) and reads its copied G3 episodes; (2), the gate report and
+  every table are computed again from them.
+
+--------------------------------------------------------------------------
+(0) Item (0): the fp32 merge against the exact merge
+--------------------------------------------------------------------------
+  logprob-check                      exit 0: PASS
+  capture                            outputs/logprob-check-cuda.txt
+
+--------------------------------------------------------------------------
+(0b) Preflight: one fp32 update at the worst case
+--------------------------------------------------------------------------
+  settings                           128 episodes (16 groups x G = 8), 6
+                                     turns x 512 tokens, context cap 2048,
+                                     token budget 2048 (1 rows a micro-
+                                     batch at the cap), engine batch 64,
+                                     LoRA rank 16, fp32, 2047 tokens
+                                     scored each
+  peak memory (allocated)            20.2 GiB
+  update                             141 s (one update, every row at the
+                                     cap)
+  SFT step settings                  16 rows a step at the 2048 context
+                                     cap, token budget 2048 (1 rows a
+                                     micro-batch at the cap), LoRA rank
+                                     16, fp32, 2047 tokens scored each
+  SFT peak memory (allocated)        20.2 GiB
+  SFT step                           15 s (one optimizer step, every row
+                                     at the cap)
+  A safety check before the hours of items: the largest step's update (RL
+  and SFT), fresh LoRA on the fp32 start. Item (5) measures its own probe
+  later.
+
+--------------------------------------------------------------------------
+(1) G1 and G2 re-read (gate set, fp32 start)
+--------------------------------------------------------------------------
+  start's gate run                   reused: the resumed run's gate
+                                     episodes (not sampled again)
+  gate report                        exit 0: outputs/m1/gate-report.txt
+    episodes                         outputs/m1/gates/gate-1.5B-
+                                     F5askF5twin-L-episodes.jsonl
+    episodes                         outputs/m1/gates/gate-1.5B-warmup-
+                                     firstmove-
+                                     low-3-seed1-L-episodes.jsonl
+    episodes                         outputs/m1/gates/gate-1.5B-warmup-
+                                     firstmove-
+                                     low-3-seed1-R-episodes.jsonl
+    episodes                         outputs/m1/gates/gate-1.5B-warmup-
+                                     firstmove-
+                                     low-3-seed1-X-episodes.jsonl
+  G1 and G2 read the sampled episodes (G = 8, T = 1, the gate's settings);
+  the gate report prints every line, the memorised-look-up row beside, and
+  the branches. The CUDA reading decides (critique v05 M4).
+  generation, start                  -
+  s/step estimate                    none: the fit checks use the 600 s
+                                     prior until a step is measured
+
+--------------------------------------------------------------------------
+(2) Filter-and-imitate yield (from (1))
+--------------------------------------------------------------------------
+  start  episodes  wins  distinct  won grp  per task
+  ----------------------------------------------------
+  L           960    55        54   35/120      1.54
+  X           208     3         3     3/26      1.00
+  R           960    35        34   26/120      1.31
+  all        2128    93        91   64/266      2.17
+  From (1)'s sampled episodes of the start: distinct successes per start
+  state (distinct: the task and identical assistant ids); per task: of
+  tasks with one.
+
+--------------------------------------------------------------------------
+(3) lr: 20 steps each, then G3
+--------------------------------------------------------------------------
+  lr 3e-05 fit check                 20 steps x 171 s/step x 1.2 + 5 min:
+                                     fits; measured: p95 of 40 fp32 steps
+  lr 3e-05 G3                        reused: outputs/m1/g3-lr3e-5.jsonl
+                                     (the resumed run's)
+  lr 1e-05 fit check                 20 steps x 171 s/step x 1.2 + 5 min:
+                                     fits; measured: p95 of 40 fp32 steps
+  lr 1e-05 G3                        reused: outputs/m1/g3-lr1e-5.jsonl
+                                     (the resumed run's)
+  lr     steps  reward 1st   last  G3 arm  start   diff    95% interval  p
+    ass  act|res
+  ------------------------------------------------------------------------
+  3e-05     20       0.078  0.383    38.8    2.9  +35.8  [+26.9, +45.0]   
+    yes  218/410
+  1e-05     20       0.078  0.055    10.4    2.9   +7.5   [+4.4, +10.8]   
+    yes    0/382
+  G3: from-the-request sampled success (points) on the first 10 gate tasks
+  per kind (60), G = 8, minus the start's on the same tasks and turn seeds
+  ((1)'s R episodes), paired by task, bootstrap 10,000: passes when the
+  95% lower bound is above 0. act|res: the act tool right after the first
+  look-up's result.
+  lr forward                         3e-05 by 136 episodes
+
+--------------------------------------------------------------------------
+(4) SFT epochs: a mini SFT-success at 1 and 3 epochs, scored on dev
+--------------------------------------------------------------------------
+  rows                               91: (1)'s distinct successes of the
+                                     start (gate set)
+  epochs  dev successes  of
+  ---------------------------
+  1                  36  70
+  3                  36  70
+  epochs forward                     tie (0 under 4 dev tasks): 1
+  Dev is where dose 3 was picked: its numbers decide the epochs and are
+  never quoted as results (critique v05 M5). Greedy, from the request.
+
+--------------------------------------------------------------------------
+(5) Throughput and memory (fp32)
+--------------------------------------------------------------------------
+  s/step                             median 127.1, p95 170.5 (40 steps,
+                                     both lrs)
+    split (median)                   generation 95.5 s (sampler 94.8,
+                                     tools and checker 0.7), update 31.0 s
+  start  episodes  gen s/ep  turns/ep
+  -------------------------------------
+  L          2096      0.73       2.6
+  X           592      0.41       1.7
+  R          2432      0.92       3.7
+  peak memory (allocated)            20.2 GiB
+    at                               128 episodes x 2048 tokens (2047
+                                     scored each), one update, 140 s
+  bf16 path, timing only             median 87.2 s/step over 5 steps
+                                     (never read)
+
+--------------------------------------------------------------------------
+(6) Determinism and resume
+--------------------------------------------------------------------------
+  twice, same seed                   identical
+  stopped and resumed                exits 75 then 0; identical to the
+                                     straight run
+  final adapters (sha256)            identical (0d1c831aa18f)
+  5 steps each; every step record compared field by field, timings aside,
+  and the three final adapters by their run.json adapter_sha256. The
+  resume run stopped after 2 step(s) as if its deadline came (exit 75) and
+  the same command resumed it.
+
+--------------------------------------------------------------------------
+(7) The loop (shuffle control) and (7b) carry-over (L-only)
+--------------------------------------------------------------------------
+  shuffle control fit check          20 steps x 169 s/step x 1.2 + 5 min:
+                                     fits; measured: p95 of 55 fp32 steps
+  L-only fit check                   20 steps x 169 s/step x 1.2 + 5 min:
+                                     fits; measured: p95 of 75 fp32 steps
+  run              - start    95% interval  lower > 0  act|res  start's
+  -----------------------------------------------------------------------
+  shuffle control     -1.0    [-3.3, +1.2]         no    1/400   10/367
+  L-only             +24.4  [+17.3, +31.9]        yes    1/371   10/367
+  Scored as G3 at the chosen lr. The control's lower bound above 0 makes
+  G3's reading 'the loop, not only the reward' (to Han before T-PR);
+  L-only is carry-over, quoted with its interval, never a gate.
+
+--------------------------------------------------------------------------
+(8) The SFT->RL handover
+--------------------------------------------------------------------------
+  exit                               0
+  merged                             dose-003 then success-seed1-m1-e1
+  first schedule step                3
+  step 1 KL                          0.00e+00 (the new LoRA starts at the
+                                     merged model, its KL reference)
+
+--------------------------------------------------------------------------
+(9) Scoring a trained adapter (ep-score's path)
+--------------------------------------------------------------------------
+  scored                             R: 110 tasks, L: 35 tasks; 0.65 s an
+                                     episode (greedy)
+  held-out                           ID-keyed (D26 (a): H1 is H3's chain
+                                     on a contact named in full)
+  exit                               0
+
+--------------------------------------------------------------------------
+(10) Masking on real episodes, and one F1 episode
+--------------------------------------------------------------------------
+  episodes                           2560 (1344 with prefilled turns)
+  role          tokens
+  ----------------------
+  assistant    354,234
+  prefill       40,544
+  prompt     1,474,216
+  tool         327,627
+  user          34,429
+  scored tokens                      354,234 (the assistant's)
+  scored outside assistant turns     0 (must be 0)
+  rendered                           outputs/m1/episode-view-F1-wf-
+                                     train-3092.txt
+
+--------------------------------------------------------------------------
+(11) ep-report on Milestone 1's runs
+--------------------------------------------------------------------------
+  capture                            outputs/m1/ep-report.txt
+
+--------------------------------------------------------------------------
+(12) Steps for the cap, and the 70-step floor
+--------------------------------------------------------------------------
+  fp32 s/step                        median 126.7, p95 169.2 (98 steps)
+  steps E                            36 (3 seeds $51.41 of $52, 8.6 h a
+                                     seed at the median x 1.25)
+  70-step floor                      FIRES: Han gets fp32's and option
+                                     (a)'s prices before T-PR
+  max_hours a seed (p95)             9.0
+  bf16 path beside                   52 steps at the cap (median 87.2
+                                     s/step; timing only)
+  wall                               172.3 min

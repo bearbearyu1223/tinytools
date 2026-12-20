@@ -1,0 +1,65 @@
+{
+  "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "arm": "warmup",
+  "kind": "warmup",
+  "seed": "1",
+  "rank": "16",
+  "alpha": "32.0",
+  "targets": "q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj",
+  "dose": "10",
+  "families": "F1,F2",
+  "episodes": "320",
+  "batch_rows": "8",
+  "data_sha256": "d150b935b0cad286745b09219d7a6f3d3512204a66faa1e8a01b02f70e96df4b",
+  "mix": "askretry5",
+  "shapes": "clean 256: F1 delete 69, F1 rename 69, F2 86, F5 twin 32; ask 32: F5 ask 32; retry 32: F1 delete 11, F1 rename 11, F2 10",
+  "seen": "clean 64, ask 8, retry 8 (F1 delete 17/0/3, F1 rename 17/0/3, F2 22/0/2, F5 ask 0/8/0, F5 twin 8/0/0)",
+  "warm_families": "F1,F2,F5",
+  "tag": "low",
+  "adapter_sha256": "b55d6b7de0592685e1807e597a50004c5ada5768a354593d149202ef0c539108",
+  "seen_counts": {
+    "clean": 64,
+    "ask": 8,
+    "retry": 8,
+    "by_kind": {
+      "F1 delete": {
+        "clean": 17,
+        "ask": 0,
+        "retry": 3
+      },
+      "F1 rename": {
+        "clean": 17,
+        "ask": 0,
+        "retry": 3
+      },
+      "F2": {
+        "clean": 22,
+        "ask": 0,
+        "retry": 2
+      },
+      "F5 ask": {
+        "clean": 0,
+        "ask": 8,
+        "retry": 0
+      },
+      "F5 twin": {
+        "clean": 8,
+        "ask": 0,
+        "retry": 0
+      }
+    }
+  },
+  "losses": [
+    0.6526114712657959,
+    0.7003978630165001,
+    0.384531073613998,
+    0.2877282941997244,
+    0.21896218339475199,
+    0.19393207616866773,
+    0.12917888461060784,
+    0.06873207497927877,
+    0.12389885484155128,
+    0.10887202178642201
+  ],
+  "train_seconds": 224.2051671250956
+}

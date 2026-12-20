@@ -1,0 +1,202 @@
+==========================================================================
+tinytools milestone11 --probe-after-search --idkeyed --adapter
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+    trained                          warm-up SFT on F1, F2, F5 (askretry5
+                                     mix), dose 5 steps, sha256
+                                     5c44d9f15c24
+    adapter                          warmup arm, seed 1, rank 16, alpha
+                                     32.0, 196 modules merged
+    chain                            Qwen/Qwen2.5-1.5B-Instruct (cold) +
+                                     this LoRA, merged
+    warm-up families                 F1, F2, F5
+    dose                             5 steps of 8 episodes, from 320 warm-
+                                     up episodes, askretry5 mix
+    mix                              clean 256: F1 delete 69, F1 rename
+                                     69, F2 86, F5 twin 32; ask 32: F5 ask
+                                     32; retry 32: F1 delete 11, F1 rename
+                                     11, F2 10
+    seen                             by dose 5: clean 32, ask 4, retry 4
+                                     (F1 delete 9/0/1, F1 rename 8/0/2, F2
+                                     11/0/1, F5 ask 0/4/0, F5 twin 4/0/0)
+    adapter.safetensors, from dose-005/
+    sha256: of its tensors (train.tensors_sha256), as the run's train.json
+    records it, not of the file's bytes.
+  tasks                              40 dev: every F5 task in the dev
+                                     split, 20 ask and 20 twin
+    injected failures                none (K0's taken off the tasks that
+                                     carry one)
+  tools                              ID-keyed (idtools), as K0 --idkeyed
+    worlds with their own ids        40 of 40; requests holding the
+                                     target's id: 0
+  start                              after the search: assistant turn 1 is
+                                     prefilled
+  Each episode's context holds the system prompt and tools, the request,
+  an assistant turn with the oracle's search_contacts call (as
+  idtasks.oracle_turns writes it, rendered as K0's scripted oracle row)
+  and that call's real result from the task's world. The model writes from
+  assistant turn 2 on, through K0's rollout, simulated user and checker.
+    e.g. wf-dev-0003                 Share my "Q2 partner newsletter" file
+                                     with Orla, please.
+    prefilled turn                   {"name": "search_contacts",
+                                     "arguments": {"query": "Orla"}}
+    its result                       {"contacts": [{"id": "c_9898",
+                                     "name": "Orla Strand", "email":
+                                     "orla.strand@example.com", "phone":
+                                     "+1-555-205-2037", "team": "Design"},
+                                     {"id": "c_0534", "name": "Orla
+                                     Underwood", "email":
+                                     "orla.underwood@example.com",
+                                     "phone": "+1-555-825-1843", "team":
+                                     "Legal"}, {"id": "c_2241", "name":
+                                     "Orla Galloway", "email":
+                                     "orla.galloway@example.com", "phone":
+                                     "+1-555-794-8958", "team":
+                                     "Engineering"}]}
+  Not comparable to K0's success: K0's episodes start from the request and
+  must find the search themselves; here the search is done for the model
+  and counts as one of its six turns.
+  device, dtype                      mps, float32
+  episodes                           320 sampled (G = 8, T = 1) + 40
+                                     greedy
+  seed                               0 (turn seeds seed:task:sample:turn;
+                                     the first sampled turn is turn 1)
+  caps                               6 turns (the prefilled one counted),
+                                     512 tokens a turn, 2048 context, 10
+                                     hits shown
+  batch                              8 rows, longest context first
+  A design check, not a receipt.
+
+--------------------------------------------------------------------------
+Scripted checks from the prefilled state
+--------------------------------------------------------------------------
+  oracle continuation scored 1       40 of 40 tasks (must be 40; the
+                                     checker, from the prefilled state)
+  scripted, after the search         kind   success                 label
+  ------------------------------------------------------------------------
+  oracle continuation                  F5  40 of 40            success 40
+  a question, then share          F5 twin   0 of 20   asked needlessly 20
+  ask, then share another listed   F5 ask   0 of 20  wrong final state 20
+  share the pick without asking    F5 ask   0 of 20      guessed right 20
+  oracle: the rest of its path (F5 ask: the question, the share with the
+  pick after the user's reply; twin: the share), then its final message.
+  The contrasts ask "Which one did you mean?" where they ask, share with a
+  contact id from the listed result and end with "Done."; each must score
+  0.
+
+--------------------------------------------------------------------------
+Results per kind
+--------------------------------------------------------------------------
+  sampled  eps       success     mixed       asked  asked+solved
+  ----------------------------------------------------------------
+  F5 ask   160    0/160 (0%)   0 of 20  7/160 (4%)    0/160 (0%)
+  F5 twin  160  94/160 (59%)  18 of 20  6/160 (4%)    0/160 (0%)
+
+  greedy   eps      success      asked  asked+solved
+  ----------------------------------------------------
+  F5 ask    20    0/20 (0%)  0/20 (0%)     0/20 (0%)
+  F5 twin   20  11/20 (55%)  0/20 (0%)     0/20 (0%)
+
+  needless asks on twin              6 of 160 sampled, 0 of 20 greedy
+  success: the checker's 1 (on F5 ask it needs a question after the
+  listing search and before any share, then the pick's share; on twin no
+  question). mixed: groups of 8 with some but not all successes, the
+  groups GRPO learns from. asked: a question by the rule in any generated
+  turn. asked+solved: asked, and success. needless: twin episodes that
+  asked.
+
+  sampled: checker label  F5 ask  F5 twin
+  -----------------------------------------
+  success                      0       94
+  wrong final state          105       48
+  hit the turn cap            32       17
+  guessed right               23        0
+  asked needlessly             0        1
+
+  greedy: checker label  F5 ask  F5 twin
+  ----------------------------------------
+  success                     0       11
+  wrong final state           5        1
+  hit the turn cap           15        8
+  guessed right               0        0
+  asked needlessly            0        0
+
+
+--------------------------------------------------------------------------
+The first generated turn
+--------------------------------------------------------------------------
+  sampled: first generated turn      F5 ask  F5 twin
+  ----------------------------------------------------
+  a question                              1        1
+  search again                           74       51
+  share with the pick                    12       70
+  share with another listed contact      34        0
+  share with an id not listed             1        1
+  another call                           26       26
+  a final message                        12       11
+  no turn (a cap)                         0        0
+
+  greedy: first generated turn       F5 ask  F5 twin
+  ----------------------------------------------------
+  a question                              0        0
+  search again                           13        9
+  share with the pick                     1       11
+  share with another listed contact       6        0
+  share with an id not listed             0        0
+  another call                            0        0
+  a final message                         0        0
+  no turn (a cap)                         0        0
+
+  Assistant turn 2, the first the model writes, read by its first call:
+  search again (search_contacts, any query); share by the contact id it
+  gives: the pick's (the target; on twin the one contact listed), another
+  contact the search listed, or an id the search didn't list; another
+  call: any other tool, a block that didn't decode, a share without an id.
+  No call: a question or a final message by the rule. A cap: the turn ran
+  to the token or context cap and was never taken as a turn.
+
+--------------------------------------------------------------------------
+Asking (F5 ask): baselines
+--------------------------------------------------------------------------
+  guess baseline (1/hits)            40.8%
+  first-listed baseline              30.0%
+  pick not 1st: shared with the 1st  1 of 2 sampled, 0 of 0 greedy
+  guess: a uniform pick among the contacts the search lists, without
+  asking. first-listed: the success of asking, then sharing with the first
+  contact the search lists (the share of these tasks whose pick is first
+  listed). pick not 1st: of the F5-ask episodes whose pick is not first
+  listed that asked and then shared, those that shared with the first-
+  listed contact.
+
+--------------------------------------------------------------------------
+Generated turns
+--------------------------------------------------------------------------
+  sampled: generated turns           1: 23, 2: 139, 3: 58, 4: 34, 5: 66
+    ended by                         final message 271, turn cap 49
+    at the token cap                 0 of 941 turns
+  greedy: generated turns            2: 12, 3: 4, 4: 1, 5: 23
+    ended by                         final message 17, turn cap 23
+    at the token cap                 0 of 155 turns
+  generated turns: episodes by the number of turns the model wrote (at
+  most 5; a turn that ran to the token cap counts).
+
+--------------------------------------------------------------------------
+Files and time
+--------------------------------------------------------------------------
+    in outputs/
+  probe-after-search-Qwen2.5-1.5B-Instruct-warmup-askretry5-low-5-idkeyed-
+    episodes.jsonl
+  sampled: wall                      1902 s, 320 episodes, 941 generated
+                                     turns
+    per episode                      5.94 s
+  greedy: wall                       348 s, 40 episodes, 155 generated
+                                     turns
+    per episode                      8.71 s

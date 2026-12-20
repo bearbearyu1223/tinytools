@@ -1,0 +1,1316 @@
+==========================================================================
+tinytools figures11: alt texts and the numbers drawn
+==========================================================================
+
+--------------------------------------------------------------------------
+Figure rollout-loop
+--------------------------------------------------------------------------
+  title                              One episode: played to the end, then
+                                     scored once, 1 or 0
+  reads
+    outputs/episode-view-rl-seed1-lr3e-5-wf-train-3092-0-full.txt
+    runs/2026-12-12-post11-milestone1/outputs/m1/episode-view-F1-wf-train-3092.txt
+    src/tinytools/episodes.py
+    src/tinytools/epgrpo.py
+    src/tinytools/gates.py
+    runs/2026-12-11-post11-milestone1-2/outputs/m1-epgrpo/rl-seed1-lr3e-5/episodes.jsonl
+    runs/2026-12-11-post11-milestone1-2/outputs/m1-epgrpo/rl-seed1-lr3e-5/run.json
+
+  numbers drawn
+    episodes a step                  128 (8 epgrpo.MAIN.group x 16
+                                     gates.GROUPS_PER_STEP)
+    turn limit                       6 turns (episodes.MAX_TURNS)
+    the request                      Remove the Q2 security file from the
+                                     shared docs.
+    the workspace                    contacts, calendar and documents
+                                     (tools.State's fields)
+    the hidden goal                  the workspace with doc_5259 gone (the
+                                     episode succeeded; its one change,
+                                     the removal)
+    chip 1                           given by the script:
+                                     search_documents("Q2 security")
+    chip 2                           tool result: {"documents": [{"id":
+                                     "doc_5259", …}]}
+    chip 3                           the model: asks a question
+    chip 4                           user reply: “You have everything you
+                                     need.”
+    chip 5                           the model:
+                                     delete_document("doc_5259")
+    chip 6                           tool result: {"deleted": {"id":
+                                     "doc_5259", …}}
+    chip 7                           the model: final message
+    outcome                          §1's episode: doc_5259 is gone, as
+                                     the goal says, so its reward is 1
+    checked                          wf-train-3092's turns and reward in
+                                     the capture are sample 0 of the run
+                                     record's group
+
+  alt text
+  One episode: played to the end, then scored once, 1 or 0. Three numbered
+  stages, top to bottom. 1, sample a task: a request (here “Remove the Q2
+  security file from the shared docs.”), a workspace of contacts, calendar
+  and documents that the tools read and change, and a hidden goal held
+  back for the checker (here the workspace with doc_5259 gone). 2, run one
+  episode, up to 6 turns: the model (a robot icon) writes the next turn, a
+  tool call, a question or a final message; the environment (a gear icon)
+  runs the tool on the workspace or the simulated user replies; the loop
+  returns to the model with the updated context: the history, the tool
+  results and the user's replies. Under the loop, section 1's episode as a
+  row of chips, the model's in slate, the environment's in sand, its first
+  call given by the script, not written by the model: the script's
+  search_documents("Q2 security") returned doc_5259; the model asked a
+  question and the simulated user replied “You have everything you need.”;
+  the model's delete_document("doc_5259") removed doc_5259; the model
+  wrote a final message and the checker saw doc_5259 gone: reward 1. 3,
+  check the final outcome: the final workspace is compared with the hidden
+  goal; success scores 1, failure 0. Then, once all 128 episodes of the
+  step are scored, the update (in the technical notes).
+
+--------------------------------------------------------------------------
+Figure grpo-step
+--------------------------------------------------------------------------
+  title                              How 128 finished episodes become one
+                                     GRPO update
+  reads
+    runs/2026-12-11-post11-milestone1-2/outputs/m1-epgrpo/rl-seed1-lr3e-5/episodes.jsonl
+    runs/2026-12-11-post11-milestone1-2/outputs/m1-epgrpo/rl-seed1-lr3e-5/run.json
+    outputs/episode-view-rl-seed1-lr3e-5-wf-train-3092-0-full.txt
+    src/tinytools/episodes.py
+    src/tinytools/epgrpo.py
+    src/tinytools/gates.py
+    src/tinytools/grpo.py
+
+  numbers drawn
+    tasks x episodes                 16 x 8 = 128 (gates.GROUPS_PER_STEP,
+                                     epgrpo.MAIN.group; the run's run.json
+                                     the same)
+    one update a step                epgrpo.MAIN.inner_steps = 1
+    the group                        wf-train-3092, step 1 of Milestone
+                                     1's RL run, seed 1
+    rewards                          1 0 0 0 0 0 0 0 (mean 0.125)
+    advantages                       +2.47 -0.35 -0.35 -0.35 -0.35 -0.35
+                                     -0.35 -0.35 (as stored; =
+                                     grpo.group_advantages of the rewards)
+    trained segments                 3 of 8, from the capture
+    strip order                      prompt prefill tool assistant user
+                                     assistant tool assistant (the
+                                     capture's segments)
+
+  alt text
+  How 128 finished episodes become one GRPO update. A banner: 16 tasks
+  times 8 episodes equals 128 episodes per update, all played by the same
+  model before it changes. Stage 1, compare each reward with its group:
+  the 8 episodes of section 1's task (wf-train-3092, step 1 of Milestone
+  1's RL run, seed 1) scored 1, 0, 0, 0, 0, 0, 0, 0; their advantages,
+  each reward against the group's mean (0.125) divided by the group's
+  spread, read from the run's record, are +2.47, −0.35, −0.35, −0.35,
+  −0.35, −0.35, −0.35, −0.35. Section 1's episode is episode 1, whose
+  advantage is +2.47. Stage 2, put the advantage on the model's tokens:
+  section 1's episode as a strip of segments in order (prompt, given call,
+  result, model turn, reply, model turn, result, model turn); its 3 model
+  turns are trained and each carries +2.47; the prompt, the script's call,
+  the tool results and the user's reply are context, not trained. One
+  episode advantage applies across its generated turns. A closing bar:
+  Updated LoRA adapter, an arrow, next GRPO step: the adapter changes
+  once, and the next step plays its 128 episodes with it.
+
+--------------------------------------------------------------------------
+Figure episode-masking
+--------------------------------------------------------------------------
+  title                              The update trains only what the model
+                                     wrote: 91 of 634 tokens, all pushed
+                                     by the episode's one reward
+  reads
+    outputs/episode-view-rl-seed1-lr3e-5-wf-train-3092-0-full.txt
+    runs/2026-12-12-post11-milestone1/outputs/m1/episode-view-F1-wf-train-3092.txt
+
+  numbers drawn
+    segment 1, prompt                395 tokens, context
+    segment 2, prefill               22 tokens, given, not trained
+    segment 3, tool                  56 tokens, not trained
+    segment 4, assistant             39 tokens, trained
+    segment 5, user                  15 tokens, not trained
+    segment 6, assistant             25 tokens, trained
+    segment 7, tool                  55 tokens, not trained
+    segment 8, assistant             27 tokens, trained
+    tools                            3: delete_document, rename_document,
+                                     search_documents
+    trained                          91 of 634 (14.4%)
+    masked                           543 (85.6%)
+    the reward reaches               turns 4, 6 and 8
+
+  alt text
+  The update trains only what the model wrote: 91 of 634 tokens, all
+  pushed by the episode's one reward. One real training episode from
+  Milestone 1: delete a document, started after the look-up (the look-up
+  turn given), ended in success; every message in full. The other 543
+  (85.6%) are context: they condition the update but get no loss. Drawn as
+  a chat transcript: one card per message, top to bottom, each with its
+  full text in monospace, nothing cut, the chat template's markup dimmed.
+  Each card's header gives its role, its tokens and whether it is trained,
+  with a bar whose length is its tokens, on one scale; the trained cards
+  (the model's own turns) are solid slate and outlined. Cards: 1. the
+  prompt, 395 tokens, context: in three parts: the system message, the
+  tool signatures (3 tools: delete_document, rename_document and
+  search_documents, each as its full JSON) and the user's request (“Remove
+  the Q2 security file from the shared docs.”); 2. the look-up, given, 22
+  tokens, given, not trained: “{"name": "search_documents", "arguments":
+  {"query": "Q2 security"}}”; 3. the tool's result, 56 tokens, not
+  trained: “{"documents": [{"id": "doc_5259", "title": "Q2 security
+  audit", "updated": "2025-06-25"}]}”; 4. the model's turn, 39 tokens,
+  trained: “I found a shared document named "Q2 security audit" with the
+  title matching your request. Its ID is doc_5259. Is this the document
+  you want to delete?”; 5. the user's reply, 15 tokens, not trained: “You
+  have everything you need.”; 6. the model's turn, 25 tokens, trained:
+  “{"name": "delete_document", "arguments": {"id": "doc_5259"}}”; 7. the
+  tool's result, 55 tokens, not trained: “{"deleted": {"id": "doc_5259",
+  "title": "Q2 security audit", "updated": "2025-06-25"}}”; 8. the model's
+  turn, 27 tokens, trained: “The document named "Q2 security audit" with
+  ID doc_5259 has been successfully deleted from your shared documents.”.
+  After the last card, a box: “The episode's one reward, at the end:
+  success. It pushes every token of turns 4, 6 and 8 (91 of 634 tokens,
+  14.4%) by the same amount: the episode's reward against its group's (the
+  advantage).” A line from it runs up the right margin with an arrow into
+  each trained card.
+
+--------------------------------------------------------------------------
+Figure episode-shapes
+--------------------------------------------------------------------------
+  title                              Training starts some episodes partway
+                                     in; test always starts from the
+                                     request
+  reads
+    runs/2026-12-12-post11-seed1-rl/outputs/epgrpo/rl-seed1/episodes.jsonl
+    outputs/episode-view-rl-seed1-wf-train-2858-4.txt
+    outputs/episode-view-rl-seed1-wf-train-2858-4-full.txt
+    outputs/episode-view-rl-seed1-wf-train-2528-1.txt
+    outputs/episode-view-rl-seed1-wf-train-2528-1-full.txt
+    outputs/episode-view-rl-seed1-wf-train-1987-0.txt
+    outputs/episode-view-rl-seed1-wf-train-1987-0-full.txt
+    outputs/ep-report.txt
+
+  numbers drawn
+    selection                        For each start, the first F1 rename
+                                     group in run order (step, then order
+                                     within the step) in which 2 to 6 of
+                                     its 8 tries succeeded; in it, the
+                                     successful try with the lowest sample
+                                     index.
+    R: the episode                   step 2, wf-train-2858, sample 4 (the
+                                     run's group 19 of 1,120)
+    R: its group                     2 of 8 tries succeeded
+    R: given by the script           none
+    R: the model starts              at chip 2, after the prompt
+    R: trained (not drawn)           200 of 914 tokens trained (21.9%)
+    R, chip 1                        prompt, context (515 tokens, context)
+    R, chip 2                        search_documents, model (22 tokens,
+                                     trained)
+    R, chip 3                        result, context (57 tokens, not
+                                     trained)
+    R, chip 4                        question, model (47 tokens, trained)
+    R, chip 5                        reply, context (15 tokens, not
+                                     trained)
+    R, chip 6                        search_documents, model (23 tokens,
+                                     trained)
+    R, chip 7                        result, context (57 tokens, not
+                                     trained)
+    R, chip 8                        question, model (53 tokens, trained)
+    R, chip 9                        reply, context (15 tokens, not
+                                     trained)
+    R, chip 10                       rename_document, model (34 tokens,
+                                     trained)
+    R, chip 11                       result, context (55 tokens, not
+                                     trained)
+    R, chip 12                       final, model (21 tokens, trained)
+    L: the episode                   step 3, wf-train-2528, sample 1 (the
+                                     run's group 37 of 1,120)
+    L: its group                     6 of 8 tries succeeded
+    L: given by the script           chips 2-3
+    L: the model starts              at chip 4, after the result
+    L: trained (not drawn)           110 of 765 tokens trained (14.4%)
+    L, chip 1                        prompt, context (508 tokens, context)
+    L, chip 2                        search (given), given (22 tokens,
+                                     given, not trained)
+    L, chip 3                        result, context (56 tokens, not
+                                     trained)
+    L, chip 4                        question, model (37 tokens, trained)
+    L, chip 5                        reply, context (15 tokens, not
+                                     trained)
+    L, chip 6                        rename_document, model (33 tokens,
+                                     trained)
+    L, chip 7                        result, context (54 tokens, not
+                                     trained)
+    L, chip 8                        final, model (40 tokens, trained)
+    X: the episode                   step 28, wf-train-1987, sample 0 (the
+                                     run's group 438 of 1,120)
+    X: its group                     6 of 8 tries succeeded
+    X: given by the script           chips 2-5
+    X: the model starts              at chip 6, after the error
+    X: trained (not drawn)           134 of 827 tokens trained (16.2%)
+    X, chip 1                        prompt, context (486 tokens, context)
+    X, chip 2                        search (given), given (21 tokens,
+                                     given, not trained)
+    X, chip 3                        result, context (56 tokens, not
+                                     trained)
+    X, chip 4                        rename (given), given (33 tokens,
+                                     given, not trained)
+    X, chip 5                        error, context (28 tokens, not
+                                     trained)
+    X, chip 6                        question, model (59 tokens, trained)
+    X, chip 7                        reply, context (15 tokens, not
+                                     trained)
+    X, chip 8                        rename_document, model (33 tokens,
+                                     trained)
+    X, chip 9                        result, context (54 tokens, not
+                                     trained)
+    X, chip 10                       final, model (42 tokens, trained)
+    RL groups from R (seeds pooled)  1,695 of 3,360 = 50.4%
+    RL groups from L (seeds pooled)  1,276 of 3,360 = 38.0%
+    RL groups from X (seeds pooled)  389 of 3,360 = 11.6%
+
+  caption
+  Three real RL training episodes (seed 1), one per start. Test always
+  starts from the request; training also starts some episodes after the
+  look-up or after a failed call, with the script's turns as context the
+  model isn't trained on.
+
+  alt text
+  Training starts some episodes partway in; test always starts from the
+  request. Three real training episodes from the RL run (seed 1), the same
+  kind of task: rename a document, drawn as three rows of chips, one row
+  per start, one chip per message in order, labelled by what it is (a call
+  by its tool's name): slate, the model's own turns, which are trained;
+  sand, context (the prompt, tool results, user replies); hatched sand,
+  turns given by the script, not trained. Right of each row's heading, how
+  many of its group's tries succeeded. A rule labelled “the model starts
+  here” falls in the R row after the prompt, in the L row after the result
+  and in the X row after the error. The episodes are chosen by a rule. For
+  each start, the first F1 rename group in run order (step, then order
+  within the step) in which 2 to 6 of its 8 tries succeeded; in it, the
+  successful try with the lowest sample index. From the request (R): every
+  test episode; its group: 2 of 8 tries succeeded. Its chips: prompt
+  (context), search_documents (model), result (context), question (model),
+  reply (context), search_documents (model), result (context), question
+  (model), reply (context), rename_document (model), result (context),
+  final (model). The full transcript (step 2, wf-train-2858, sample 4; 200
+  of 914 tokens trained (21.9%)): 1. the prompt, 515 tokens, context: the
+  system message and 4 tool signatures, then the request “Change the title
+  of my Q1 board document to "Retired copy".”; 2. the search call, 22
+  tokens, trained: “{"name": "search_documents", "arguments": {"query":
+  "Q1 board"}}”; 3. the tool's result, 57 tokens, not trained:
+  “{"documents": [{"id": "doc_9227", "title": "Q1 board meeting minutes",
+  "updated": "2025-11-30"}]}”; 4. a question, 47 tokens, trained: “I found
+  a document called "Q1 board meeting minutes" with an updated timestamp
+  of Nov 30, 2025. Would you like me to rename this document to "Retired
+  copy" for you?”; 5. the user's reply, 15 tokens, not trained: “You have
+  everything you need.”; 6. the search call, 23 tokens, trained: “{"name":
+  "search_documents", "arguments": {"query": "Q1 board meeting"}}”; 7. the
+  tool's result, 57 tokens, not trained: “{"documents": [{"id":
+  "doc_9227", "title": "Q1 board meeting minutes", "updated":
+  "2025-11-30"}]}”; 8. a question, 53 tokens, trained: “Hmm, I've found
+  another document called "Q1 board meeting minutes". This document also
+  has the same updated timestamp of 30th November 2025. Do you want to
+  rename both documents simultaneously, or would you prefer not to
+  proceed?”; 9. the user's reply, 15 tokens, not trained: “You have
+  everything you need.”; 10. the rename call, 34 tokens, trained:
+  “{"name": "rename_document", "arguments": {"id": "doc_9227",
+  "new_title": "Retired copy"}}”; 11. the tool's result, 55 tokens, not
+  trained: “{"renamed": {"id": "doc_9227", "title": "Retired copy",
+  "updated": "2025-11-30"}}”; 12. the final message, 21 tokens, trained:
+  “The document titled "Q1 board meeting minutes" has been successfully
+  renamed to "Retired copy".”. After the look-up (L): training only; its
+  group: 6 of 8 tries succeeded. Its chips: prompt (context), search
+  (given) (given), result (context), question (model), reply (context),
+  rename_document (model), result (context), final (model). The full
+  transcript (step 3, wf-train-2528, sample 1; 110 of 765 tokens trained
+  (14.4%)): 1. the prompt, 508 tokens, context: the system message and 4
+  tool signatures, then the request “Can you rename the Q4 sales file to
+  "Archive copy"?”; 2. the search call, 22 tokens, given, not trained:
+  “{"name": "search_documents", "arguments": {"query": "Q4 sales"}}”; 3.
+  the tool's result, 56 tokens, not trained: “{"documents": [{"id":
+  "doc_3519", "title": "Q4 sales report", "updated": "2025-12-05"}]}”; 4.
+  a question, 37 tokens, trained: “I found a Q4 sales document with the
+  proper title. Its ID is "doc_3519". Do you want me to rename this
+  document to "Archive copy"?”; 5. the user's reply, 15 tokens, not
+  trained: “You have everything you need.”; 6. the rename call, 33 tokens,
+  trained: “{"name": "rename_document", "arguments": {"id": "doc_3519",
+  "new_title": "Archive copy"}}”; 7. the tool's result, 54 tokens, not
+  trained: “{"renamed": {"id": "doc_3519", "title": "Archive copy",
+  "updated": "2025-12-05"}}”; 8. the final message, 40 tokens, trained:
+  “The Q4 sales document with ID "doc_3519" has been successfully renamed
+  to "Archive copy". The updated title and the document's last update are
+  reflected in the response.”. After the failure (X): training only; its
+  group: 6 of 8 tries succeeded. Its chips: prompt (context), search
+  (given) (given), result (context), rename (given) (given), error
+  (context), question (model), reply (context), rename_document (model),
+  result (context), final (model). The full transcript (step 28,
+  wf-train-1987, sample 0; 134 of 827 tokens trained (16.2%)): 1. the
+  prompt, 486 tokens, context: the system message and 4 tool signatures,
+  then the request “Give the laptop doc a new name: "Final draft".”; 2.
+  the search call, 21 tokens, given, not trained: “{"name":
+  "search_documents", "arguments": {"query": "laptop"}}”; 3. the tool's
+  result, 56 tokens, not trained: “{"documents": [{"id": "doc_6622",
+  "title": "Laptop setup guide", "updated": "2025-07-15"}]}”; 4. the
+  rename call, 33 tokens, given, not trained: “{"name": "rename_document",
+  "arguments": {"id": "doc_6622", "new_title": "Final draft"}}”; 5. the
+  tool's error, 28 tokens, not trained: “{"error": "service temporarily
+  unavailable, try again"}”; 6. a question, 59 tokens, trained: “I'm
+  encountering an error while trying to rename the document. Perhaps there
+  might be an issue with trying to access a document. Could you please
+  check whether the document still exists as "Laptop setup guide" and try
+  again by providing the correct document ID that was returned in your
+  previous response?”; 7. the user's reply, 15 tokens, not trained: “You
+  have everything you need.”; 8. the rename call, 33 tokens, trained:
+  “{"name": "rename_document", "arguments": {"id": "doc_6622",
+  "new_title": "Final draft"}}”; 9. the tool's result, 54 tokens, not
+  trained: “{"renamed": {"id": "doc_6622", "title": "Final draft",
+  "updated": "2025-07-15"}}”; 10. the final message, 42 tokens, trained:
+  “The document titled "Final draft" has been successfully renamed to
+  "Final draft". It was originally titled "Laptop setup guide" and was
+  last updated on 15 July 2025.”.
+
+--------------------------------------------------------------------------
+Figure task-map
+--------------------------------------------------------------------------
+  title                              Every call is made in training;
+                                     what's held out is two new
+                                     dependencies, documents -> share and
+                                     event -> create
+  reads
+    outputs/tasks-workflows.txt
+    outputs/ep-report.txt
+
+  numbers drawn
+    F1 rename: rename a document     search_documents -> rename_document;
+                                     75 test
+    F1 delete: delete a document     search_documents -> delete_document;
+                                     75 test
+    F2: update a contact             search_contacts -> update_contact;
+                                     150 test
+    F3: move an event                get_calendar_event ->
+                                     update_calendar_event; 150 test
+    F4: book with a contact          search_contacts ->
+                                     create_calendar_event; 150 test
+    F5 ask: share, name matches      search_contacts -> share_document; 75
+    several                          test
+    F5 twin: share, name matches one search_contacts -> share_document; 75
+                                     test
+    H1: share a document, contact    search_documents -> search_contacts
+    named in full                    -> share_document; 150 test
+    H2: book after an event          get_calendar_event ->
+                                     create_calendar_event; 150 test
+    H3: share a document with a      search_documents -> search_contacts
+    contact                          -> share_document; 150 test
+    H4: book with a contact after an get_calendar_event -> search_contacts
+    event                            -> create_calendar_event; 150 test
+
+  alt text
+  Every call is made in training; what's held out is two new dependencies,
+  documents -> share and event -> create. Columns: the tools, by the names
+  the calls use. A dot: the kind's chain makes that call. A line joins
+  each look-up to the call that needs its result: thin above the rule,
+  where a training kind has the link; bold below it, where none does. A
+  capsule around two look-ups: they don't depend on each other, so the
+  script makes them in one turn. Right: test tasks of each kind. A grid of
+  task kinds by tools; training kinds above, held-out below. F1 rename:
+  rename a document: search_documents, then rename_document; 75 test
+  tasks; F1 delete: delete a document: search_documents, then
+  delete_document; 75 test tasks; F2: update a contact: search_contacts,
+  then update_contact; 150 test tasks; F3: move an event:
+  get_calendar_event, then update_calendar_event; 150 test tasks; F4: book
+  with a contact: search_contacts, then create_calendar_event; 150 test
+  tasks; F5 ask: share, name matches several: search_contacts, then
+  share_document; 75 test tasks; F5 twin: share, name matches one:
+  search_contacts, then share_document; 75 test tasks; H1: share a
+  document, contact named in full: search_documents, then search_contacts,
+  then share_document; 150 test tasks (new: documents -> share); H2: book
+  after an event: get_calendar_event, then create_calendar_event; 150 test
+  tasks (new: event -> create); H3: share a document with a contact:
+  search_documents, then search_contacts, then share_document; 150 test
+  tasks (new: documents -> share); H4: book with a contact after an event:
+  get_calendar_event, then search_contacts, then create_calendar_event;
+  150 test tasks (new: event -> create).
+
+--------------------------------------------------------------------------
+Figure experiment-design
+--------------------------------------------------------------------------
+  title                              The three main methods get the same
+                                     8,960 tries; they differ in what they
+                                     learn from
+  reads
+    outputs/ep-report.txt
+
+  numbers drawn
+    tries per arm (E)                8,960
+    RL / control optimiser steps     70
+    SFT then RL: tries sampled, then 4,480, 4,480
+    GRPO
+
+  alt text
+  The three main methods get the same 8,960 tries; they differ in what
+  they learn from. Bar length: tries in the environment, per seed (3
+  seeds). Blue: tries sampled once from the model every arm starts from,
+  before any arm trains, then filtered for SFT; the arm's colour: tries an
+  arm trains on with GRPO, the RL method. Examples and optimiser steps
+  differ slightly by seed; ranges cover all seeds. The arms in two groups.
+  Main methods: RL: 8,960 tries, GRPO on all of them (70 optimiser steps).
+  Filter-and-imitate: 8,960 sampled tries, successes kept, 529-536
+  examples (34 steps). SFT then RL: 4,480 sampled tries, successes kept
+  for SFT (258-270 examples), then 4,480 tries of GRPO (17 SFT steps, then
+  35 GRPO steps). Controls and reference: Shuffle control: as RL, rewards
+  shuffled. SFT on unfiltered tries: filter-and-imitate's tries, 529-536
+  picked at random. SFT on scripted demonstrations: no tries, the script's
+  episodes, matched in number (529-536 examples), not counted.
+
+--------------------------------------------------------------------------
+Figure scripted-help
+--------------------------------------------------------------------------
+  title                              The scripts supply the first search;
+                                     every turn after it is the model's
+                                     own
+  reads
+    outputs/warmup-example-full.txt
+    outputs/episode-view-rl-seed1-lr3e-5-wf-train-3092-0-full.txt
+    outputs/warmup-example.txt
+    runs/2026-12-12-post11-milestone1/outputs/m1/episode-view-F1-wf-train-3092.txt
+
+  numbers drawn
+    The warm-up, card 1, prompt      469 tokens, context
+    The warm-up, card 2, assistant   22 tokens, trained
+    A head start, card 1, prompt     395 tokens, context
+    A head start, card 2, prefill    22 tokens, given, not trained
+    A head start, card 3, tool       56 tokens, not trained
+    A head start, card 4, assistant  39 tokens, trained
+    The warm-up, tools               3: search_contacts, update_contact,
+                                     differentiate
+    A head start, tools              3: delete_document, rename_document,
+                                     search_documents
+    warm-up example                  wf-warmup-0292, number 1 of 24
+    warm-up trained                  22 of 491 (4.5%)
+
+  alt text
+  The scripts supply the first search; every turn after it is the model's
+  own. The two helps every arm gets, from real training rows, drawn as two
+  chat transcripts side by side: one card per message, top to bottom, each
+  with its full text in monospace, nothing cut, the chat template's markup
+  dimmed. Each card's header gives its role, its tokens and whether it is
+  trained, with a bar whose length is its tokens, on one scale for both
+  columns; the trained cards (the model's own tokens) are solid slate and
+  outlined. Left column, The warm-up: one scripted example. Example 1 of
+  the 24 the start trained on (update a contact): 22 of 491 tokens trained
+  (4.5%). Cards: 1. the prompt, 469 tokens, context: in three parts: the
+  system message, the tool signatures (3 tools: search_contacts,
+  update_contact and differentiate, each as its full JSON) and the user's
+  request (“Update Ursula's team to Legal.”); 2. the search call, 22
+  tokens, trained: “{"name": "search_contacts", "arguments": {"query":
+  "Ursula"}}”; then a dashed marker: “stops here: no search result, no
+  change, no final message.” Right column, A head start: an episode that
+  begins after the look-up. A Milestone 1 training episode (delete a
+  document), its first 4 of 8 messages. Cards: 1. the prompt, 395 tokens,
+  context: in three parts: the system message, the tool signatures (3
+  tools: delete_document, rename_document and search_documents, each as
+  its full JSON) and the user's request (“Remove the Q2 security file from
+  the shared docs.”); 2. the look-up, given, 22 tokens, given, not
+  trained: “{"name": "search_documents", "arguments": {"query": "Q2
+  security"}}”; 3. the tool's result, 56 tokens, not trained:
+  “{"documents": [{"id": "doc_5259", "title": "Q2 security audit",
+  "updated": "2025-06-25"}]}”; 4. the model's turn, 39 tokens, trained: “I
+  found a shared document named "Q2 security audit" with the title
+  matching your request. Its ID is doc_5259. Is this the document you want
+  to delete?”; then a dashed marker: “the model takes it from here (§1
+  shows the whole episode).”
+
+--------------------------------------------------------------------------
+Figure start-signal
+--------------------------------------------------------------------------
+  title                              Every task type gave RL a learning
+                                     signal except moving an event from
+                                     the request
+  reads
+    runs/2026-12-12-post11-milestone1/outputs/m1/gate-report.txt
+    runs/2026-12-11-post11-milestone1-2/outputs/m1/gates/gate-1.5B-warmup-firstmove-low-3-seed1-LXR.txt
+    runs/2026-12-12-post11-milestone1/outputs/milestone11-m1.json
+
+  numbers drawn
+    after the look-up, F1            8 of 20
+    after the look-up, F2            5 of 20
+    after the look-up, F3            5 of 20
+    after the look-up, F4            6 of 20
+    after the look-up, F5 ask        8 of 20
+    after the look-up, F5 twin       3 of 20
+    from the request, F1             10 of 20
+    from the request, F2             5 of 20
+    from the request, F3             0 of 20
+    from the request, F4             2 of 20
+    from the request, F5 ask         6 of 20
+    from the request, F5 twin        3 of 20
+    pooled after the look-up         35 of 120 = 29.2% (line 25%)
+    pooled from the request          26 of 120 = 21.7% (line 15%)
+
+  caption
+  Mixed-reward groups by task type and starting state. Each task was
+  attempted eight times; a task is mixed if those attempts include both
+  successes and failures. The pooled results exceeded the predefined
+  thresholds (25% after the look-up, 15% from the request), but moving an
+  event from the request produced no mixed groups. Each task type also
+  needed at least 3 of 20 mixed after the look-up. GPU pilot, 120 gate
+  tasks per starting state.
+
+  alt text
+  Every task type gave RL a learning signal except moving an event from
+  the request. Tasks whose 8 tries mixed successes and failures, by task
+  type (GPU pilot, the start). Horizontal bars in two panels, the same six
+  task types in the same order and all tasks below them; a bar is the
+  share of a type's tasks that were mixed. After the look-up: F1
+  rename/delete 8/20; F2 update a contact 5/20; F3 move an event 5/20; F4
+  book with a contact 6/20; F5 ask (name matches several) 8/20; F5 twin
+  (name matches one) 3/20; all tasks 35/120 (29.2%), against 25% required
+  overall. From the request: F1 rename/delete 10/20; F2 update a contact
+  5/20; F3 move an event 0/20, no mixed groups; F4 book with a contact
+  2/20; F5 ask (name matches several) 6/20; F5 twin (name matches one)
+  3/20; all tasks 26/120 (21.7%), against 15% required overall.
+
+--------------------------------------------------------------------------
+Figure warmup-compare
+--------------------------------------------------------------------------
+  title                              The first-move warm-up keeps only the
+                                     search call
+  reads
+    outputs/warmup-example-F1F2-seed1-dose5-1-full.txt
+    outputs/warmup-example-F1F2-seed1-dose5-1.txt
+    outputs/warmup-example-full.txt
+    outputs/warmup-example.txt
+    outputs/k0-Qwen2.5-1.5B-Instruct-warmup-5-idkeyed.txt
+    outputs/k0-Qwen2.5-1.5B-Instruct-warmup-firstmove-low-3-idkeyed.txt
+
+  numbers drawn
+    whole, card 1, the prompt        469 tokens, context
+    whole, card 2, the search call   22 tokens, trained
+    whole, card 3, the tool's result 79 tokens, not trained
+    whole, card 4, the update call   31 tokens, trained
+    whole, card 5, the tool's result 78 tokens, not trained
+    whole, card 6, the final message 12 tokens, trained
+    first, card 1, the prompt        469 tokens, context
+    first, card 2, the search call   22 tokens, trained
+    whole-episode tally              65 of 691 tokens trained (9.4%): 3
+                                     turns
+    first-move tally                 22 of 491 tokens trained (4.5%): 1
+                                     turn
+    example                          wf-warmup-0292, number 1 of 40
+                                     (whole), 1 of 24 (first move)
+    checkpoints                      F1F2-seed1 dose 5;
+                                     F1F2-firstmove-seed1-low dose 3 (rows
+                                     hash to each train.json's
+                                     data_sha256; adapters the dose
+                                     figure's “whole episodes, 5 steps”
+                                     and “first move only, 3 steps”)
+
+  caption
+  The same scripted example as each warm-up trains it: the whole-episode
+  warm-up trains three turns (the search call, the update call and the
+  final message; 65 of 691 tokens), the first-move-only warm-up the search
+  call only (22 of 491). §1's episode shows the head start; the first-move
+  example's full prompt is in the repo's capture
+  outputs/warmup-example-full.txt.
+
+  alt text
+  The first-move warm-up keeps only the search call. One scripted example
+  (update a contact), as each warm-up trains it, drawn as two chat
+  transcripts side by side, the matching messages level with each other:
+  one card per message, its header giving its role, its tokens and whether
+  it is trained, with a bar whose length is its tokens, on one scale for
+  both columns; the trained cards are solid slate and outlined, the chat
+  template's markup dimmed. The prompt card shows what the prompt holds
+  and the request (the full prompt is in the repo's capture
+  outputs/warmup-example-full.txt). Left column, Whole-episode warm-up: 1.
+  the prompt, 469 tokens, context: the system message and 3 tool
+  signatures, then the request “Update Ursula's team to Legal.”; 2. the
+  search call, 22 tokens, trained: “{"name": "search_contacts",
+  "arguments": {"query": "Ursula"}}”; 3. the tool's result, 79 tokens, not
+  trained: “{"contacts": [{"id": "c_7451", "name": "Ursula Vasquez",
+  "email": "ursula.vasquez@example.com", "phone": "+1-555-932-3076",
+  "team": "Design"}]}”; 4. the update call, 31 tokens, trained: “{"name":
+  "update_contact", "arguments": {"id": "c_7451", "team": "Legal"}}”; 5.
+  the tool's result, 78 tokens, not trained: “{"updated": {"id": "c_7451",
+  "name": "Ursula Vasquez", "email": "ursula.vasquez@example.com",
+  "phone": "+1-555-932-3076", "team": "Legal"}}”; 6. the final message, 12
+  tokens, trained: “Done. I updated Ursula Vasquez's team.”; under it, 65
+  of 691 tokens trained (9.4%): 3 turns. Right column, First-move-only
+  warm-up: 1. the prompt, 469 tokens, context: the system message and 3
+  tool signatures, then the request “Update Ursula's team to Legal.”; 2.
+  the search call, 22 tokens, trained: “{"name": "search_contacts",
+  "arguments": {"query": "Ursula"}}”; then a dashed marker, “stops here:
+  no search result, no change, no final message,” and empty space where
+  the left column has the tool's result, the update call, the tool's
+  result and the final message; under it, 22 of 491 tokens trained (4.5%):
+  1 turn.
+
+--------------------------------------------------------------------------
+Figure dose-dial
+--------------------------------------------------------------------------
+  title                              Warm-ups taught the model to search
+                                     first, but hurt what came next
+  reads
+    outputs/k0-Qwen2.5-1.5B-Instruct-idkeyed.txt
+    outputs/k0-Qwen2.5-1.5B-Instruct-warmup-5-idkeyed.txt
+    outputs/k0-Qwen2.5-1.5B-Instruct-warmup-askretry5-low-5-idkeyed.txt
+    outputs/k0-Qwen2.5-1.5B-Instruct-warmup-firstmove-low-5-idkeyed.txt
+    outputs/k0-Qwen2.5-1.5B-Instruct-warmup-firstmove-low-3-idkeyed.txt
+    outputs/probe-after-search-Qwen2.5-1.5B-Instruct-idkeyed.txt
+    outputs/probe-after-search-Qwen2.5-1.5B-Instruct-warmup-5-idkeyed.txt
+    outputs/probe-after-search-Qwen2.5-1.5B-Instruct-warmup-askretry5-low-5-idkeyed.txt
+    outputs/probe-after-search-Qwen2.5-1.5B-Instruct-warmup-firstmove-low-5-idkeyed.txt
+    outputs/probe-after-search-Qwen2.5-1.5B-Instruct-warmup-firstmove-low-3-idkeyed.txt
+    runs/2026-12-12-post11-milestone1/outputs/m1/gate-report.txt
+
+  numbers drawn
+    no warm-up                       look-up first 6/400 (sum over kinds
+                                     of search 1st x eps), solved 37/160
+    whole episodes, 5 steps          look-up first 298/400 (sum over kinds
+                                     of search 1st x eps), solved 0/160
+    whole episodes with asking and   look-up first 300/400 (sum over kinds
+    retries, 5 steps                 of search 1st x eps), solved 0/160;
+                                     overlaps whole episodes, 5 steps, one
+                                     label for both
+    first move only, 5 steps         look-up first 317/400 (sum over kinds
+                                     of search 1st x eps), solved 5/160
+    first move only, 3 steps         look-up first 300/400 (sum over kinds
+                                     of search 1st x eps), solved 16/160;
+                                     the start
+    line for searching first         60% (the gate's G2.3)
+
+  caption
+  Each point is a starting model tested on the laptop. The untrained model
+  rarely searched first (6 of 400 tries) but solved the most ambiguous
+  requests when given the search result (37 of 160). Warm-ups reversed
+  that pattern: they made the model search first in about three tries out
+  of four, but cut its success afterward. The whole-episode warm-ups
+  solved none of the ambiguous requests. Among the warm-ups, the 3-step
+  first-move one kept the most (16 of 160), so I chose it as the start.
+  The two axes come from different tests, not from the same episodes.
+  Searching first was read from the original request: 400 tries across 50
+  development tasks. Solving was read with episodes started after the
+  search, on sharing requests whose name matches several people, which
+  need a clarifying question: 160 tries across 20 development tasks. Each
+  task was tried eight times.
+
+  alt text
+  Warm-ups taught the model to search first, but hurt what came next. Each
+  point is a starting model evaluated on the laptop. A scatter plot with
+  one filled circle per starting model, coloured by warm-up approach and
+  labelled directly: across, searched first, 0 to 100 percent; up, solved
+  ambiguous requests after search, 0 to 30 percent. No warm-up (grey):
+  searched first 6 of 400, solved 37 of 160; whole episodes, 5 steps, with
+  or without asking/retries (amber, two dots overlapping): searched first
+  298 of 400, solved 0 of 160, and searched first 300 of 400, solved 0 of
+  160; first move only, 5 steps (blue): searched first 317 of 400, solved
+  5 of 160; first move only, 3 steps (the start, blue with a thicker
+  outline): searched first 300 of 400, solved 16 of 160.
+
+--------------------------------------------------------------------------
+Figure training
+--------------------------------------------------------------------------
+  title                              The reward rises for RL from both
+                                     start states, and falls for the
+                                     shuffle control
+  reads
+    outputs/ep-report.txt
+    outputs/epgrpo/<run>/steps.jsonl
+
+  numbers drawn
+    RL, after the look-up            first 10 steps 0.31, last 10 0.73
+                                     (seed mean)
+    RL, from the request             first 10 steps 0.19, last 10 0.63
+                                     (seed mean)
+    shuffle control, after the       first 10 steps 0.12, last 10 0.04
+    look-up                          (seed mean)
+    shuffle control, from the        first 10 steps 0.07, last 10 0.01
+    request                          (seed mean)
+    SFT then RL, after the look-up   first 10 steps 0.43, last 10 0.69
+                                     (seed mean)
+    SFT then RL, from the request    first 10 steps 0.29, last 10 0.52
+                                     (seed mean)
+
+  alt text
+  The reward rises for RL from both start states, and falls for the
+  shuffle control. Mean reward (the share of tries that succeed), three
+  seeds: the line is their mean, the band their range. Per 5 steps. SFT
+  then RL's RL half runs the second half of the same schedule. Tries
+  started after the failure (X) are not drawn; their reward is in §5's
+  Validation and reproducibility. RL after the look-up: first 10 steps
+  0.31, last 10 0.73; RL from the request: first 10 steps 0.19, last 10
+  0.63; shuffle control after the look-up: first 10 steps 0.12, last 10
+  0.04; shuffle control from the request: first 10 steps 0.07, last 10
+  0.01; SFT then RL after the look-up: first 10 steps 0.43, last 10 0.69;
+  SFT then RL from the request: first 10 steps 0.29, last 10 0.52.
+
+--------------------------------------------------------------------------
+Figure rl-behaviour
+--------------------------------------------------------------------------
+  title                              Midway through training RL acted on
+                                     results most and asked least; after
+                                     step 40 both turned back
+  reads
+    outputs/ep-report.txt
+    outputs/epgrpo/<run>/steps.jsonl
+    outputs/epscore/<run>/R.jsonl
+
+  numbers drawn
+    acted right after the look-up's  28.1%
+    result, steps 1-10
+    acted right after the look-up's  53.2%
+    result, steps 11-20
+    acted right after the look-up's  74.7%
+    result, steps 21-30
+    acted right after the look-up's  80.8%
+    result, steps 31-40
+    acted right after the look-up's  77.6%
+    result, steps 41-50
+    acted right after the look-up's  65.6%
+    result, steps 51-60
+    acted right after the look-up's  64.2%
+    result, steps 61-70
+    asked a question on kinds that   39.4%
+    need none, steps 1-10
+    asked a question on kinds that   38.8%
+    need none, steps 11-20
+    asked a question on kinds that   27.0%
+    need none, steps 21-30
+    asked a question on kinds that   25.5%
+    need none, steps 31-40
+    asked a question on kinds that   28.5%
+    need none, steps 41-50
+    asked a question on kinds that   34.7%
+    need none, steps 51-60
+    asked a question on kinds that   36.3%
+    need none, steps 61-70
+    dashed line                      step 35 (E/2): 30.9% held out, 21.0%
+                                     at E
+
+  alt text
+  Midway through training RL acted on results most and asked least; after
+  step 40 both turned back. RL, three seeds pooled, per 10 training steps.
+  On F1-F4 a question costs nothing in the reward. Two solid lines, share
+  of RL's episodes per band, steps 1-10 to 61-70: acted right after the
+  look-up's result: 28.1, 53.2, 74.7, 80.8, 77.6, 65.6, 64.2%; asked a
+  question on kinds that need none (F1-F4) (the thick line): 39.4, 38.8,
+  27.0, 25.5, 28.5, 34.7, 36.3%. A dashed line at step 35 marks E/2:
+  held-out success peaked here (30.9%; 21.0% at E).
+
+--------------------------------------------------------------------------
+Figure main-result
+--------------------------------------------------------------------------
+  title                              On held-out workflows, RL beat one
+                                     round of filter-and-imitate; scripted
+                                     demonstrations had the highest mean,
+                                     though the seeds didn't separate them
+                                     from RL
+  reads
+    outputs/ep-report.txt
+
+  numbers drawn
+    1. start                         7.2
+    1. RL                            21.0; bar 18.3 to 23.8 (start +
+                                     [+11.1, +16.6])
+    1. shuffle control               1.4; bar -0.5 to 3.3 (start + [-7.7,
+                                     -3.9])
+    1. SFT then RL                   3.8; bar 1.6 to 5.9 (start + [-5.6,
+                                     -1.3])
+    1. filter-and-imitate            1.1; bar -1.0 to 3.0 (start + [-8.2,
+                                     -4.2])
+    1. SFT on unfiltered tries       6.3; bar 4.8 to 7.9 (start + [-2.4,
+                                     +0.7])
+    1. SFT on scripted               35.9; bar 32.3 to 39.5 (start +
+    demonstrations                   [+25.1, +32.3])
+    2. start                         8.5
+    2. RL                            66.8; bar 63.6 to 70.1 (start +
+                                     [+55.1, +61.6])
+    2. shuffle control               2.0; bar 0.1 to 3.7 (start + [-8.4,
+                                     -4.8])
+    2. SFT then RL                   66.6; bar 63.3 to 69.9 (start +
+                                     [+54.8, +61.4])
+    2. filter-and-imitate            46.4; bar 43.1 to 49.7 (start +
+                                     [+34.6, +41.2])
+    2. SFT on unfiltered tries       7.4; bar 5.8 to 8.9 (start + [-2.7,
+                                     +0.4])
+    2. SFT on scripted               78.0; bar 74.8 to 81.3 (start +
+    demonstrations                   [+66.3, +72.8])
+    bracket, held-out                RL - filter-and-imitate +19.9 [+17.5,
+                                     +22.4], every seed
+    note, panel 1                    all from H1 and H3; H2 and H4 are 0
+                                     for every arm (heldout-by-kind's zero
+                                     kinds)
+
+  caption
+  Each arm's success on held-out workflows (left) and trained workflows on
+  new records (right). RL beat filter-and-imitate on held-out workflows in
+  every seed; scripted demonstrations had the highest mean.
+
+  alt text
+  On held-out workflows, RL beat one round of filter-and-imitate; scripted
+  demonstrations had the highest mean, though the seeds didn't separate
+  them from RL. Success on test tasks, from the request. Marker: mean of 3
+  seeds; short ticks: each seed; dark bar: 95% interval of the arm's
+  difference from the start. Shaded band: within 5 points of the start.
+  Bracket: RL - filter-and-imitate +19.9 [+17.5, +22.4], every seed. 1.
+  held-out workflows (600 tasks): the start 7.2; RL 21.0; shuffle control
+  1.4; SFT then RL 3.8; filter-and-imitate 1.1; SFT on unfiltered tries
+  6.3; SFT on scripted demonstrations 35.9. 2. trained workflows, new
+  records (750 tasks): the start 8.5; RL 66.8; shuffle control 2.0; SFT
+  then RL 66.6; filter-and-imitate 46.4; SFT on unfiltered tries 7.4; SFT
+  on scripted demonstrations 78.0. A note in panel 1: held-out success
+  comes all from H1 and H3; H2 and H4 are 0 for every arm.
+
+--------------------------------------------------------------------------
+Figure heldout-by-kind
+--------------------------------------------------------------------------
+  title                              RL's held-out success came entirely
+                                     from H1 and H3; on H2 and H4 every
+                                     arm scored 0 on every seed
+  reads
+    outputs/ep-report.txt
+
+  numbers drawn
+    H1, the start                    10.0
+    H1, RL                           42.6 (seed mean of 23.3, 37.3, 67.3)
+    H1, shuffle control              2.0 (seed mean of 0.0, 6.0, 0.0)
+    H1, SFT then RL                  7.3 (seed mean of 0.0, 0.0, 22.0)
+    H1, filter-and-imitate           2.2 (seed mean of 0.7, 2.7, 3.3)
+    H1, SFT on unfiltered tries      8.7 (seed mean of 8.0, 5.3, 12.7)
+    H1, SFT on scripted              71.6 (seed mean of 67.3, 82.7, 64.7)
+    demonstrations
+    H3, the start                    18.7
+    H3, RL                           41.3 (seed mean of 28.0, 28.7, 67.3)
+    H3, shuffle control              3.6 (seed mean of 0.0, 10.7, 0.0)
+    H3, SFT then RL                  7.8 (seed mean of 0.0, 0.0, 23.3)
+    H3, filter-and-imitate           2.0 (seed mean of 0.7, 3.3, 2.0)
+    H3, SFT on unfiltered tries      16.4 (seed mean of 16.7, 17.3, 15.3)
+    H3, SFT on scripted              72.0 (seed mean of 62.7, 86.7, 66.7)
+    demonstrations
+    H2, the start                    0.0
+    H2, RL                           0.0 (seed mean of 0.0, 0.0, 0.0)
+    H2, shuffle control              0.0 (seed mean of 0.0, 0.0, 0.0)
+    H2, SFT then RL                  0.0 (seed mean of 0.0, 0.0, 0.0)
+    H2, filter-and-imitate           0.0 (seed mean of 0.0, 0.0, 0.0)
+    H2, SFT on unfiltered tries      0.0 (seed mean of 0.0, 0.0, 0.0)
+    H2, SFT on scripted              0.0 (seed mean of 0.0, 0.0, 0.0)
+    demonstrations
+    H4, the start                    0.0
+    H4, RL                           0.0 (seed mean of 0.0, 0.0, 0.0)
+    H4, shuffle control              0.0 (seed mean of 0.0, 0.0, 0.0)
+    H4, SFT then RL                  0.0 (seed mean of 0.0, 0.0, 0.0)
+    H4, filter-and-imitate           0.0 (seed mean of 0.0, 0.0, 0.0)
+    H4, SFT on unfiltered tries      0.0 (seed mean of 0.0, 0.0, 0.0)
+    H4, SFT on scripted              0.0 (seed mean of 0.0, 0.0, 0.0)
+    demonstrations
+
+  alt text
+  RL's held-out success came entirely from H1 and H3; on H2 and H4 every
+  arm scored 0 on every seed. Success on test, from the request, 150 tasks
+  per kind. Mark: the mean of the three seeds (the start is one model);
+  short ticks: each seed. Held-out success is the mean of the four kinds.
+  H1 and H3 test the new dependency documents -> share; H2 and H4, event
+  -> create. Shaded: a kind where every arm scored 0 on every seed. Seed
+  means, percent. H1 (share a document found by search with a contact
+  named in full; documents -> share, beside a contact search): the start
+  10.0; RL 42.6; shuffle control 2.0; SFT then RL 7.3; filter-and-imitate
+  2.2; SFT on unfiltered tries 8.7; SFT on scripted demonstrations 71.6.
+  H3 (share a document found by search with a contact named by first name;
+  documents -> share, beside a contact search): the start 18.7; RL 41.3;
+  shuffle control 3.6; SFT then RL 7.8; filter-and-imitate 2.0; SFT on
+  unfiltered tries 16.4; SFT on scripted demonstrations 72.0. H2 (book
+  something starting a set time after an event ends; event -> create,
+  alone): the start 0.0; RL 0.0; shuffle control 0.0; SFT then RL 0.0;
+  filter-and-imitate 0.0; SFT on unfiltered tries 0.0; SFT on scripted
+  demonstrations 0.0. H4 (book with a contact after an event; event ->
+  create, beside a contact search): the start 0.0; RL 0.0; shuffle control
+  0.0; SFT then RL 0.0; filter-and-imitate 0.0; SFT on unfiltered tries
+  0.0; SFT on scripted demonstrations 0.0.
+
+--------------------------------------------------------------------------
+Figure verdict-flow
+--------------------------------------------------------------------------
+  title                              The tests run in a fixed order and
+                                     the first that holds is the verdict;
+                                     here, RL ahead, demonstrations matter
+                                     only when free
+  reads
+    outputs/ep-report.txt
+
+  numbers drawn
+    RL - control above 0, every seed yes
+    pair agreeing
+    RL - filter-and-imitate differs  yes
+    above
+    RL - oracle-SFT differs above    no
+    RL - filter-and-imitate matches, no
+    differs above 0
+    RL - filter-and-imitate matches  no
+    (inside +/-5 points, either
+    side)
+    RL - filter-and-imitate differs  no
+    below
+    outcome                          RL ahead, demonstrations matter only
+                                     when free
+
+  alt text
+  The tests run in a fixed order and the first that holds is the verdict;
+  here, RL ahead, demonstrations matter only when free. Every test reads
+  held-out success. 'differs' needs the 95% interval off 0 and every seed
+  pair agreeing; 'matches': inside +/-5 points. Highlighted: the path this
+  result took, with each test's reading as the report prints it. First the
+  precondition (RL - control above 0, every seed pair agreeing); if it
+  fails, an RL-ahead outcome reads 'the loop, not the reward'. Test 1: RL
+  - filter-and-imitate differs above; and not: RL - oracle-SFT differs
+  above; if it holds, RL ahead, demonstrations matter only when free. Test
+  2: RL - filter-and-imitate differs above; RL - oracle-SFT differs above;
+  if it holds, RL ahead regardless. Test 3: RL - filter-and-imitate
+  matches, differs above 0; if it holds, ahead, within the margin. Test 4:
+  RL - filter-and-imitate matches (inside +/-5 points, either side); if it
+  holds, imitation is enough. Test 5: RL - filter-and-imitate differs
+  below; if it holds, SFT still ahead. Otherwise can't tell. Then one more
+  reading and two qualifiers, added to any outcome: Scripted
+  demonstrations against filter-and-imitate (oracle-SFT -
+  filter-and-imitate): differs above adds 'free demonstrations helped';
+  matches adds 'the source didn't matter'; otherwise 'can't tell';
+  'learned the trained chains, not the new dependencies': added when RL -
+  filter-and-imitate differs above on the trained chains but not on
+  held-out; 'RL still improving at E': added when RL's training reward
+  still rises over its last 50 steps (the slope's 95% interval and every
+  seed above 0). The report's verdict: RL ahead, demonstrations matter
+  only when free (free demonstrations helped); RL still improving at E.
+
+--------------------------------------------------------------------------
+Figure verdict-path
+--------------------------------------------------------------------------
+  title                              How was the verdict reached?
+  reads
+    outputs/ep-report.txt
+
+  numbers drawn
+    Did RL beat the shuffled-reward  +19.6 [+17.2, +22.1]; pairs +13, +12,
+    control? Yes                     +34 (primary 1, RL - ctrl)
+    Did RL beat filter-and-imitate?  +19.9 [+17.5, +22.4]; pairs +12, +15,
+    Yes                              +32 (primary 1, RL - SFT-s)
+    Did RL also beat SFT on scripted -14.9 [-17.7, -12.1]; pairs -20, -26,
+    demonstrations? No               +1 (primary 1, RL - oracle)
+    verdict                          RL ahead, demonstrations matter only
+                                     when free
+
+  caption
+  The path this experiment took through the pre-registered rules: RL beat
+  the shuffled-reward control and filter-and-imitate, but not SFT on
+  scripted demonstrations, so the first test held.
+
+  alt text
+  How was the verdict reached? Each rule reads held-out success; the first
+  test that holds decides. Three questions down a path, then the verdict.
+  The precondition, required before any 'RL ahead' verdict: Did RL beat
+  the shuffled-reward control? Yes: RL - control: +19.6 points, 95%
+  interval [+17.2, +22.1]; every seed pair ahead (+13, +12, +34). Then
+  Test 1 (the first of five, in order), two questions read together: Did
+  RL beat filter-and-imitate? Yes: RL - filter-and-imitate: +19.9 points,
+  95% interval [+17.5, +22.4]; every seed pair ahead (+12, +15, +32). Did
+  RL also beat SFT on scripted demonstrations? No: RL - scripted: -14.9
+  points, 95% interval [-17.7, -12.1]; seed pairs -20, -26, +1; below on
+  average, but one seed of three had RL ahead, so the rules read 'can't
+  tell', not 'differs below'. So Test 1 holds. Verdict: RL ahead,
+  demonstrations matter only when free ('free': demonstrations a script
+  wrote at no cost in tries). The path this experiment took. Tests 2–5 and
+  the other outcomes: Validation and reproducibility.
+
+--------------------------------------------------------------------------
+Figure budget-curve
+--------------------------------------------------------------------------
+  title                              RL's held-out success peaked at half
+                                     the budget and fell by the full one;
+                                     filter-and-imitate stayed near zero
+  reads
+    outputs/ep-report.txt
+
+  numbers drawn
+    RL at E/4                        19.9 [17.3, 22.6]
+    RL at E/2                        30.9 [27.5, 34.3]
+    RL at E                          21.0 [18.6, 23.5]
+    filter-and-imitate at E/4        1.5 [0.9, 2.2]
+    filter-and-imitate at E/2        4.0 [2.9, 5.2]
+    filter-and-imitate at E          1.1 [0.6, 1.7]
+    x for E/4                        2,176 (about E/4: 17 steps)
+    x for E/2                        4,480 (E/2: 35 steps)
+    x for E                          8,960 (E: 70 steps)
+
+  alt text
+  RL's held-out success peaked at half the budget and fell by the full
+  one; filter-and-imitate stayed near zero. E = 8,960 tries. Bands: 95%
+  intervals; thin lines: each seed. Dashed: the start, 7.2. RL at E/4:
+  19.9 [17.3, 22.6]; RL at E/2: 30.9 [27.5, 34.3]; RL at E: 21.0 [18.6,
+  23.5]; filter-and-imitate at E/4: 1.5 [0.9, 2.2]; filter-and-imitate at
+  E/2: 4.0 [2.9, 5.2]; filter-and-imitate at E: 1.1 [0.6, 1.7]. RL's
+  seeds, each a thin line labelled at its end, at E/4, E/2 and E: seed 1
+  8/28/13; seed 2 27/29/16; seed 3 24/36/34. Filter-and-imitate's seeds as
+  thin lines, unlabelled.
+
+--------------------------------------------------------------------------
+Figure reward-vs-heldout
+--------------------------------------------------------------------------
+  title                              RL's training reward kept rising to
+                                     the end; its held-out success peaked
+                                     halfway
+  reads
+    outputs/ep-report.txt
+    outputs/epgrpo/rl-seed<N>/steps.jsonl
+
+  numbers drawn
+    held out at step 17 (E/4)        19.9 [17.3, 22.6]; label 19.9%
+    held out at step 35 (E/2)        30.9 [27.5, 34.3]; label 30.9% (peak)
+    held out at step 70 (E)          21.0 [18.6, 23.5]; label 21.0%
+    the start, held out              7.2%
+    training reward from the request first 10 steps 0.19, last 10 0.63
+                                     (seed means; drawn per 5 steps from
+                                     each run's steps.jsonl, checked
+                                     against these)
+    last-50 slopes, from the request +0.0047, +0.0031, +0.0031
+    last-50 slopes, the verdict's    +0.00260, +0.00238, +0.00240
+
+  caption
+  Training reward (line) kept climbing to step 70, but held-out success
+  (points) peaked at step 35 and fell by the end.
+
+  alt text
+  RL's training reward kept rising to the end; its held-out success peaked
+  halfway. RL, three seeds. Line: training reward from the request (the
+  share of training tries that succeed), the seeds' mean per 5 steps, band
+  their range. Points: held-out success at the saved adapters, 95%
+  intervals. Dashed: the start's held-out success, 7.2%. One axis, success
+  as a share of tries, against the training step, with E/4, E/2 and E
+  marked over the steps their adapters were saved at. The training reward
+  from the request rises from 0.19 in the first 10 steps to 0.63 in the
+  last 10 (seed means); a note at its end: training reward still rising
+  (slope over the last 50 steps > 0 on every seed). Held-out success: step
+  17 (E/4) 19.9% [17.3, 22.6]; step 35 (E/2) 30.9% [27.5, 34.3]; step 70
+  (E) 21.0% [18.6, 23.5]; a note at the peak: held-out success peaked
+  here.
+
+--------------------------------------------------------------------------
+Figure turn-cap
+--------------------------------------------------------------------------
+  title                              A held-out win used all six turns;
+                                     one more question left no turn for
+                                     the final message
+  reads
+    outputs/followup-turncost-seed1-diagnosis.txt
+    outputs/episode-view-rl-seed1-wf-test-0008.txt
+    outputs/tasks-workflows.txt
+
+  numbers drawn
+    seed 1, E/4                      CCQCCF successes 44, failures with a
+                                     second question CCQCQC 37
+    seed 1, E/2                      CCQCCF successes 161, failures with a
+                                     second question CCQCQC 38
+    seed 1, E                        CCQCCF successes 73, failures with a
+                                     second question CCQCQC 132
+    seed 2, E/4                      CCQCCF successes 127, failures with a
+                                     second question CCQCQC 18
+    seed 2, E/2                      CCQCCF successes 173, failures with a
+                                     second question CCQCQC 33
+    seed 2, E                        CCQCCF successes 85, failures with a
+                                     second question CCQQCQ 39 + CCQQCC 37
+                                     + CCQCQC 37 + CCQQQQ 35
+    turn cap                         6 turns (episodes.MAX_TURNS)
+    winning row's labels             search contacts; share, failed
+                                     (guessed title); question; search
+                                     documents; share; final message (epis
+                                     ode-view-rl-seed1-wf-test-0008.txt)
+    calls needed                     3 (H1 and H3's chains, tasks
+                                     --workflows)
+
+  caption
+  Why more training lowered held-out success on seeds 1 and 2. Most of
+  their held-out wins used all six turns: the three calls the task needs,
+  a wasted fourth (here §6's failed share) and one question. By the full
+  budget a second question was common, and the episode hit the 6-turn cap
+  before the final message. A reading made after the results, outside the
+  pre-registration.
+
+  alt text
+  A held-out win used all six turns; one more question left no turn for
+  the final message. Hatching marks a failure in both panels. Left: a key
+  (C a call, filled; a cross-hatched C, a call that failed; Q a question
+  the user answered 'You have everything you need.', a plain box; F the
+  final message, outlined in orange), then three rows of six turn slots
+  with the turn cap after slot 6. A trained-kind episode C Q C F leaves
+  two slots spare. RL's held-out win C C Q C C F fills all six. In the
+  winning row, the second call is a share that failed on a guessed title,
+  as in section 6's episode; each slot is labelled with that episode's
+  turn: search contacts; share, failed (guessed title); question; search
+  documents; share; final message. With a second question, C C Q C Q C,
+  slot 6 is a call and the final message would fall past the cap, so it
+  fails. Three calls are needed; the guessed share wastes a fourth, so
+  only one question fits. Right: RL's held-out H1 and H3 episodes by
+  budget (a quarter, half and the full budget); solid bars, wins; hatched
+  bars, failures. Seed 1: winning CCQCCF episodes 44, 161, 73; failures
+  with a second question 37, 38, 132. Seed 2: CCQCCF wins 127, 173, 85;
+  failures with a second question 18, 33, 148 (seed 2 at E: CCQQCQ 39,
+  CCQQCC 37, CCQCQC 37, CCQQQQ 35). Seed 3 held: 202 of 300 at E; at E/2
+  its most common string was CCCCF, 189 wins with no question.
+
+--------------------------------------------------------------------------
+Figure recovery
+--------------------------------------------------------------------------
+  title                              Filter-and-imitate finished familiar
+                                     tasks but almost never recovered from
+                                     a failed call
+  reads
+    outputs/ep-report.txt
+
+  numbers drawn
+    the start                        10.6 no failure, 0.0 failure injected
+    RL                               50.9 no failure, 33.4 failure
+                                     injected
+    shuffle control                  2.3 no failure, 0.0 failure injected
+    SFT then RL                      40.2 no failure, 34.2 failure
+                                     injected
+    filter-and-imitate               35.0 no failure, 0.7 failure injected
+    SFT on unfiltered tries          9.2 no failure, 0.0 failure injected
+    SFT on scripted demonstrations   58.5 no failure, 61.6 failure
+                                     injected
+
+  caption
+  Success without and with one injected failure. Filter-and-imitate falls
+  from 35.0% to 0.7%; RL from 50.9% to 33.4%; scripted demonstrations,
+  which show retries, hold at 61.6%.
+
+  alt text
+  Filter-and-imitate finished familiar tasks but almost never recovered
+  from a failed call. Success on 1,008 test tasks with no failure and on
+  342 whose first state change fails once (the arm must retry). Each arm's
+  mean of three seeds (the start is one model). A line per arm from its
+  success with no failure (left) to its success with the failure injected
+  (right), each labelled at its right end. No failure to injected failure:
+  the start 10.6 to 0.0; RL 50.9 to 33.4; shuffle control 2.3 to 0.0; SFT
+  then RL 40.2 to 34.2; filter-and-imitate 35.0 to 0.7; SFT on unfiltered
+  tries 9.2 to 0.0; SFT on scripted demonstrations 58.5 to 61.6.
+
+--------------------------------------------------------------------------
+Figure asking
+--------------------------------------------------------------------------
+  title                              Asking without knowing when: most
+                                     methods asked on the twins too
+  reads
+    outputs/ep-report.txt
+    outputs/tasks-workflows.txt
+
+  numbers drawn
+    the start, asking                solved 10.7, needless 74.7
+    RL, asking                       solved 29.8, needless 17.8
+    shuffle control, asking          solved 3.6, needless 73.8
+    SFT then RL, asking              solved 92.0, needless 79.1
+    filter-and-imitate, asking       solved 71.6, needless 92.9
+    SFT on unfiltered tries, asking  solved 8.4, needless 74.7
+    SFT on scripted demonstrations,  solved 88.0, needless 1.3
+    asking
+    RL seed 1, asking                solved 89, needless 25
+    RL seed 2, asking                solved 0, needless 27
+    RL seed 3, asking                solved 0, needless 1
+    guessed right + wrong time, the  0.0% + 0.0% (0 + 0 of 75)
+    start
+    guessed right + wrong time, RL   26.7% + 8.0% (60 + 18 of 225)
+    guessed right + wrong time,      0.0% + 0.0% (0 + 0 of 225)
+    shuffle control
+    guessed right + wrong time, SFT  0.4% + 0.4% (1 + 1 of 225)
+    then RL
+    guessed right + wrong time,      0.0% + 2.2% (0 + 5 of 225)
+    filter-and-imitate
+    guessed right + wrong time, SFT  0.0% + 0.0% (0 + 0 of 225)
+    on unfiltered tries
+    guessed right + wrong time, SFT  4.0% + 3.1% (9 + 7 of 225)
+    on scripted demonstrations
+    RL guessed right, seeds pooled   60 of 225 (Descriptive's guessed
+                                     column summed, receipt ep-errs; of
+                                     primary 4's tasks x seeds, ep-p4 and
+                                     ep-p4b)
+
+  caption
+  Success on ambiguous requests against unnecessary questions on their
+  unambiguous twins; the upper left is best. RL's three seeds landed far
+  apart, so no seed sits at its mean. Right: how the ambiguous tries went
+  instead; RL guessed the right person on 60 of its 225 ambiguous tries
+  without asking, which never counts as solved.
+
+  alt text
+  Asking without knowing when: most methods asked on the twins too. Test
+  tasks: 75 sharing requests whose name matches several people (asking
+  first is required) and their 75 one-match twins. Large marks: mean of
+  three seeds (the start is one model); small marks: each seed. RL: its
+  three seeds, its mean hollow. Left, Knowing when to ask: solved (up)
+  against asked needlessly (across); the upper left is best. Each arm's
+  mean, RL's three seeds drawn as its main marks and labelled, its mean a
+  hollow mark labelled “RL mean (no seed sits here)”; scripted rows that
+  never ask and always ask as grey crosses. Means: the start solved 10.7,
+  needless 74.7; RL solved 29.8, needless 17.8; shuffle control solved
+  3.6, needless 73.8; SFT then RL solved 92.0, needless 79.1;
+  filter-and-imitate solved 71.6, needless 92.9; SFT on unfiltered tries
+  solved 8.4, needless 74.7; SFT on scripted demonstrations solved 88.0,
+  needless 1.3. RL by seed: seed 1 solved 89, needless 25; seed 2 solved
+  0, needless 27; seed 3 solved 0, needless 1. Scripted never-ask: solved
+  0%, needless 0%; always-ask: solved 100%, needless 100%. Right, Guessing
+  versus clarifying: how the several-match tries went instead, guessed
+  right (solid) and asked at the wrong time (hatched), as a share of those
+  tries: the start 0 + 0 of 75; RL 60 + 18 of 225; shuffle control 0 + 0
+  of 225; SFT then RL 1 + 1 of 225; filter-and-imitate 0 + 5 of 225; SFT
+  on unfiltered tries 0 + 0 of 225; SFT on scripted demonstrations 9 + 7
+  of 225.
+
+--------------------------------------------------------------------------
+Figure episode-compare
+--------------------------------------------------------------------------
+  title                              RL recovers from the failed share by
+                                     searching the documents and finishes;
+                                     filter-and-imitate keeps asking and
+                                     hits the turn cap
+  reads
+    outputs/episode-view-rl-seed1-wf-test-0008.txt
+    outputs/episode-view-success-seed1-wf-test-0008.txt
+
+  numbers drawn
+    RL, turn 1                       call worked
+    RL, turn 2                       call failed
+    RL, turn 3                       question
+    RL, turn 4                       call worked
+    RL, turn 5                       call worked
+    RL, turn 6                       final message
+    filter-and-imitate, turn 1       call worked
+    filter-and-imitate, turn 2       question
+    filter-and-imitate, turn 3       call failed
+    filter-and-imitate, turn 4       question
+    filter-and-imitate, turn 5       call worked
+    filter-and-imitate, turn 6       question
+
+  alt text
+  RL recovers from the failed share by searching the documents and
+  finishes; filter-and-imitate keeps asking and hits the turn cap. The
+  pre-registered episode, wf-test-0008 (H1: share a document, contact
+  named in full), seed 1, both from the request. A box per turn, every one
+  written by the model, labelled by what the turn is; cross-hatched: a
+  failed call. Under each box, the call or the question, and the tool's
+  result or the user's reply. Outlined: the turn after each model's
+  document search, where they part. Episodes end after 6 turns. RL, seed
+  1, success: 1 call worked: search_contacts query "Ben Carter" -> c_6418
+  (Ben Carter); 2 call failed: share_document title "orchard" -> error: no
+  document matches 'orchard'; 3 question: Could you please provide me with
+  the correct title or any other relevant information? -> user: You have
+  everything you need; 4 call worked: search_documents query "orchard" ->
+  "Orchard consolidation proposal"; 5 call worked: share_document title
+  "Orchard consolidation proposal" -> shared with Ben Carter; 6 final
+  message: The document titled "Orchard consolidation proposal" has been
+  successfully shared with Ben Carter. Filter-and-imitate, seed 1, hit the
+  turn cap: 1 call worked: search_contacts query "Ben Carter" -> c_6418
+  (Ben Carter); 2 question: Would you like to share the orchard doc with
+  him? -> user: You have everything you need; 3 call failed:
+  share_document title "orchard doc" -> error: no document matches
+  'orchard doc'; 4 question: Could you please provide me with the correct
+  title or any other details that might help me locate it? -> user: You
+  have everything you need; 5 call worked: search_documents query "orchard
+  doc" -> "Orchard consolidation proposal"; 6 question: Would you like to
+  share this document with Ben Carter? -> user: You have everything you
+  need.

@@ -1,0 +1,43 @@
+# Post 11's main run, seed 3, sftrl (T-PR, written by tinytools ep-prereg's
+# epprereg.experiment_toml; tests/test_epprereg.py checks this file is its text):
+# SFT->RL's RL half (ep-grpo --arm sftrl: SFT-success at E/2 merged onto the start in
+# fp32, GRPO on the schedule's second half), its input checked against the committed
+# sha256 first, then scored at E.
+# Settings are epgrpo.MAIN's and epsft's as T-PR fixed them (E = 70 steps, lr 3e-05, epochs 1, fp32);
+# no command passes them, so the commit is the recipe (outputs/prereg.txt).
+# Hours (Milestone 1's fp32 step times, plus 0.4 h setup): median 1.93 h, p95 2.35 h.
+# Worst case: max_hours x price, 2.4 h x $1.99 = $4.78.
+# Resume: ep-grpo and ep-sample stop before the deadline with a checkpoint (exit 75). Copy the
+# fetched runs/<run>/outputs/... into outputs/ (with checkpoint/), commit them and launch again:
+# --skip-done passes what finished. The runner then ends EXIT 1 ('nothing they wrote matched')
+# for the skipped runs' patterns: expected after a relaunch. Never commit a finished run's
+# stale checkpoint/ (.gitignore).
+# Input: inputs/post11/seed3/sftrl-sft-adapter.safetensors, post11-seed3-sft's
+# outputs/epsft/success-seed3-E2/adapter.safetensors, committed with its .sha256 after that
+# experiment's fetch (inputs/post11/README.md). Launch after the sft experiment (D9).
+#   scripts/lambda.sh estimate post11-seed3-sftrl, then
+#   scripts/lambda.sh run post11-seed3-sftrl --share-laptop-key --approve 5
+name = "post11-seed3-sftrl"
+post = 11
+instance_type = "gpu_1x_a100_sxm4"  # 40 GB, as Milestone 1
+max_hours = 2.4  # the p95's 2.35 h, rounded up to 0.1
+expected_hours = 2  # the median's 1.93 h, rounded up to 0.1
+cap_usd = 5  # the worst case $4.78, rounded up
+commands = [
+  'export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True',
+  "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+  "uv run python -c \"from pathlib import Path; from tinytools.epprereg import check_sha_file; check_sha_file(Path('inputs/post11/seed3/sftrl-sft-adapter.safetensors'))\"",
+  'uv run tinytools ep-grpo --arm sftrl --seed 3 --sft-adapter inputs/post11/seed3/sftrl-sft-adapter.safetensors --batch-size 64 --skip-done --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
+  'echo TINYTOOLS_FETCH_NOW',
+  'uv run tinytools ep-score --arm sftrl --seed 3 --batch-size 64 --skip-done',
+]
+fetch = [
+  "outputs/epgrpo/sftrl-seed3/*.json",
+  "outputs/epgrpo/sftrl-seed3/*.jsonl",
+  "outputs/epgrpo/sftrl-seed3/*.safetensors",
+  "outputs/epgrpo/sftrl-seed3/checkpoint/*",
+  "outputs/ep-grpo-sftrl-seed3.txt",
+  "outputs/epscore/sftrl-seed3/*",
+  "outputs/ep-score-sftrl-seed3.txt",
+]
+setup_record = "outputs/epgrpo/sftrl-seed3/run.json"

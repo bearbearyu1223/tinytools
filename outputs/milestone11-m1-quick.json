@@ -1,0 +1,132 @@
+{
+  "quick": true,
+  "parts": {
+    "(0) item (0): the fp32 merge on CUDA": {
+      "status": "skipped (not CUDA)"
+    },
+    "(1) G1 and G2 on the gate set": {
+      "status": "done",
+      "gate": 0,
+      "cold": 0,
+      "report": 0
+    },
+    "(2) yield": {
+      "status": "done",
+      "episodes": 104,
+      "distinct": 0
+    },
+    "(3) lr and G3": {
+      "status": "done",
+      "chosen": 1e-05,
+      "why": "neither lr passes G3: back to Han before T-PR (quick mode goes on with 1e-05)",
+      "g3": {
+        "3e-05": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "1e-05": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "(4) SFT epochs": {
+      "status": "done",
+      "epochs": 3,
+      "dev": {
+        "1": 0,
+        "3": 4
+      }
+    },
+    "(5) throughput and memory": {
+      "status": "done",
+      "fp32": {
+        "steps": 2,
+        "median": 40.905113041517325,
+        "p95": 40.96230912914034,
+        "gen": 25.302273333014455,
+        "sampler": 25.292599479551427,
+        "env": 0.009673853463027626,
+        "update": 15.60283970850287
+      },
+      "bf16": {
+        "steps": 1,
+        "median": 29.43604920897633,
+        "p95": 29.43604920897633,
+        "gen": 21.533124209032394,
+        "sampler": 21.524801581981592,
+        "env": 0.008322627050802112,
+        "update": 7.902924999943934
+      },
+      "memory": {
+        "rows": 2,
+        "tokens": 2048,
+        "scored": 768,
+        "seconds": 92.08056354091968,
+        "bytes": 2083504128,
+        "measure": "memory (MPS: current, at the end)",
+        "oom": null
+      }
+    },
+    "(6) determinism and resume": {
+      "status": "done",
+      "twice": [],
+      "resumed": [],
+      "adapters": {
+        "twice (a)": "c94887e47a2c3c6f8f0ff82154e8d94cd2be84761cced1beae88b70e7e33b076",
+        "twice (b)": "c94887e47a2c3c6f8f0ff82154e8d94cd2be84761cced1beae88b70e7e33b076",
+        "resumed": "c94887e47a2c3c6f8f0ff82154e8d94cd2be84761cced1beae88b70e7e33b076"
+      }
+    },
+    "(7) the shuffle control and (7b) L-only": {
+      "status": "done",
+      "rows": [
+        [
+          "shuffle control",
+          "+0.0",
+          "[+0.0, +0.0]",
+          "no",
+          "2/8",
+          "2/8"
+        ],
+        [
+          "L-only",
+          "+0.0",
+          "[+0.0, +0.0]",
+          "no",
+          "2/8",
+          "2/8"
+        ]
+      ]
+    },
+    "(8) the SFT->RL handover": {
+      "status": "done",
+      "exit": 0,
+      "steps": 1
+    },
+    "(9) one scoring of a trained adapter": {
+      "status": "done",
+      "exit": 0,
+      "s_per_episode": 4.413169977798437
+    },
+    "(10) masking check and a rendered F1 episode": {
+      "status": "done",
+      "episodes": 4,
+      "scored": 563,
+      "wrong": 0,
+      "prefilled_episodes": 2
+    },
+    "(11) ep-report": {
+      "status": "done"
+    },
+    "(12) steps and the floor": {
+      "status": "done",
+      "steps": 0,
+      "floor": false,
+      "cost": 86.09782223841528
+    }
+  },
+  "stopped": null
+}

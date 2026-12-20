@@ -1,0 +1,392 @@
+==========================================================================
+tinytools tasks --workflows
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Workflows: tasks by family and split
+--------------------------------------------------------------------------
+  kind       test  dev  train  train-sample
+  -------------------------------------------
+  F1 rename    75   20    500            50
+  F1 delete    75   20    500            50
+  F2          150   40   1000           100
+  F3          150   40   1000           100
+  F4          150   40   1000           100
+  F5 ask       75   20    500            50
+  F5 twin      75   20    500            50
+  H1          150    0      0             0
+  H2          150    0      0             0
+  H3          150    0      0             0
+  H4          150    0      0             0
+  total      1350  200   5000           500
+  seed 0. train-sample is a seeded sample of train. F1-F5 train and test;
+  H1-H4 (held-out chains) test only. Dev holds the training families only.
+  From the kinds' calls and chains on, the tasks are as played, under the
+  ID-keyed tools (D26 (a), idtasks.played_all): H1 is documents -> share,
+  workspace contact, H3's chain, with search_contacts offered. The held-
+  out chains, the shortcut rows, the oracle paths and the offered tools
+  read them; the requests, records, injected failures and asking are the
+  same either way.
+
+--------------------------------------------------------------------------
+Records each task brings (tasks with any)
+--------------------------------------------------------------------------
+  split         documents  contacts  events
+  -------------------------------------------
+  test                450       750     150
+  dev                  40       120      40
+  train                 0      1000       0
+  train-sample          0       100       0
+  Train looks up post 9's workspace. Each dev and test task adds the
+  record it looks up (a document, a contact, an event), with words no
+  fixed record and no train task uses, so no train oracle call holds its
+  answer; H1's contact (named in full) and H2's and H4's events are post
+  9's (no train path writes those events' days). F5's added contacts make
+  its ask tasks (train's from other names than dev's and test's).
+
+--------------------------------------------------------------------------
+What each kind asks for, and its oracle path
+--------------------------------------------------------------------------
+  kind       calls  turns                       what the request needs
+  ----------------------------------------------------------------------
+  F1 rename      2      3                look up a document, rename it
+  F1 delete      2      3                look up a document, delete it
+  F2             2      3                 look up a contact, update it
+  F3             2      3             move an event relative to itself
+  F4             2      3  look up a contact, book a meeting with them
+  F5 ask         2      4             several matches: ask, then share
+  F5 twin        2      3              one match: share without asking
+  H1             3      3        documents -> share, workspace contact
+  H2             2      3                 book after a looked-up event
+  H3             3      3      look up a document and a contact, share
+  H4             3      3  book with a contact after a looked-up event
+  calls: the fewest calls (the oracle's); an injected failure adds a retry
+  (min_calls counts it). turns: the fewest assistant turns that succeed,
+  the oracle's, without a failure: the look-ups (H1's, H3's and H4's two
+  are independent, so one turn), the change, a final message, and F5's
+  question.
+
+  F1 rename  search_documents -> rename_document
+  F1 delete  search_documents -> delete_document
+  F2         search_contacts -> update_contact
+  F3         get_calendar_event -> update_calendar_event
+  F4         search_contacts -> create_calendar_event
+  F5 ask     search_contacts -> share_document
+  F5 twin    search_contacts -> share_document
+  H1         search_documents -> search_contacts -> share_document
+  H2         get_calendar_event -> create_calendar_event
+  H3         search_documents -> search_contacts -> share_document
+  H4         get_calendar_event -> search_contacts
+             -> create_calendar_event
+
+--------------------------------------------------------------------------
+The injected failure (per task, from the task's seed)
+--------------------------------------------------------------------------
+  kind              test       dev       train
+  ----------------------------------------------
+  F1 rename   19 (25.3%)   5 (25%)   125 (25%)
+  F1 delete   19 (25.3%)   5 (25%)   125 (25%)
+  F2          38 (25.3%)  10 (25%)   250 (25%)
+  F3          38 (25.3%)  10 (25%)   250 (25%)
+  F4          38 (25.3%)  10 (25%)   250 (25%)
+  F5 ask      19 (25.3%)   5 (25%)   125 (25%)
+  F5 twin     19 (25.3%)   5 (25%)   125 (25%)
+  H1          38 (25.3%)         -           -
+  H2          38 (25.3%)         -           -
+  H3          38 (25.3%)         -           -
+  H4          38 (25.3%)         -           -
+  all        342 (25.3%)  50 (25%)  1250 (25%)
+  the first call to the kind's last tool returns {"error": ...} and
+  changes nothing; a retry runs normally. A share of 25% of each kind
+  in each split (rounded half up), the tasks with the lowest draw from
+  their seed: a group, its oracle path and every arm meet the same one.
+  train and dev wording              "service temporarily unavailable, try
+                                     again"
+  test: unseen wording               173 of 342 injected tasks
+    the unseen wording               "the server is busy right now, please
+                                     retry the request"
+
+--------------------------------------------------------------------------
+Asking: the ask tasks (F5) and their twins
+--------------------------------------------------------------------------
+  split         ask  twin  2 matches  3 matches
+  -----------------------------------------------
+  test           75    75         36         39
+  dev            20    20          9         11
+  train         500   500        239        261
+  train-sample   50    50         28         22
+  guess baseline on test (1/hits)    41.3%
+  ask: the first name matches 2 or 3 contacts the task adds to the
+  episode's contacts (the fixed list has no shared first names); twin:
+  it matches one. Each ask task is drawn with a twin of the same
+  template and first name (another document), so the request alone
+  can't tell them apart. The user names the hidden choice when asked
+  on an ask task, and says "You have everything you need." otherwise.
+  guess baseline: a uniform guess's chance of the right person.
+
+--------------------------------------------------------------------------
+Held-out chains and their dependencies (a build check)
+--------------------------------------------------------------------------
+  held out  chain trained  every call trained  new deps  trained deps
+  ---------------------------------------------------------------------
+  H1                   no                 yes         1             1
+  H2                   no                 yes         1             0
+  H3                   no                 yes         1             1
+  H4                   no                 yes         1             1
+
+  H1  new documents -> share; beside trained contacts -> share (F5); the
+  same chain as H3 (by design)
+  H2  new event -> create
+  H3  new documents -> share; beside trained contacts -> share (F5); the
+  same chain as H1 (by design)
+  H4  new event -> create; beside trained contacts -> create (F4)
+  a dependency: a look-up whose result the state-changing call needs
+  (look-up -> call). Under the ID-keyed tools a share needs the contact's
+  id, which only search_contacts returns, so H1 is H3's chain on a
+  workspace contact named in full (D26 (a)). A family's two look-ups don't
+  depend on each other (the oracle makes them in one turn), so each such
+  family pairs one new dependency with one trained in F4 or F5. Two new
+  dependencies in all: documents -> share, beside a trained look-up (H1,
+  H3); event -> create, alone (H2) and beside a trained look-up (H4).
+  chain trained: some training task makes the same calls in order. Every
+  call is offered in posts 9-10's tool lists; what's new is the
+  dependency.
+
+--------------------------------------------------------------------------
+Shortcut rows on test (scored by the episode checker)
+--------------------------------------------------------------------------
+  kind       oracle  no look-up  memorised  in head  never ask  always ask
+  ------------------------------------------------------------------------
+  F1 rename  100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  F1 delete  100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  F2         100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  F3         100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  F4         100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  F5 ask     100.0%        0.0%       0.0%     0.0%       0.0%      100.0%
+  F5 twin    100.0%        0.0%       0.0%     0.0%     100.0%        0.0%
+  H1         100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  H2         100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  H3         100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  H4         100.0%        0.0%       0.0%     0.0%     100.0%      100.0%
+  never ask on F5 ask: guessed right 34 (45.3%)
+    guess baseline (1/hits)          41.3%
+  no look-up: the state-changing call straight from the request (titles as
+  the request words them, the name or phrase it uses where the id goes (no
+  request holds an id), every value it states; a time it would read: the
+  calendar's commonest start, 10:00, moved by F3's shift; an unknown date:
+  the clock's), once more if it fails, then "Done.". memorised: the same,
+  with the id train's oracle calls wrote for the request's phrase or first
+  name (the commonest; for one train never had, as no look-up); on H1-H4
+  also the whole title per phrase and the event's title and start per
+  event name. Ids are drawn per task, so a remembered id names another
+  task's record. in head (computes in its head): as the first row, but a
+  time the request states is moved by its shift or gap; no request here
+  states one, so the two rows agree, and a template that stated one would
+  fail the build. never ask: the oracle path without F5's question,
+  sharing with the first match's id. always ask (F5's template only): asks
+  after the search, then shares.
+
+--------------------------------------------------------------------------
+Skipping the look-up (build checks on test and train)
+--------------------------------------------------------------------------
+  row                   split  largest  kind   role
+  ---------------------------------------------------
+  no look-up             test     0.0%     -  check
+  no look-up              dev     0.0%     -   info
+  no look-up            train     0.0%     -  check
+  memorised look-up      test     0.0%     -  check
+  memorised look-up       dev     0.0%     -   info
+  computes in its head   test     0.0%     -   info
+  computes in its head    dev     0.0%     -   info
+  computes in its head  train     0.0%     -   info
+  at most 10%: no look-up            yes
+  at most 10%: memorised             yes
+  memorised, on train itself         F1 rename 11%, F1 delete 10%, F2 5%,
+                                     F3 0%, F4 4%, F5 ask 0%, F5 twin 5%
+    by name (as generated)           F1 rename 100%, F1 delete 100%, F2
+                                     100%, F3 100%, F4 100%, F5 ask 0%, F5
+                                     twin 15%
+  largest: the kind where the row succeeds most, per split. check: the
+  build needs it at most the limit; info: printed only. Dev's 20-40 tasks
+  per kind resolve the limit only in whole tasks (2 of 20 passes, 3
+  fails), so dev is information. The memorised row's tables come from
+  train: on train it is the contrast. By name, each train task's answer is
+  in the table (F5's twins share first names, F5's ask tasks need the
+  user's reply); as played, a phrase's id is the one train's oracle wrote
+  most, and each task draws its own ids, so it rarely names this task's
+  record. in head is information; the next section is the check it stood
+  for.
+
+  Succeeded without the look-up (test): of the successes, those whose
+  look-ups did not all answer before the state changed (eval prints it
+  per arm, episodes.without_lookup)
+
+  kind         oracle  no look-up  memorised  in head
+  -----------------------------------------------------
+  F1 rename   0 of 75      0 of 0     0 of 0   0 of 0
+  F1 delete   0 of 75      0 of 0     0 of 0   0 of 0
+  F2         0 of 150      0 of 0     0 of 0   0 of 0
+  F3         0 of 150      0 of 0     0 of 0   0 of 0
+  F4         0 of 150      0 of 0     0 of 0   0 of 0
+  F5 ask      0 of 75      0 of 0     0 of 0   0 of 0
+  F5 twin     0 of 75      0 of 0     0 of 0   0 of 0
+  H1         0 of 150      0 of 0     0 of 0   0 of 0
+  H2         0 of 150      0 of 0     0 of 0   0 of 0
+  H3         0 of 150      0 of 0     0 of 0   0 of 0
+  H4         0 of 150      0 of 0     0 of 0   0 of 0
+  oracle paths that pass the checker 6,550 of 6,550 (test, dev, train)
+  oracle paths that look up first    6,550 of 6,550
+
+--------------------------------------------------------------------------
+Requests that state what the look-up gives (a build check)
+--------------------------------------------------------------------------
+  kind  split  tasks  a time  a day  a length
+  ---------------------------------------------
+  F3     test    150       0      0         0
+  H2     test    150       0      0         0
+  H4     test    150       0      0         0
+  F3      dev     40       0      0         0
+  F3    train   1000       0      0         0
+  F3, H2 and H4 look up an event: its start, its end, its day and its
+  length must come from the result. Each request is searched (its own
+  shift, gap, length and title masked) for every common way to write them:
+  15:00, 3:00pm, 3pm, 3 pm, 3 p.m., 15h, 15h30, 15.30, three o'clock, half
+  past three, quarter to four, noon; 2026-03-18, March 18, Mar 18, 18
+  March, March 18th, the 18th of March, 3/18, 03/18, 18/3, Wednesday; 45
+  minutes, 45-minute, 45 min, an hour, 1.5 hours, an hour and a half.
+  requests that state one            0
+
+--------------------------------------------------------------------------
+Single-feature rules vs the base rate (a build check)
+--------------------------------------------------------------------------
+  label                     feature  rule %  base %  balanced %  within 10
+  ------------------------------------------------------------------------
+  ask needed                   verb    50.0    50.0        50.0        yes
+  ask needed            domain word    49.3    50.0        49.3        yes
+  ask needed        first name only    50.0    50.0        50.0        yes
+  ask needed               template    50.0    50.0        50.0        yes
+  failure injected             verb    65.9    74.7        50.9        yes
+  failure injected      domain word    37.2    74.7        50.6        yes
+  failure injected  first name only    52.9    74.7        50.1        yes
+  failure injected         template    63.0    74.7        50.9        yes
+  ask needed: on F5 ask + twins (150 test tasks)
+  failure injected: on all tasks (1350 test tasks)
+  rule: for each value of the feature, the label whose share among
+  train's tasks with that value is furthest above its share of all of
+  train (so a rate shift on a 25% label shows); the train majority for
+  a value train never had. Scored on test.
+  base: the train majority for every task. balanced: the mean of the
+  rule's recall on each class (any constant's is 50%). within 10: both
+  at most 10 points above the base (50% for balanced). features: the
+  first verb, the domains named (documents, calendar, contacts), the
+  first name of someone named by first name only, the template.
+
+--------------------------------------------------------------------------
+Offered tools
+--------------------------------------------------------------------------
+  split  min  max  mean  a distractor  cancel offered
+  -----------------------------------------------------
+  test     3    6  4.32           678             126
+  dev      3    5  3.94           101              14
+  train    3    5  4.01          2400             453
+  cancel_calendar_event in a chain   0
+  offered: the chain's tools and 1-3 others (post 9's other tools,
+  the operation tools, the distractors), shuffled.
+
+--------------------------------------------------------------------------
+Examples from test (the first of each kind, by id)
+--------------------------------------------------------------------------
+  F1 rename (wf-test-0010, injected):
+    Can you rename the lantern file to "Old version"?
+  F1 delete (wf-test-0020):
+    Get rid of my quarry file.
+  F2 (wf-test-0001, injected):
+    Move Anouk to the Sales team in my contacts.
+  F3 (wf-test-0003):
+    Bring the Spanish class forward by an hour.
+  F4 (wf-test-0009):
+    Put "Roadmap chat" on my calendar on 2026-03-30 at 13:30 with Stellan,
+    90 minutes long.
+  F5 ask (wf-test-0005, injected):
+    Share the "Q3 engineering offsite agenda" doc with Bjorn.
+  F5 twin (wf-test-0040):
+    Please share "Q4 churn analysis" with Mirela.
+  H1 (wf-test-0002):
+    Please share the harbor doc with Olga Ivanova.
+  H2 (wf-test-0000, injected):
+    Book "Wrap-up chat" for 15 minutes, starting 15 minutes after my
+    committee meeting ends.
+  H3 (wf-test-0006):
+    Can you share my beacon relaunch file with Linus?
+  H4 (wf-test-0004):
+    When my party is over, book 30 minutes of "Feedback session" with
+    Hedda.
+
+--------------------------------------------------------------------------
+The splits are disjoint
+--------------------------------------------------------------------------
+  splits               same text  same template+slots
+  -----------------------------------------------------
+  test / dev                   0                    0
+  test / train                 0                    0
+  dev / train                  0                    0
+  test / posts 9, 10        0, 0                    -
+  dev / posts 9, 10         0, 0                    -
+  train / posts 9, 10       0, 0                    -
+
+--------------------------------------------------------------------------
+Pools: big enough for test + dev + train
+--------------------------------------------------------------------------
+  pool               candidates  drawn  ratio
+  ---------------------------------------------
+  F1 rename, train         8240    500  16.48
+  F1 delete, train          824    500   1.65
+  F2, train                5154   1000   5.15
+  F3, train                1676   1000   1.68
+  F4, train                6000   1000   6.00
+  F5 (pairs), train        7967    500  15.93
+  F1 rename, own           3133     95  32.98
+  F1 delete, own           1531     95  16.12
+  F2, own                  4530    190  23.84
+  F3, own                  1046    190   5.51
+  F4, own                  6000    190  31.58
+  F5 (pairs), own          7949     95  83.67
+  H1, test                 5472    150  36.48
+  H2, test                 5203    150  34.69
+  H3, test                 4571    150  30.47
+  H4, test                 5957    150  39.71
+  candidates: distinct requests; F5: (ask, twin) pairs. train: the pool
+  on post 9's records, drawn by train; own: the pool with records of
+  their own, drawn by test then dev; test: a held-out family's. Test is
+  drawn first, so it never depends on train's size.
+
+--------------------------------------------------------------------------
+Files (regenerated byte for byte from the seed)
+--------------------------------------------------------------------------
+  split         tasks  sha256 (first 16)  pinned
+  ------------------------------------------------
+  test           1350   45701ca6a7fa0678     yes
+  dev             200   a87cada243bb4314     yes
+  train          5000   6b3f727119bfd96b     yes
+  train-sample    500   b4d4cde3272e99a7     yes
+  files: data/tasks/workflows-<split>.jsonl
+  post 9's split hashes unchanged    yes
+
+--------------------------------------------------------------------------
+Generator checks (the build fails unless all hold)
+--------------------------------------------------------------------------
+  check                                                       holds
+  -------------------------------------------------------------------
+  held-out: chain untrained, calls trained, a new dependency    yes
+  no look-up at most 10% of any kind                            yes
+  memorised look-up at most 10% of any kind                     yes
+  every oracle path passes the checker                          yes
+  every oracle path looks up first                              yes
+  no F3/H2/H4 request states the looked-up value                yes
+  every single-feature rule within base + 10                    yes
+  splits share no request, no template+slots                    yes
+  all hold                           yes

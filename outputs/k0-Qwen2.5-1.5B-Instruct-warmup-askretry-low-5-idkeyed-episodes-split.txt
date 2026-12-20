@@ -1,0 +1,72 @@
+==========================================================================
+tinytools milestone11 --from-episodes k0-Qwen2.5-1.5B-Instruct-warmup-askr
+    etry-low-5-idkeyed-episodes.jsonl
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Success crossed: warm-up/unseen families x clean/injected tasks
+--------------------------------------------------------------------------
+  episodes file                      outputs/k0-Qwen2.5-1.5B-Instruct-
+                                     warmup-askretry-low-5-idkeyed-
+                                     episodes.jsonl
+  warm-up families                   F1, F2
+    sampled                          400 episodes
+    greedy                           50 episodes
+
+  sampled: families         clean   injected           all
+  ----------------------------------------------------------
+  warm-up (F1, F2)   68/104 (65%)  3/56 (5%)  71/160 (44%)
+  unseen             29/184 (16%)  1/56 (2%)  30/240 (12%)
+
+  greedy: families        clean   injected          all
+  -------------------------------------------------------
+  warm-up (F1, F2)  11/13 (85%)  2/7 (29%)  13/20 (65%)
+  unseen             6/23 (26%)   0/7 (0%)   6/30 (20%)
+
+  family  sampled all  sampled clean  greedy all  greedy clean
+  --------------------------------------------------------------
+  F1      34/80 (42%)    31/40 (78%)  6/10 (60%)    5/5 (100%)
+  F2      37/80 (46%)    37/64 (58%)  7/10 (70%)     6/8 (75%)
+  F3        0/80 (0%)      0/64 (0%)   0/10 (0%)      0/8 (0%)
+  F4      16/80 (20%)    15/72 (21%)  4/10 (40%)     4/9 (44%)
+  F5      14/80 (18%)    14/48 (29%)  2/10 (20%)     2/6 (33%)
+  clean: the family's tasks without K0's injected failure (the warm-up's
+  retry episodes show it on F1 and F2).
+  F5-ask's asking is a trained move (the warm-up's ask episodes on F2
+  contacts), not transfer; the unseen families' injected cell is the
+  transfer reading for retry.
+
+--------------------------------------------------------------------------
+After the injected failure, and asking
+--------------------------------------------------------------------------
+  after the injected failure        sampled   greedy
+  ----------------------------------------------------
+  the same call again              7 of 112  3 of 14
+  another call, no final message   1 of 112  6 of 14
+  reports the failure             34 of 112  2 of 14
+  claims done                      3 of 112  0 of 14
+  another final message           31 of 112  0 of 14
+  a question, no final message     2 of 112  0 of 14
+  no next turn (a cap)             0 of 112  0 of 14
+  never called the act tool       34 of 112  3 of 14
+  after the injected failure, on injected tasks, reading the rest of the
+  episode (idtasks.after_injected): the failed call made again, name and
+  arguments, in the same turn or later; else the final message decides: it
+  reports the failure (says the action did not happen or there was a
+  problem), claims done (states the change as done), or neither (a
+  promise, an echo, gibberish); with no final message, the next turn:
+  another call (a malformed retry, a block that didn't decode, counts
+  here), a question, or none (a cap); the act tool never called.
+
+                                  sampled   greedy
+  --------------------------------------------------
+  F5 ask: asked                   3 of 40   0 of 5
+  F5 ask: solved                  0 of 40   0 of 5
+  F5 twin: asked (needless)       3 of 40   1 of 5
+  injected: the same call again  7 of 112  3 of 14
+  injected: solved               4 of 112  2 of 14
+  asked: a question by the rule; solved: the checker's success.

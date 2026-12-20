@@ -1,0 +1,36 @@
+==========================================================================
+tinytools warmup-example
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Warm-up example wf-warmup-0292 (F2)
+--------------------------------------------------------------------------
+  checkpoint                         F1F2-firstmove-seed1-low, dose 3
+  trained examples                   24 (3 steps of 8)
+  this one                           number 1: step 1, row 1
+  request                            Update Ursula's team to Legal.
+  rebuilt rows' sha256               the checkpoint's data_sha256: yes
+     f9d2799ecb2327fc49d376fcc39a4a76c1d30717faf44654a8b3ca4ba77f7a30
+
+  1. prompt                          469 tokens, context
+     <|im_start|>system You are Qwen, created by Alibaba Cloud. You are a
+     helpful assistant. The current time is 2026-03-11 09:30, Wednesday. #
+     Tools You may call one or more functions to assist with the user
+     query. You are provided with function signatures within
+     <tools></tools> XML tags: <tools> {"type": "function", "function":
+     {"name": "search_contacts", "description": "Search the user's
+     contacts by name. Returns every contact whose name contains all the
+     words of the query (case-insensitive), with email, phone and team.",
+     "parameters": {"type": "object", "properties": {"query": {"type":
+     "string" ...
+  2. assistant                       22 tokens, trained
+     <tool_call> {"name": "search_contacts", "arguments": {"query":
+     "Ursula"}} </tool_call><|im_end|>
+
+  The example stops after the first call: no search result, no act call,
+  no final message. The update trains the search call only.
+  assistant tokens (trained)         22 of 491 (4.5%)

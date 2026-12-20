@@ -7,7 +7,8 @@ Commands (``tinytools <command> --help`` for each one's flags):
     toolace-convert write the English rows in Qwen2.5's tool format to data/
     bfcl-score      score a model on BFCL, outcome by outcome; or sample it 8 times
     tasks           generate our tool tasks (test / dev / train) and count them
-                    (--onetool: post 10's one-tool kinds, their sub-kinds, the step mix)
+                    (--onetool: post 10's one-tool kinds, their sub-kinds, the step mix;
+                    --workflows: post 11's workflows, their hashes, the generator checks)
     bfcl-functions  functions offered per BFCL item, every item and after the dev slice
     check-demo      three calls checked by exact match and by execution match
     score           score a model on our tool tasks, outcome by outcome; or sample 8
@@ -43,6 +44,28 @@ Commands (``tinytools <command> --help`` for each one's flags):
     grpo-kl32-check post 10: grpo-kl32's validation on the quick start
     grpo-k3-compare post 10's follow-up: main RL seed 1 (K = 1) vs K = 3
     milestone1      post 10: the dress rehearsal; --estimate: hours and cost
+    milestone11     post 11: no mode flag: Milestone 1 (items (0)-(12));
+                    --k0, the kill test on the laptop (--quick: on 0.5B);
+                    --probe-after-search (F5 from after the search);
+                    --lc0, --probe-after-lookup / --k0 --gate-set, --gate-report (the
+                    gates); --logprob-ref, --logprob-check FILE (the fp32 start's check)
+    ep-grpo         post 11: GRPO over episodes on the seed's start-state schedule
+                    (--arm rl, control or sftrl; the turn-cost follow-up's turnpen,
+                    --question-penalty, and turncap, --train-max-turns), the start
+                    merged in fp32
+    ep-sample       post 11: the start sampled on seed N's schedule (SFT-success's and
+                    SFT-unfiltered's source, D20)
+    ep-sft          post 11: SFT-success, SFT-unfiltered or oracle-SFT (--budget E,
+                    E/2, E/4)
+    ep-score        post 11: the start or an arm scored greedy (trained, held-out, L)
+    ep-report       post 11: the verdict, primaries, budget curve and cost (no model)
+    ep-prereg       post 11: the pre-registration: every value fixed before the main
+                    runs with its source, the schedules, the experiment split (no model;
+                    refuses to overwrite outputs/prereg.json without --force)
+    episode-view    post 11: one episode turn by turn (--file, --arm, --oracle)
+    warmup-example  post 11: one example a warm-up checkpoint trained on (no model)
+    warmup-train    post 11: the warm-up SFT on clean search-then-act episodes, dose table
+    figures11       post 11: its figures from the captures, light and dark (no model)
 
 Every command prints a report on stdout (progress goes to stderr) and saves the
 same report under outputs/, so ``tinytools bfcl-score > x.txt`` captures only
@@ -970,6 +993,182 @@ def cmd_tasks_onetool(args) -> None:
     rep.note(f"files: {paths[ot.FILE_PREFIX + 'test'].parent.relative_to(ROOT)}/"
              f"{ot.FILE_PREFIX}<split>.jsonl")
     rep.close()
+
+
+def cmd_milestone11(args) -> None:
+    """Post 11's laptop checks (:mod:`tinytools.milestone11`, :mod:`tinytools.gaterun`)
+    and, with no mode flag, Milestone 1 (:mod:`tinytools.epmilestone`)."""
+    from . import milestone11
+
+    if args.logprob_ref or args.logprob_check:
+        from . import fp32start
+
+        if args.logprob_ref and args.logprob_check:
+            sys.exit("--logprob-ref (laptop) or --logprob-check FILE (CUDA), not both")
+        if args.logprob_ref:
+            sys.exit(fp32start.run_logprob_ref(ROOT, args.quick, args.device))
+        sys.exit(fp32start.run_logprob_check(ROOT, args.quick,
+                                             Path(args.logprob_check).resolve(),
+                                             args.device))
+    if args.lc0 or args.gate_report is not None or args.gate_set or args.probe_after_lookup:
+        from . import gaterun
+
+        if args.lc0:
+            sys.exit(gaterun.run_lc0(ROOT, args.quick, args.batch_size,
+                                     args.turn_tokens or gaterun.TURN_TOKENS))
+        if args.gate_report is not None:
+            sys.exit(gaterun.run_gate_report(ROOT, args.quick, args.gate_report))
+        if args.hint or args.id_errors != "plain" or args.from_episodes \
+                or args.probe_after_search or not args.gate_set:
+            sys.exit("--probe-after-lookup and --k0 --gate-set run on the gate set "
+                     "(--gate-set), without --hint, --id-errors or --from-episodes")
+        if args.k0 == args.probe_after_lookup:
+            sys.exit("--gate-set with exactly one of --k0 (from R) and "
+                     "--probe-after-lookup (from L and/or X)")
+        starts = ("R",) if args.k0 else tuple(
+            s.strip().upper() for s in args.starts.split(",") if s.strip())
+        if args.probe_after_lookup and (not starts or any(s not in ("L", "X") for s in starts)):
+            sys.exit("--starts: L, X or L,X (R is --k0 --gate-set)")
+        adapter = Path(args.adapter).resolve() if args.adapter else None
+        if adapter is not None and not adapter.exists():
+            sys.exit(f"no adapter at {adapter}")
+        sys.exit(gaterun.run_gate(ROOT, args.quick, starts, args.device, args.samples,
+                                  args.turn_tokens or gaterun.TURN_TOKENS, args.batch_size,
+                                  adapter, args.gate_first, not args.no_greedy))
+    if args.from_episodes:
+        fams = tuple(f.strip() for f in args.families.split(",") if f.strip())
+        sys.exit(milestone11.run_split(ROOT, Path(args.from_episodes).resolve(), fams,
+                                       args.per_family))
+    adapter = Path(args.adapter).resolve() if args.adapter else None
+    if args.probe_after_search:
+        from . import askprobe
+
+        if args.k0 or not args.idkeyed or args.hint or args.id_errors != "plain":
+            sys.exit("--probe-after-search runs alone, with --idkeyed (no --k0, --hint "
+                     "or --id-errors)")
+        if adapter is not None and not adapter.exists():
+            sys.exit(f"no adapter at {adapter}")
+        sys.exit(askprobe.run_probe(ROOT, args.quick, args.device, args.samples,
+                                    args.turn_tokens or askprobe.TURN_TOKENS,
+                                    args.batch_size, adapter))
+    if not args.k0:
+        from . import epmilestone
+
+        if args.hint or args.idkeyed or args.id_errors != "plain" or adapter is not None:
+            sys.exit("Milestone 1 (no mode flag) takes --quick, --device, --batch-size, "
+                     "--deadline-epoch and --resume-from only")
+        resume = None
+        if args.resume_from:
+            resume = Path(args.resume_from)
+            resume = resume if resume.is_absolute() else ROOT / resume
+            if not (resume / "outputs").is_dir():
+                sys.exit(f"--resume-from {args.resume_from}: no outputs/ directory there")
+        sys.exit(epmilestone.run(ROOT, args.quick, args.device, args.batch_size,
+                                 args.deadline_epoch, resume_from=resume))
+    sys.exit(milestone11.run_k0(ROOT, args.quick, args.device, args.per_family,
+                                args.samples, args.turn_tokens or 256, args.batch_size,
+                                hint=args.hint, adapter=adapter, idkeyed=args.idkeyed,
+                                id_errors=args.id_errors))
+
+
+def cmd_ep_grpo(args) -> None:
+    """Post 11's GRPO over episodes (:mod:`tinytools.epgrpo`)."""
+    from . import epgrpo
+
+    over = {k: v for k, v in (("steps", args.steps), ("tasks", args.tasks), ("lr", args.lr))
+            if v is not None}
+    extra = (Path(args.sft_adapter).resolve(),) if args.sft_adapter else ()
+    save_at = None if args.save_at is None else tuple(
+        int(x) for x in args.save_at.split(",") if x.strip())
+    sys.exit(epgrpo.run_epgrpo(ROOT, args.quick, args.seed, args.arm, over, args.batch_size,
+                               args.device, extra, args.tag, save_at, l_only=args.l_only,
+                               deadline=args.deadline_epoch, skip_done=args.skip_done,
+                               question_penalty=args.question_penalty,
+                               train_max_turns=args.train_max_turns))
+
+
+def cmd_ep_sample(args) -> None:
+    """Post 11's samples of the start on a seed's schedule (:mod:`tinytools.epsft`)."""
+    from . import epsft
+
+    over = {k: v for k, v in (("steps", args.steps), ("tasks", args.tasks)) if v is not None}
+    sys.exit(epsft.run_sample(ROOT, args.quick, args.seed, over, args.batch_size, args.device,
+                              deadline=args.deadline_epoch, skip_done=args.skip_done))
+
+
+def cmd_ep_sft(args) -> None:
+    """Post 11's SFT arms (:mod:`tinytools.epsft`)."""
+    from . import epsft
+
+    sys.exit(epsft.run_sft(ROOT, args.quick, args.seed, args.arm, args.budget,
+                           epochs=epsft.EPOCHS if args.epochs is None else args.epochs,
+                           device_name=args.device,
+                           skip_done=args.skip_done))
+
+
+def cmd_ep_score(args) -> None:
+    """Post 11's scoring (:mod:`tinytools.epscore`)."""
+    from . import epscore
+
+    sys.exit(epscore.run_score(ROOT, args.quick, args.arm, args.seed, args.budget,
+                               limit=args.limit, batch_size=args.batch_size,
+                               device_name=args.device, skip_done=args.skip_done))
+
+
+def cmd_ep_report(args) -> None:
+    """Post 11's report (:mod:`tinytools.epreport`); no model."""
+    from . import epreport
+
+    sys.exit(epreport.run_report(ROOT, args.quick))
+
+
+def cmd_ep_prereg(args) -> None:
+    """Post 11's pre-registration (:mod:`tinytools.epprereg`); no model."""
+    from . import epprereg
+
+    sys.exit(epprereg.run_prereg(ROOT, force=args.force))
+
+
+def cmd_episode_view(args) -> None:
+    """One post 11 episode turn by turn (:mod:`tinytools.epview`)."""
+    from . import epview
+
+    sys.exit(epview.run_view(ROOT, file=Path(args.file).resolve() if args.file else None,
+                             arm=args.arm, seed=args.seed, oracle=args.oracle,
+                             start=args.start.upper(), task=args.task, kind=args.kind,
+                             sample=args.sample, quick=args.quick, full=args.full))
+
+
+def cmd_warmup_example(args) -> None:
+    """One example a warm-up checkpoint trained on (:mod:`tinytools.warmview`)."""
+    from . import warmview
+
+    sys.exit(warmview.warmup_example_view(ROOT, args.label, args.dose, args.index,
+                                          args.quick, full=args.full))
+
+
+def cmd_warmup_train(args) -> None:
+    """Post 11's warm-up SFT and its dose table (:mod:`tinytools.warmup`)."""
+    from . import warmup
+
+    fams = tuple(f.strip() for f in args.families.split(",") if f.strip())
+    bad = [f for f in fams if f not in warmup.FAMILY_KINDS]
+    if bad:
+        sys.exit(f"no warm-up family {bad}; one of {list(warmup.FAMILY_KINDS)}")
+    doses = tuple(int(x) for x in args.doses.split(","))
+    sys.exit(warmup.run(ROOT, args.quick, fams, args.per_family, doses, args.seed,
+                        args.batch_rows, args.device, args.check_per_family,
+                        args.batch_size, not args.no_dose0, args.token_budget,
+                        args.mix, args.tag))
+
+
+def cmd_tasks_workflows(args) -> None:
+    """Post 11's workflow splits and the generator checks (:mod:`tinytools.wfreport`)."""
+    from . import wfreport
+
+    if args.onetool:
+        sys.exit("--workflows and --onetool are separate captures: give one")
+    sys.exit(wfreport.run(ROOT, TASKS_DIR, OUTPUTS, args.seed))
 
 
 def cmd_bfcl_functions(args) -> None:
@@ -2535,7 +2734,219 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--onetool", action="store_true",
                    help="post 10's one-tool kinds instead (data/tasks/onetool-*.jsonl, "
                         "outputs/tasks-onetool.txt); post 9's files are not rewritten")
-    s.set_defaults(fn=lambda a: (cmd_tasks_onetool if a.onetool else cmd_tasks)(a))
+    s.add_argument("--workflows", action="store_true",
+                   help="post 11's workflows instead (data/tasks/workflows-*.jsonl, "
+                        "outputs/tasks-workflows.txt); exits 1 if a generator check fails")
+    s.set_defaults(fn=lambda a: (cmd_tasks_workflows if a.workflows else
+                                 cmd_tasks_onetool if a.onetool else cmd_tasks)(a))
+
+    s = sub.add_parser("milestone11", help="post 11: Milestone 1 (no mode flag); --k0, "
+                       "the gates and the laptop checks")
+    s.add_argument("--k0", action="store_true", help="the kill test (plan §3i)")
+    s.add_argument("--from-episodes", default=None,
+                   help="a saved K0, warm-up dose or --probe-after-search episodes file: "
+                        "rebuild "
+                        "the 2x2 cross (warm-up/unseen families x clean/injected tasks; "
+                        "warm-up files) and the 'after a result' tables from it")
+    s.add_argument("--families", default="F1,F2",
+                   help="with --from-episodes: the warm-up families (default F1,F2)")
+    s.add_argument("--quick", action="store_true",
+                   help="Qwen2.5-0.5B-Instruct instead of 1.5B: a pipeline run")
+    s.add_argument("--device", default=None, help="cuda, mps or cpu (default: the best)")
+    s.add_argument("--per-family", type=int, default=10, help="dev tasks per family")
+    s.add_argument("--samples", type=int, default=8, help="episodes per task (G)")
+    s.add_argument("--turn-tokens", type=int, default=None,
+                   help="per-turn max_new_tokens (default: 256 for --k0; 512 for "
+                        "--probe-after-search, --gate-set, --probe-after-lookup and "
+                        "--lc0)")
+    s.add_argument("--batch-size", type=int, default=None, help="rows per decode batch")
+    s.add_argument("--probe-after-search", action="store_true",
+                   help="with --idkeyed: every F5 dev task, each episode starting "
+                        "after the oracle's search (tinytools.askprobe; captures: "
+                        "probe-after-search-...)")
+    s.add_argument("--probe-after-lookup", action="store_true",
+                   help="with --gate-set: every training kind from L (after the "
+                        "oracle's look-up) and/or X (after its failed act call; "
+                        "tinytools.gaterun; captures: gate-...)")
+    s.add_argument("--gate-set", action="store_true",
+                   help="run on post 11's 120-task gate set (with --k0: from R; with "
+                        "--probe-after-lookup: from L/X)")
+    s.add_argument("--starts", default="L",
+                   help="with --probe-after-lookup: L, X or L,X (default L)")
+    s.add_argument("--gate-first", type=int, default=20,
+                   help="with --gate-set: the first N gate tasks per kind (LC3: 10)")
+    s.add_argument("--no-greedy", action="store_true",
+                   help="with --gate-set: sampled episodes only (LC2, LC3)")
+    s.add_argument("--lc0", action="store_true",
+                   help="LC0: the gate set and the scripted rows from L, X and R (no model)")
+    s.add_argument("--logprob-ref", action="store_true",
+                   help="the laptop fp32 start's and cold model's per-token "
+                        "log-probs on 20 gate episodes, and the merge's kept share "
+                        "(outputs/logprob-ref[-quick].json and .txt)")
+    s.add_argument("--logprob-check", default=None, metavar="FILE",
+                   help="Milestone 1 item (0): this device's fp32 start and bf16 merge "
+                        "against a --logprob-ref file (exit 1 on fail)")
+    s.add_argument("--gate-report", nargs="*", default=None, metavar="FILE",
+                   help="G1, G2 and the dose check from gate episodes files (default: "
+                        "every outputs/gate-*-episodes.jsonl of the model)")
+    s.add_argument("--hint", action="store_true",
+                   help="append milestone11.HINT to every system turn (captures: -hint)")
+    s.add_argument("--adapter", default=None, metavar="PATH",
+                   help="merge this LoRA adapter first (its base_model must be the run's "
+                        "model, or a post 10 RL adapter: its start is rebuilt; captures: "
+                        "-post9sft, -post10rl or -adapter-<digest>)")
+    s.add_argument("--idkeyed", action="store_true",
+                   help="the ID-keyed tool set and random ids per task (captures: -idkeyed)")
+    s.add_argument("--id-errors", choices=("plain", "search"), default="plain",
+                   help="with --idkeyed: 'search' makes an unknown-id error name the tool "
+                        "that returns that kind of id (captures: -idkeyed-searcherr)")
+    s.add_argument("--deadline-epoch", type=float, default=None,
+                   help="Milestone 1: Unix time by which it must stop (a part that can't "
+                        "fit is not started; a run stops with a checkpoint)")
+    s.add_argument("--resume-from", default=None, metavar="RUN_DIR",
+                   help="Milestone 1: a fetched run directory (runs/<id>): copy its items "
+                        "(1)-(3) outputs in and go on from (4); (0) and (0b) run again")
+    s.set_defaults(fn=cmd_milestone11)
+
+    s = sub.add_parser("ep-grpo", help="post 11: GRPO over episodes")
+    s.add_argument("--arm", choices=("rl", "control", "sftrl", "turnpen", "turncap"),
+                   required=True,
+                   help="rl: the real reward; control: rewards shuffled within groups; "
+                        "sftrl: SFT->RL's RL half (with --sft-adapter); turnpen, "
+                        "turncap: the turn-cost follow-up's arms A and B")
+    s.add_argument("--question-penalty", type=float, default=None, metavar="LAMBDA",
+                   help="turnpen: LAMBDA x (group mean - own unneeded questions on F1-F4) "
+                        "added to the advantage after normalisation "
+                        "(default 0.1, epgrpo.QUESTION_PENALTY)")
+    s.add_argument("--train-max-turns", type=int, default=None, metavar="N",
+                   help="turncap: training episodes end at N turns (default 4, "
+                        "epgrpo.TRAIN_MAX_TURNS); ep-score always plays 6")
+    s.add_argument("--seed", type=int, required=True, help="the run's seed (schedule, "
+                   "LoRA init, sampling)")
+    s.add_argument("--quick", action="store_true",
+                   help="0.5B and its smoke warm-up, 4 pairs x 2 steps: a pipeline run")
+    s.add_argument("--steps", type=int, default=None,
+                   help="default E = 70 (epgrpo.E_STEPS, pre-registered; --quick 2)")
+    s.add_argument("--tasks", type=int, default=None,
+                   help="(task, start) pairs a step (default 16, --quick 4)")
+    s.add_argument("--lr", type=float, default=None, help="default 3e-5 (--quick 1e-5)")
+    s.add_argument("--sft-adapter", default=None, metavar="PATH",
+                   help="SFT->RL: merge this adapter onto the start in fp32 first")
+    s.add_argument("--tag", default="", help="appended to the run's label")
+    s.add_argument("--l-only", action="store_true",
+                   help="Milestone 1's carry-over run: every L/R draw an L (label -lonly)")
+    s.add_argument("--save-at", default=None, metavar="N,M",
+                   help="steps after which the adapter is saved (default: E/4 and E/2 "
+                        "for rl, turnpen and turncap, epgrpo.BUDGET_ARMS; none otherwise; "
+                        "'' for none)")
+    s.add_argument("--deadline-epoch", type=float, default=None,
+                   help="Unix time: stop with a checkpoint (exit 75) when the next step "
+                        "might not fit; the same command resumes")
+    s.add_argument("--skip-done", action="store_true",
+                   help="exit 0 if the run finished already (run.json)")
+    s.add_argument("--batch-size", type=int, default=None, help="rows per decode batch")
+    s.add_argument("--device", default=None, help="cuda, mps or cpu (default: the best)")
+    s.set_defaults(fn=cmd_ep_grpo)
+
+    s = sub.add_parser("ep-sample", help="post 11: the start sampled on seed N's schedule")
+    s.add_argument("--seed", type=int, required=True)
+    s.add_argument("--quick", action="store_true", help="0.5B: a pipeline run")
+    s.add_argument("--steps", type=int, default=None,
+                   help="default ep-grpo's (E = 70; --quick 2)")
+    s.add_argument("--tasks", type=int, default=None, help="pairs a step (ep-grpo's)")
+    s.add_argument("--deadline-epoch", type=float, default=None,
+                   help="Unix time: stop after a step (exit 75); the same command resumes")
+    s.add_argument("--skip-done", action="store_true")
+    s.add_argument("--batch-size", type=int, default=None, help="rows per decode batch")
+    s.add_argument("--device", default=None, help="cuda, mps or cpu (default: the best)")
+    s.set_defaults(fn=cmd_ep_sample)
+
+    s = sub.add_parser("ep-sft", help="post 11: SFT-success, SFT-unfiltered or oracle-SFT")
+    s.add_argument("--arm", choices=("success", "unfiltered", "oracle"), required=True)
+    s.add_argument("--seed", type=int, required=True)
+    s.add_argument("--budget", choices=("E", "E/2", "E/4"), default="E",
+                   help="the samples' first E, E/2 or E/4 steps (default E)")
+    s.add_argument("--epochs", type=int, default=None,
+                   help="default 1 (epsft.EPOCHS, pre-registered: Milestone 1 item 4's tie)")
+    s.add_argument("--quick", action="store_true", help="0.5B: a pipeline run")
+    s.add_argument("--skip-done", action="store_true")
+    s.add_argument("--device", default=None, help="cuda, mps or cpu (default: the best)")
+    s.set_defaults(fn=cmd_ep_sft)
+
+    s = sub.add_parser("ep-score", help="post 11: the start or an arm scored greedy")
+    s.add_argument("--arm", required=True,
+                   choices=("start", "rl", "control", "sftrl", "success", "unfiltered",
+                            "oracle", "turnpen", "turncap"))
+    s.add_argument("--seed", type=int, default=None, help="the arm's seed (not for start)")
+    s.add_argument("--budget", choices=("E", "E/2", "E/4"), default="E",
+                   help="E/2, E/4: a checkpoint, scored on held-out only")
+    s.add_argument("--limit", type=int, default=None,
+                   help="the first N test tasks per kind (default all; --quick 1)")
+    s.add_argument("--quick", action="store_true", help="0.5B: a pipeline run")
+    s.add_argument("--skip-done", action="store_true")
+    s.add_argument("--batch-size", type=int, default=None, help="rows per decode batch")
+    s.add_argument("--device", default=None, help="cuda, mps or cpu (default: the best)")
+    s.set_defaults(fn=cmd_ep_score)
+
+    s = sub.add_parser("ep-report", help="post 11: the results from saved runs (no model)")
+    s.add_argument("--quick", action="store_true", help="read the quick runs")
+    s.set_defaults(fn=cmd_ep_report)
+
+    s = sub.add_parser("ep-prereg", help="post 11: the pre-registration (no model)")
+    s.add_argument("--force", action="store_true",
+                   help="overwrite an existing outputs/prereg.json (the record made before "
+                        "the main runs; without --force ep-prereg refuses)")
+    s.set_defaults(fn=cmd_ep_prereg)
+
+    s = sub.add_parser("episode-view", help="post 11: one episode turn by turn")
+    s.add_argument("--file", default=None, help="an episodes.jsonl whose rows keep segments")
+    s.add_argument("--arm", default=None, help="a scoring's arm (its R.jsonl)")
+    s.add_argument("--seed", type=int, default=None)
+    s.add_argument("--oracle", action="store_true",
+                   help="the oracle's episode of a train task from --start")
+    s.add_argument("--start", default="R", help="with --oracle: R, L or X")
+    s.add_argument("--task", default=None, help="the task id (default: first of --kind)")
+    s.add_argument("--kind", default="F1 rename", help="default F1 rename")
+    s.add_argument("--sample", type=int, default=None)
+    s.add_argument("--quick", action="store_true", help="0.5B's tokenizer and quick runs")
+    s.add_argument("--full", action="store_true",
+                   help="every segment's text uncut (capture: <name>-full.txt)")
+    s.set_defaults(fn=cmd_episode_view)
+
+    s = sub.add_parser("warmup-example",
+                       help="post 11: one example a warm-up checkpoint trained on")
+    s.add_argument("--label", default="F1F2-firstmove-seed1-low",
+                   help="the run's label (outputs/warmup/<label>/)")
+    s.add_argument("--dose", type=int, default=3, help="the checkpoint's dose")
+    s.add_argument("--index", type=int, default=1,
+                   help="the N-th example in the order training first saw it")
+    s.add_argument("--quick", action="store_true", help="a quick run (outputs/warmup-quick)")
+    s.add_argument("--full", action="store_true",
+                   help="the prompt uncut (capture: warmup-example-full.txt)")
+    s.set_defaults(fn=cmd_warmup_example)
+
+    s = sub.add_parser("warmup-train", help="post 11: the warm-up SFT and its dose table")
+    s.add_argument("--quick", action="store_true", help="Qwen2.5-0.5B-Instruct: a pipeline run")
+    s.add_argument("--families", default="F1,F2", help="warm-up families (F1-F4)")
+    s.add_argument("--per-family", type=int, default=160, help="episodes per family")
+    s.add_argument("--doses", default="25,50,100,200", help="checkpoint steps")
+    s.add_argument("--seed", type=int, default=1, help="LoRA init and episode order")
+    s.add_argument("--batch-rows", type=int, default=8, help="episodes per step")
+    s.add_argument("--token-budget", type=int, default=1100, help="tokens per micro-batch")
+    s.add_argument("--check-per-family", type=int, default=10, help="dev tasks per family")
+    s.add_argument("--batch-size", type=int, default=None, help="rows per decode batch")
+    s.add_argument("--no-dose0", action="store_true", help="skip the cold model's row")
+    s.add_argument("--mix", default="clean",
+                   choices=("clean", "askretry", "askretry5", "firstmove"),
+                   help="clean: search-then-act only; askretry: ~10%% ask and ~10%% retry "
+                        "episodes (outputs: <families>-askretry-seed<N>); askretry5: "
+                        "~10%% F5 twin, ~10%% F5 ask, ~10%% retry on F1/F2 (WU3); "
+                        "firstmove: clean's episodes cut after the search call (WU4)")
+    s.add_argument("--tag", default=None,
+                   help="a separate run's name, e.g. 'low': ends the label of its capture, "
+                        "checkpoints and episodes (outputs/warmup/<label>-low/dose-NNN/)")
+    s.add_argument("--device", default=None, help="cuda, mps or cpu (default: the best)")
+    s.set_defaults(fn=cmd_warmup_train)
 
     sub.add_parser("bfcl-functions", help="functions offered per BFCL item, before and after "
                    "the dev slice").set_defaults(fn=cmd_bfcl_functions)
@@ -2851,6 +3262,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", type=Path, default=None,
                    help="directory (default: the post's asset folder in the blog repo)")
     s.set_defaults(fn=lambda a: __import__("tinytools.figures10", fromlist=["cli"]).cli(a))
+
+    s = sub.add_parser("figures11", help="post 11's figures from ep-report, tasks "
+                       "--workflows, Milestone 1 and the K0 and probe-after-search "
+                       "captures (no model)")
+    s.add_argument("--only", default=None, help="one figure by name (default: all)")
+    s.add_argument("--report", type=Path, default=None,
+                   help="ep-report capture (default: outputs/ep-report.txt)")
+    s.add_argument("--out", type=Path, default=None,
+                   help="directory (default: figures/post11/)")
+    s.set_defaults(fn=lambda a: __import__("tinytools.figures11", fromlist=["cli"]).cli(a))
 
     s = sub.add_parser("grpo-kl32", help="stage 2 rule 4's KL: a finished run's final "
                        "adapter vs its start, recomputed in float32 on its last 50 steps' "

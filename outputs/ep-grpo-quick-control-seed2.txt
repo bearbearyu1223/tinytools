@@ -1,0 +1,144 @@
+==========================================================================
+tinytools ep-grpo (quick-control-seed2) --quick
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Settings (fixed before the run)
+--------------------------------------------------------------------------
+  run                                quick-control-seed2
+  arm                                GRPO over episodes, rewards shuffled 
+    in groups
+  G episodes per pair, pairs         8, 4 (32 episodes)
+  steps                              2
+  lr (AdamW, constant)               1e-05, betas 0.9/0.999, wd 0
+  clip, beta (k3 KL), inner steps    0.2, 0.04, 1
+  temperature                        1
+  caps                               6 turns (prefilled ones counted), 128
+                                     tokens a turn, 2048 context, 10 hits
+                                     shown
+  reward                             final state, 0 or 1 (episodes.check)
+  advantage                          per episode: (r - mean) / (std +
+                                     1e-4) in its group of G, on every
+                                     assistant token
+  scored tokens                      assistant turns only: prompt, tool
+                                     results, user replies and prefilled
+                                     turns masked; the normaliser counts
+                                     assistant tokens
+  new LoRA                           r16, alpha 32, q k v o gate up down,
+                                     fp32
+    A init sha256                    173f0cdcaa608419
+  question rule                      v4
+  engine batch, update token budget  8 rows, 4096
+  determinism                        not set on mps (the CUDA flags only)
+
+--------------------------------------------------------------------------
+The start (fp32 path)
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-0.5B-Instruct
+  merged                             adapter.safetensors in dose-003,
+                                     sha256 64f9e62ece57
+  merge                              on the CPU in float32, then moved
+  device, dtype                      mps, float32
+  matmuls                            mps: no TF32 setting
+  KL reference                       this model, the new LoRA off; weights
+                                     f7ad0b8163f3
+
+  merged into                     elements changed  kept along d
+  ----------------------------------------------------------------
+  float32      357,821,307 of 357,826,560 (100.0%)         1.000
+  bfloat16      148,969,563 of 357,826,560 (41.6%)         0.852
+  The start adapter: d = (alpha / r) BA per adapted module, M = (W + d)
+  cast to the weights' dtype, W the stored weights (bf16 on disk). kept =
+  Σ (M - W)·d / Σ d·d over every module: the share of the change left
+  along its own direction after the cast (1 when nothing rounds away).
+  Quick mode: 0.5B with its smoke warm-up, a pipeline check, not a result.
+
+--------------------------------------------------------------------------
+The schedule
+--------------------------------------------------------------------------
+  schedule seed, steps x groups      2, 2 x 4 = 8 (task, start) pairs
+    sha256                           5a6025d1ee4771df
+    rule                             D14 (a): L with probability 0.5, else
+                                     R, per group, for the whole run
+    D15 (X on X-eligible tasks)      on: GATE-H, 2026-12-10
+    90% branch (L -> R)              none fired
+    gate tasks in it                 0 of 8 pairs
+    realised starts                  L 3 (37.5%), X 1 (12.5%), R 4 (50.0%)
+  family  L  X  R  all
+  ----------------------
+  F1      1  0  1    2
+  F2      0  0  2    2
+  F3      0  1  0    1
+  F4      2  0  1    3
+  F5      0  0  0    0
+  Groups per family and start over the whole schedule. X replaces an L
+  draw on injected tasks except F5 ask (D15); F5-ask injected tasks keep
+  L. Every arm of this seed reads this list (D20); the gate set is never
+  in it.
+
+  step  L  X  R  F1  F2  F3  F4  F5
+  -----------------------------------
+  1     2  0  2   0   1   0   3   0
+  2     1  1  2   2   1   1   0   0
+  Per step: groups from each start, and per family.
+
+--------------------------------------------------------------------------
+Training, step by step
+--------------------------------------------------------------------------
+  step  reward  mixed      KL   r min   r max  clip     loss
+  ------------------------------------------------------------
+  1      0.000    0/4  0.0000  1.0000  1.0000  0.0%  -0.0000
+  2      0.031    1/4  0.0000  1.0000  1.0000  0.0%  +0.0000
+  reward: mean final-state reward over the step's episodes; mixed: groups
+  whose episodes are not all equal; r min / r max: the ratio's range over
+  assistant tokens (1 at the first inner step); clip: tokens where the
+  clip was active.
+
+  step  start  grp  reward  mixed  act|res  look|rep  F1-4 q  win|q
+  -------------------------------------------------------------------
+  1         L    2   0.000      0     7/16       2/2    2/16      -
+  1         R    2   0.000      0     2/16       2/4    4/16      -
+  1       all    4   0.000      0     9/32       4/6    6/32      -
+  2         L    1   0.125      1      0/8         -     0/8    0/1
+  2         X    1   0.000      0        -         -     0/8      -
+  2         R    2   0.000      0     0/13         -    0/16      -
+  2       all    4   0.031      1     0/21         -    0/32    0/1
+  By start state. grp: groups; reward: mean; mixed: mixed groups; act|res:
+  the turn after the first look-up's result is the act tool, of episodes
+  with such a turn of the model's own (L, R; from X it is the prefilled
+  act call, '-'); look|rep: a look-up right after the user's reply to a
+  question, of episodes with a reply; F1-4 q: F1-F4 episodes with a
+  question (D17: counted, not scored); win|q: successes that came after a
+  question, of successes.
+
+--------------------------------------------------------------------------
+The run, by start state
+--------------------------------------------------------------------------
+  start  groups  episodes  reward  mixed  act|res  look|rep  F1-4 q  win|q
+  ------------------------------------------------------------------------
+  L           3        24   0.042      1     7/24       2/2    2/24    0/1
+  X           1         8   0.000      0        -         -     0/8      -
+  R           4        32   0.000      0     2/29       2/4    4/32      -
+  all         8        64   0.016      1     9/53       4/6    6/64    0/1
+  X: retried after the error         7/8 of the episodes that met it (the
+                                     act tool called again in a later
+                                     turn)
+  tokens: assistant (scored)         8,965 of 65,795 (13.6%)
+    masked: prompt, tool, user       40,480, 15,260, 90
+    masked: prefilled turns          1,000
+  episodes ended at a cap            42 of 64
+  shuffle: each group's rewards kept yes
+  shuffle: rewards moved             0 of 64
+
+--------------------------------------------------------------------------
+Files and time
+--------------------------------------------------------------------------
+  run directory                      outputs/epgrpo-quick/quick-control-
+                                     seed2
+  generation, update                 307 s, 305 s
+  s/step mean                        306.0
+  wall                               10.2 min

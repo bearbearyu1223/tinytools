@@ -1,0 +1,47 @@
+Turn-cost follow-up, prediction 1's numbers: the turnpen arm, seeds 1 (receipts only)
+question: a turn the question rule read as one (the score's verdict count);
+turn cap: the score's label 'hit the turn cap'. ep-score plays 6 turns for every arm.
+
+=== turnpen, seed 1 (runs/2026-12-14-followup-turncost-seed1-turnpen)
+
+1. held-out successes of 150 (greedy, R)
+  kind     E/4   E/2     E
+  H1         0     0     0
+  H2         0     0     0
+  H3         0     0     0
+  H4         0     0     0
+
+2. prediction 1: questions and turn-cap endings, all H1 and H3 episodes
+   (greedy, from request; E is the prediction's budget)
+  kind    budget  episodes  success  questions  q/episode  turn cap
+  H1      E/4          150        0        373       2.49       105
+  H1      E/2          150        0        454       3.03       132
+  H1      E            150        0        440       2.93       133
+  H3      E/4          150        0        374       2.49       102
+  H3      E/2          150        0        439       2.93       131
+  H3      E            150        0        442       2.95       133
+  H1+H3   E/4          300        0        747       2.49       207
+  H1+H3   E/2          300        0        893       2.98       263
+  H1+H3   E            300        0        882       2.94       266
+
+3. training: F1-F4 episodes that asked a question
+  steps    episodes  asked   rate
+   1-10       1008    579  0.57
+  11-20        992    751  0.76
+  21-35       1600   1439  0.90
+  36-50       1640   1485  0.91
+  51-70       2032   1886  0.93
+
+summary: H1+H3 at E, turnpen (prediction 1 compares a new arm's row with
+the rl row of the same seed: q/episode and turn cap both below it)
+  seed  episodes  success  q/episode  turn cap
+     1       300        0       2.94       266
+
+the rule set before the run (followup-turn-cost.md §3, prediction 1):
+go on to more seeds only if, on H1+H3 at E, turnpen's q/episode and
+turn cap are both below rl's for the same seed
+  seed  arm       q/episode  turn cap
+     1  turnpen        2.94       266
+     1  rl             1.85       201
+  seed 1: q/episode below rl no, turn cap below rl no
+  -> stop

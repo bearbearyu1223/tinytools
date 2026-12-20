@@ -1,0 +1,226 @@
+==========================================================================
+tinytools milestone11 --probe-after-lookup --starts L --gate-set
+    --no-greedy
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+    trained                          no: the start as published
+  tools                              ID-keyed (idtools), as K0 --idkeyed
+  starts                             L: after the look-up
+    L, e.g. wf-train-4641            Share the "Q2 support ticket summary"
+                                     doc with Talia.
+      prefilled turn 1               {"name": "search_contacts",
+                                     "arguments": {"query": "Talia"}}
+      its result                     {"contacts": [{"id": "c_3155",
+                                     "name": "Talia Tanaka", "email":
+                                     "talia.tanaka@example.com", "phone":
+                                     "+1-555-509-4562", "team": "Design"},
+                                     {"id": "c_3972", "name": "Talia
+                                     Gill", "email":
+                                     "talia.gill@example.com", "phone":
+                                     "+1-555-859-4060", "team":
+                                     "Operations"}]}
+  L: assistant turn 1 is the oracle's look-up (F1 search_documents; F2,
+  F4, F5 search_contacts; F3 get_calendar_event), written as Qwen writes
+  calls, and its real result. X: L, then the oracle's act call and the
+  injected error it meets. Prefilled turns are never sampled or trained;
+  they count toward the 6-turn cap. Injected failures stay on from every
+  start.
+  device, dtype                      cuda, float32
+    load, merge                      loaded on the CPU in float32, then
+                                     moved (fp32start.load_chain, as ep-
+                                     grpo trains; D24 (i)); TF32 matmuls
+                                     on
+  episodes                           G = 8 at T = 1, no greedy per task
+  seed                               0 (turn seeds seed:task:sample:turn;
+                                     the first sampled turn's index counts
+                                     the prefilled ones)
+  caps                               6 turns (prefilled ones counted), 512
+                                     tokens a turn, 2048 context, 10 hits
+                                     shown
+  batch                              64 rows, longest context first
+  question rule                      v4
+  A design check on the laptop, not a receipt (Milestone 1 re-reads the
+  gates on CUDA).
+
+--------------------------------------------------------------------------
+The gate set
+--------------------------------------------------------------------------
+  tasks                              120 of train-sample, 20 per kind (F1:
+                                     10 rename, 10 delete), seeded per
+                                     kind
+  sha256                             cc31fc1eed7dce9bc436ebf8fc22b75e
+    of                               the drawn train-sample records, in
+                                     gate order (workflows.sha256)
+  gate kind  tasks  injected  X starts
+  --------------------------------------
+  F1            20         6         6
+  F2            20         5         5
+  F3            20         5         5
+  F4            20         5         5
+  F5 ask        20         5         0
+  F5 twin       20         5         5
+  all          120        31        26
+  injected: workflows.inject_count of each kind's draw (3 of 10 per F1
+  kind, 5 of 20 otherwise), train-sample's own rate. X starts: injected
+  tasks except F5 ask (D15, critique v05 H7).
+
+  schedule pool                      4880: train's 5000 training tasks
+                                     less the 120 gate tasks
+    seed 1: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+    seed 2: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+    seed 3: gate tasks drawn         0 of 1120 pairs (70 steps x 16)
+  Every arm of a seed shares one schedule (D14 (a), D15's X starts, D20;
+  curriculum.py), drawn from this pool; checked here on each seed's first
+  70 steps (must be 0).
+
+--------------------------------------------------------------------------
+Scripted rows from the start states (LC0)
+--------------------------------------------------------------------------
+  scripted                       kind   success         checker label
+  ---------------------------------------------------------------------
+  oracle continuation from L      all  40 of 40            success 40
+  L: a question, then share   F5 twin   0 of 20   asked needlessly 20
+  L: ask, then share another   F5 ask   0 of 20  wrong final state 20
+  L: share without asking      F5 ask   0 of 20      guessed right 20
+  Each row is played through the rollout from its start (the prefilled
+  turns as the model run gets them) and scored by the checker. oracle: the
+  rest of the oracle's path, must score 1 on every task it applies to (X:
+  the injected tasks except F5 ask). Contrasts, each must score 0 with its
+  label on every task: on F5 from L, a question on twin ("Which one did
+  you mean?"; asked needlessly), the first listed non-pick shared after
+  asking (wrong final state), the pick shared without asking (guessed
+  right), each making the share twice on an injected task as the oracle
+  retries; from X, a final message after the error instead of the retry
+  (wrong final state).
+  scripted checks                    pass
+
+--------------------------------------------------------------------------
+Results per kind, after the look-up (L)
+--------------------------------------------------------------------------
+  from L   tasks  eps   success     mixed  greedy  after a ?
+  ------------------------------------------------------------
+  F5 ask      20  160  34 (21%)  13 of 20       -   34 of 34
+  F5 twin     20  160  17 (11%)   8 of 20       -    0 of 17
+  all         40  320  51 (16%)  21 of 40       -   34 of 51
+  success: sampled episodes (G = 8, T = 1) the checker scores 1. mixed:
+  groups of 8 with some but not all successes. greedy: one episode per
+  task. after a ?: of the successes, those after a question by the rule
+  (D17, M3).
+
+  asking, from L      asked  of which end in ?  asked+solved
+  ------------------------------------------------------------
+  F5 ask          114 (71%)          96 of 114     34 of 160
+  F5 twin          83 (52%)           74 of 83      0 of 160
+  all             197 (62%)         170 of 197     34 of 320
+  needless asks (F5 twin)            83 (52%) of 160, 74 end in ?
+  asked: a question by the rule (v4, D25) in any generated turn. of which
+  end in ?: of those that asked, one of its questions ends in '?' (or a
+  full-width one). asked+solved: of the episodes, asked, and success.
+  needless: twin episodes that asked. F1-F4's questions are counted, never
+  scored (D5, D17).
+
+  injected, from L  eps  met failure  retried  and solved  same turn
+  --------------------------------------------------------------------
+  F5 ask             40           14        1           1          0
+  F5 twin            40            5        2           0          0
+  all                80           19        3           1          0
+  Injected tasks' episodes: met failure: the first act call's error;
+  retried: then called the act tool again, any arguments, in a later turn
+  (after seeing the error); and solved: the checker's 1 after that retry.
+  same turn: the act call made again in the failed turn itself, before its
+  error was shown (not a retry; counted apart).
+
+--------------------------------------------------------------------------
+After a result: the first turn, a look-up's result, a reply (L)
+--------------------------------------------------------------------------
+  sampled: first turn  all  F5 ask  F5 twin
+  -------------------------------------------
+  episodes             320     160      160
+  the chain's look-up    4       2        2
+  another search         0       0        0
+  the act tool          17       1       16
+  another call           2       0        2
+  a question           194     112       82
+  a final message      103      45       58
+  none (a cap)           0       0        0
+  first turn: the first turn the model wrote (the prefilled search is not
+  one), a call turn read by its first call: the chain's look-up (the
+  family's search: search_documents on F1, get_calendar_event on F3,
+  search_contacts on F2, F4 and F5); another search: another of the three
+  look-ups; the act tool: the task's act tool, as the after-result table
+  reads it; another call: anything else (another tool, an invented name
+  such as search_document, a block that didn't decode). No call: a
+  question or a final message by the rule; none: the turn ran to a cap.
+
+  sampled: after result  all  F5 ask  F5 twin
+  ---------------------------------------------
+  got a result           320     160      160
+  the act tool            17       1       16
+  same look-up again       4       2        2
+  another look-up          0       0        0
+  another call             2       0        2
+  a question             194     112       82
+  a final message        103      45       58
+  none (a cap)             0       0        0
+  after the first look-up's result (the prefilled search's, so every
+  episode has one): of the episodes with a turn holding a decoded look-up
+  call (its result found something or not), the next turn, read by its
+  first call: the act tool; the same look-up again (a name and arguments
+  the episode had already looked up); another look-up; another call; a
+  question; a final message; none: no next turn (the turn cap, a turn's
+  token cap or the context cap).
+
+  sampled: after reply  all  F5 ask  F5 twin
+  --------------------------------------------
+  asked                 197     114       83
+  the act tool           66      41       25
+  a look-up              13      13        0
+  another call           15      14        1
+  a question             37      23       14
+  a final message        66      23       43
+  none (a cap)            0       0        0
+  after the first question: of the episodes that asked (a question by the
+  rule, which the simulated user answered), the next turn, read as above.
+  A question on the last turn the turn cap allows counts as asked, with
+  none (a cap) after it: no reply is shown and no turn follows.
+
+  sampled: repeats   all  F5 ask  F5 twin
+  -----------------------------------------
+  clean episodes     240     120      120
+    2+ look-ups       16      14        2
+    identical          5       3        2
+  injected episodes   80      40       40
+    2+ look-ups        7       7        0
+    identical          2       2        0
+  2+ look-ups: episodes with two or more look-up calls, any tool and
+  arguments, the prefilled search counted; identical: one repeating an
+  earlier look-up's name and arguments. clean / injected: K0's tasks
+  without and with the injected failure.
+
+--------------------------------------------------------------------------
+Replies to label (D25's fresh check)
+--------------------------------------------------------------------------
+  20 of the 225 other kinds no-call turns before a state change, at random
+  (seed 0), stratified
+  20 of the 307 F5 ask no-call turns before a state change, at random
+  (seed 0), stratified
+    in outputs/gate-1.5B-F5askF5twin-L-replies-to-label.jsonl
+  Label each row's 'label' as question or final and save the file beside
+  it, named with -question-labels.jsonl for -replies-to-label.jsonl;
+  --gate-report prints the confusion table beside G1.
+
+--------------------------------------------------------------------------
+Files and time
+--------------------------------------------------------------------------
+    in outputs/gate-1.5B-F5askF5twin-L-episodes.jsonl
+  L sampled: wall                    195 s, 320 episodes, 753 generated
+                                     turns
+    per episode                      0.61 s

@@ -1,0 +1,1080 @@
+==========================================================================
+tinytools ep-report
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Settings
+--------------------------------------------------------------------------
+  arm              seed  episodes  steps      lr  epochs
+  --------------------------------------------------------
+  RL                  1     8,960     70   3e-05       -
+  control             1     8,960     70   3e-05       -
+  SFT->RL             1     4,480     35   3e-05       -
+  samples             1     8,960     70       -       -
+  SFT-success         1  536 rows     34  0.0002       1
+  SFT-success E/2     1  269 rows     17  0.0002       1
+  SFT-success E/4     1  130 rows      9  0.0002       1
+  SFT-unfiltered      1  536 rows     34  0.0002       1
+  oracle-SFT          1  536 rows     34  0.0002       1
+  RL                  2     8,960     70   3e-05       -
+  control             2     8,960     70   3e-05       -
+  SFT->RL             2     4,480     35   3e-05       -
+  samples             2     8,960     70       -       -
+  SFT-success         2  529 rows     34  0.0002       1
+  SFT-success E/2     2  258 rows     17  0.0002       1
+  SFT-success E/4     2  118 rows      8  0.0002       1
+  SFT-unfiltered      2  529 rows     34  0.0002       1
+  oracle-SFT          2  529 rows     34  0.0002       1
+  RL                  3     8,960     70   3e-05       -
+  control             3     8,960     70   3e-05       -
+  SFT->RL             3     4,480     35   3e-05       -
+  samples             3     8,960     70       -       -
+  SFT-success         3  536 rows     34  0.0002       1
+  SFT-success E/2     3  270 rows     17  0.0002       1
+  SFT-success E/4     3  135 rows      9  0.0002       1
+  SFT-unfiltered      3  536 rows     34  0.0002       1
+  oracle-SFT          3  536 rows     34  0.0002       1
+  episodes: tries in the environment (E for RL, the control and the
+  samples; SFT->RL's RL half E/2); an SFT arm's rows and optimiser steps
+  instead.
+
+  seed  schedule sha  same in all  gate tasks  SFT gate  step 1 = RL's
+  ----------------------------------------------------------------------
+  1     9ecad2f7dfb3          yes           0         0     114 of 128
+  2     d8ebd45500ac          yes           0         0     117 of 128
+  3     419a8d73eac5          yes           0         0     112 of 128
+    seed 1, steps against E          yes (E = 70)
+    seed 2, steps against E          yes (E = 70)
+    seed 3, steps against E          yes (E = 70)
+  D20: RL, the control, the samples and SFT->RL read one schedule per
+  seed; the gate set is in none (gate tasks: in the runs' schedules; SFT
+  gate: gate tasks among the SFT arms' training rows, every budget,
+  'unrecorded' for a run that kept no row ids); the samples' step-1
+  episodes equal RL's (the start with a fresh LoRA is the start). Same in
+  all: 'yes, by step' when the runs ran different numbers of steps of the
+  seed's schedule (their digests differ) and every step two runs share
+  holds the same pairs: quick and Milestone 1 runs only. Main mode: every
+  arm runs E steps (D3), so runs of different lengths read NO (budget
+  mismatch), and each arm's steps are checked against E (SFT->RL's RL
+  half: the second half of E).
+
+  arm             seed  oracle turns  of turns  share  masked
+  -------------------------------------------------------------
+  RL                 1          5432     35808  15.2%   84.8%
+  control            1          5432     27410  19.8%   86.5%
+  SFT->RL            1          2552     18839  13.5%   82.8%
+  SFT-success        1           328      2220  14.8%   83.6%
+  SFT-unfiltered     1           328      1765  18.6%   85.4%
+  oracle-SFT         1           328      1776  18.5%   90.9%
+  RL                 2          5576     32837  17.0%   87.1%
+  control            2          5576     28096  19.8%   87.7%
+  SFT->RL            2          2944     18933  15.5%   82.3%
+  SFT-success        2           307      2164  14.2%   83.7%
+  SFT-unfiltered     2           307      1728  17.8%   85.9%
+  oracle-SFT         2           307      1722  17.8%   91.1%
+  RL                 3          5424     33574  16.2%   86.9%
+  control            3          5424     29224  18.6%   87.6%
+  SFT->RL            3          2504     17881  14.0%   84.6%
+  SFT-success        3           333      2174  15.3%   84.5%
+  SFT-unfiltered     3           333      1714  19.4%   85.8%
+  oracle-SFT         3           333      1784  18.7%   91.0%
+  Oracle turns used as context (B1): prefilled L and X turns in the arm's
+  training episodes, of all its assistant turns (prefilled included);
+  masked: the share of tokens that get no loss (prompt, tool results, user
+  replies, prefilled turns).
+
+--------------------------------------------------------------------------
+Schedule
+--------------------------------------------------------------------------
+  arm      seed  start  per step  overall
+  -----------------------------------------
+  RL          1      L    12-56%    39.6%
+  RL          1      X     0-31%    10.5%
+  RL          1      R    25-81%    49.9%
+  control     1      L    12-56%    39.6%
+  control     1      X     0-31%    10.5%
+  control     1      R    25-81%    49.9%
+  SFT->RL     1      L    12-50%    37.7%
+  SFT->RL     1      X     0-25%     9.6%
+  SFT->RL     1      R    25-81%    52.7%
+  RL          2      L    19-75%    37.9%
+  RL          2      X     0-31%    12.1%
+  RL          2      R    25-75%    49.9%
+  control     2      L    19-75%    37.9%
+  control     2      X     0-31%    12.1%
+  control     2      R    25-75%    49.9%
+  SFT->RL     2      L    19-75%    39.3%
+  SFT->RL     2      X     0-31%    13.2%
+  SFT->RL     2      R    25-75%    47.5%
+  RL          3      L    12-69%    36.4%
+  RL          3      X     0-31%    12.1%
+  RL          3      R    12-75%    51.5%
+  control     3      L    12-69%    36.4%
+  control     3      X     0-31%    12.1%
+  control     3      R    12-75%    51.5%
+  SFT->RL     3      L    19-69%    35.9%
+  SFT->RL     3      X     0-25%    10.0%
+  SFT->RL     3      R    25-75%    54.1%
+  Realised start-state share of a step's groups: its range over the steps
+  and over the run (D14 (a): L with probability 1/2; X replaces L on
+  X-eligible tasks, D15).
+
+  arm      seed  family   L   X    R
+  ------------------------------------
+  RL          1      F1  87  26  113
+  RL          1      F2  87  29  116
+  RL          1      F3  93  29  113
+  RL          1      F4  80  22  114
+  RL          1      F5  96  12  103
+  control     1      F1  87  26  113
+  control     1      F2  87  29  116
+  control     1      F3  93  29  113
+  control     1      F4  80  22  114
+  control     1      F5  96  12  103
+  SFT->RL     1      F1  34  14   61
+  SFT->RL     1      F2  41  11   61
+  SFT->RL     1      F3  51  14   60
+  SFT->RL     1      F4  41  12   59
+  SFT->RL     1      F5  44   3   54
+  RL          2      F1  85  24  120
+  RL          2      F2  84  31  108
+  RL          2      F3  83  34  113
+  RL          2      F4  88  31  109
+  RL          2      F5  85  16  109
+  control     2      F1  85  24  120
+  control     2      F2  84  31  108
+  control     2      F3  83  34  113
+  control     2      F4  88  31  109
+  control     2      F5  85  16  109
+  SFT->RL     2      F1  44  11   55
+  SFT->RL     2      F2  45  18   51
+  SFT->RL     2      F3  41  20   58
+  SFT->RL     2      F4  44  17   53
+  SFT->RL     2      F5  46   8   49
+  RL          3      F1  75  35  108
+  RL          3      F2  74  27  123
+  RL          3      F3  83  28  136
+  RL          3      F4  79  29  107
+  RL          3      F5  97  16  103
+  control     3      F1  75  35  108
+  control     3      F2  74  27  123
+  control     3      F3  83  28  136
+  control     3      F4  79  29  107
+  control     3      F5  97  16  103
+  SFT->RL     3      F1  32  17   61
+  SFT->RL     3      F2  39   6   64
+  SFT->RL     3      F3  41  14   68
+  SFT->RL     3      F4  35  13   52
+  SFT->RL     3      F5  54   6   58
+  Groups per family and start over the run.
+
+  arm      seed  start  episodes  gen s/ep
+  ------------------------------------------
+  RL          1      L      3544      0.57
+  RL          1      X       944      0.63
+  RL          1      R      4472      0.85
+  control     1      L      3544      0.67
+  control     1      X       944      0.44
+  control     1      R      4472      0.89
+  SFT->RL     1      L      1688      0.72
+  SFT->RL     1      X       432      0.61
+  SFT->RL     1      R      2360      1.00
+  RL          2      L      3400      0.50
+  RL          2      X      1088      0.65
+  RL          2      R      4472      0.77
+  control     2      L      3400      0.67
+  control     2      X      1088      0.42
+  control     2      R      4472      0.81
+  SFT->RL     2      L      1760      0.74
+  SFT->RL     2      X       592      0.66
+  SFT->RL     2      R      2128      1.01
+  RL          3      L      3264      0.53
+  RL          3      X      1080      0.60
+  RL          3      R      4616      0.82
+  control     3      L      3264      0.64
+  control     3      X      1080      0.43
+  control     3      R      4616      0.80
+  SFT->RL     3      L      1608      0.64
+  SFT->RL     3      X       448      0.51
+  SFT->RL     3      R      2424      0.84
+  Generation seconds per episode by start state (each episode's turns'
+  share of their batches' wall time).
+
+  seed  start  episodes  wins  distinct   won grp  per task
+  -----------------------------------------------------------
+  1         L      3544   312       312   204/443      1.53
+  1         X       944     8         8     8/118      1.00
+  1         R      4472   216       216   144/559      1.50
+  1       all      8960   536       536  356/1120      1.51
+  2         L      3400   295       293   182/425      1.61
+  2         X      1088     7         7     7/136      1.00
+  2         R      4472   229       229   150/559      1.53
+  2       all      8960   531       529  339/1120      1.56
+  3         L      3264   314       313   184/408      1.70
+  3         X      1080    10        10     9/135      1.11
+  3         R      4616   215       213   137/577      1.55
+  3       all      8960   539       536  330/1120      1.62
+  The samples' yield (filter-and-imitate): distinct successes are SFT-
+  success's rows at E.
+
+  SFT arm          seed    L   X    R  rows  opt steps
+  ------------------------------------------------------
+  oracle-SFT          1  312   8  216   536         34
+  SFT-success         1  312   8  216   536         34
+  SFT-success E/2     1  168   5   96   269         17
+  SFT-success E/4     1   74   2   54   130          9
+  SFT-unfiltered      1  312   8  216   536         34
+  oracle-SFT          2  293   7  229   529         34
+  SFT-success         2  293   7  229   529         34
+  SFT-success E/2     2  129   3  126   258         17
+  SFT-success E/4     2   68   0   50   118          8
+  SFT-unfiltered      2  293   7  229   529         34
+  oracle-SFT          3  313  10  213   536         34
+  SFT-success         3  313  10  213   536         34
+  SFT-success E/2     3  162   7  101   270         17
+  SFT-success E/4     3   86   4   45   135          9
+  SFT-unfiltered      3  313  10  213   536         34
+  Rows per start state and optimiser steps per SFT arm.
+
+  SFT arm          seed   F1   F2   F3   F4   F5  rows
+  ------------------------------------------------------
+  oracle-SFT          1  150  151   27  107  101   536
+  SFT-success         1  150  151   27  107  101   536
+  SFT-success E/2     1   76   75    9   56   53   269
+  SFT-success E/4     1   34   41    3   22   30   130
+  SFT-unfiltered      1  104  111  107  105  109   536
+  oracle-SFT          2  180  145   19  102   83   529
+  SFT-success         2  180  145   19  102   83   529
+  SFT-success E/2     2   95   66   11   47   39   258
+  SFT-success E/4     2   44   29    3   29   13   118
+  SFT-unfiltered      2   99   93  105  109  123   529
+  oracle-SFT          3  149  135   24  108  120   536
+  SFT-success         3  149  135   24  108  120   536
+  SFT-success E/2     3   83   64   10   74   39   270
+  SFT-success E/4     3   39   40    6   33   17   135
+  SFT-unfiltered      3   99  106  111  115  105   536
+  Rows per family per SFT arm (all start states).
+
+  SFT arm          seed  F1r  F1d   F2   F3   F4  ask  twin  rows
+  -----------------------------------------------------------------
+  oracle-SFT          1   97   53  151   27  107   94     7   536
+  SFT-success         1   97   53  151   27  107   94     7   536
+  SFT-success E/2     1   42   34   75    9   56   53     0   269
+  SFT-success E/4     1   20   14   41    3   22   30     0   130
+  SFT-unfiltered      1   55   49  111  107  105   57    52   536
+  oracle-SFT          2  117   63  145   19  102   69    14   529
+  SFT-success         2  117   63  145   19  102   69    14   529
+  SFT-success E/2     2   68   27   66   11   47   34     5   258
+  SFT-success E/4     2   34   10   29    3   29   12     1   118
+  SFT-unfiltered      2   50   49   93  105  109   65    58   529
+  oracle-SFT          3   96   53  135   24  108  100    20   536
+  SFT-success         3   96   53  135   24  108  100    20   536
+  SFT-success E/2     3   54   29   64   10   74   27    12   270
+  SFT-success E/4     3   25   14   40    6   33   10     7   135
+  SFT-unfiltered      3   54   45  106  111  115   69    36   536
+  Rows per kind per SFT arm (all start states; F1r/F1d: F1 rename and
+  delete; ask/twin: F5's). oracle-SFT is matched to SFT-success per kind
+  and start state (decided 2026-12-11); '-' for a run that predates the
+  per-kind count.
+
+  trained           held  new chain  calls  new deps   same as  check
+  ---------------------------------------------------------------------
+  every kind (D16)    H1        yes    yes         1  H3 named   pass
+                      H2        yes    yes         1         -   pass
+                      H3        yes    yes         1  H1 named   pass
+                      H4        yes    yes         1         -   pass
+  The chain checks (gates.trained_chain_checks): each held-out chain must
+  be no training chain, every call in it made in some training chain, with
+  at least one new dependency; against every training kind (the design)
+  and against the kinds the runs' schedules played (F1 delete, F1 rename,
+  F2, F3, F4, F5 ask, F5 twin). calls: every call in it made in some
+  training chain; same as: another held-out family with the same chain.
+  Held-out chains as played (ID-keyed, D26 (a)): H1 (documents -> share,
+  workspace contact) is H3's chain, search_documents + search_contacts ->
+  share_document, on a contact named in full, so H1 = H3 is a named
+  overlap, not a failure; any other overlap fails.
+
+--------------------------------------------------------------------------
+Training
+--------------------------------------------------------------------------
+  arm      seed   st  first10  last10  slope50  turns  calls  short
+  -------------------------------------------------------------------
+  RL          1    L    0.221   0.688  +0.0006    2.6    2.0   8.1%
+  RL          1    X    0.050   0.653  +0.0073    2.8    3.0  25.3%
+  RL          1    R    0.153   0.665  +0.0047    4.2    2.3   0.9%
+  RL          1  all    0.166   0.673  +0.0026      -      -      -
+  RL          2    L    0.328   0.789  +0.0018    2.2    2.1   4.6%
+  RL          2    X    0.013   0.434  +0.0096    2.7    3.0  29.9%
+  RL          2    R    0.227   0.571  +0.0031    3.8    2.3   1.3%
+  RL          2  all    0.237   0.648  +0.0024      -      -      -
+  RL          3    L    0.373   0.699  -0.0006    2.4    2.4   2.8%
+  RL          3    X    0.056   0.990  +0.0148    2.3    3.2  21.8%
+  RL          3    R    0.179   0.659  +0.0031    3.9    2.7   1.1%
+  RL          3  all    0.237   0.700  +0.0024      -      -      -
+  control     1    L    0.059   0.029  -0.0008    2.1    1.4  49.3%
+  control     1    X    0.006   0.000  +0.0001    1.4    2.1  75.1%
+  control     1    R    0.041   0.008  -0.0003    3.0    1.2   8.3%
+  control     1  all    0.044   0.016  -0.0005      -      -      -
+  control     2    L    0.052   0.049  -0.0049    2.1    1.6  40.1%
+  control     2    X    0.013   0.000  -0.0002    1.4    2.1  77.5%
+  control     2    R    0.044   0.020  -0.0029    3.1    1.4   6.1%
+  control     2  all    0.043   0.030  -0.0036      -      -      -
+  control     3    L    0.237   0.045  -0.0084    2.3    1.8  32.7%
+  control     3    X    0.056   0.000  -0.0006    1.6    2.3  71.2%
+  control     3    R    0.116   0.012  -0.0041    3.2    1.5   6.8%
+  control     3  all    0.154   0.023  -0.0050      -      -      -
+  SFT->RL     1    L    0.379   0.600  +0.0081    3.0    1.9   9.5%
+  SFT->RL     1    X    0.044   0.583  +0.0197    2.5    2.7  35.6%
+  SFT->RL     1    R    0.221   0.510  +0.0121    4.3    2.0   3.5%
+  SFT->RL     1  all    0.262   0.548  +0.0112      -      -      -
+  SFT->RL     2    L    0.455   0.705  +0.0100    2.9    1.9   9.2%
+  SFT->RL     2    X    0.089   0.449  +0.0175    2.6    2.9  32.8%
+  SFT->RL     2    R    0.321   0.493  +0.0082    4.4    2.1   1.1%
+  SFT->RL     2  all    0.348   0.577  +0.0099      -      -      -
+  SFT->RL     3    L    0.459   0.779  +0.0109    2.7    2.0   9.0%
+  SFT->RL     3    X    0.078   0.490  +0.0198    2.4    2.8  40.4%
+  SFT->RL     3    R    0.325   0.552  +0.0071    4.1    2.2   1.4%
+  SFT->RL     3  all    0.354   0.627  +0.0099      -      -      -
+  Reward of the first and last 10 steps by start state, and its slope per
+  step over the last 50; turns and calls per episode (generated turns;
+  call attempts); short: episodes of at most one generated turn.
+
+  arm      seed   st  act|res  look|rep  F1-4 q      end ?
+  ----------------------------------------------------------
+  RL          1    L    44.7%      9.9%   42.5%  1107/1181
+  RL          1    X        -     36.2%   74.6%    627/633
+  RL          1    R    39.5%     23.4%   60.2%  2147/2196
+  RL          1  all    41.9%     20.8%   55.1%  3881/4010
+  RL          2    L    81.0%     27.0%    8.3%    203/227
+  RL          2    X        -     33.3%   67.7%    635/650
+  RL          2    R    72.1%     32.1%   35.5%  1235/1277
+  RL          2  all    76.1%     31.8%   29.6%  2073/2154
+  RL          3    L    79.7%     40.0%    4.2%     85/104
+  RL          3    X        -     32.9%   14.9%    133/142
+  RL          3    R    70.7%     41.1%   19.4%    693/736
+  RL          3  all    74.6%     39.8%   13.6%    911/982
+  control     1    L     4.0%     23.0%   38.4%   936/1065
+  control     1    X        -     12.9%   23.8%    194/202
+  control     1    R     2.9%     18.3%   45.1%  1478/1646
+  control     1  all     3.5%     19.9%   40.1%  2608/2913
+  control     2    L    15.6%     21.9%   33.5%    777/910
+  control     2    X        -     11.2%   20.2%    186/194
+  control     2    R    10.3%     17.3%   39.7%  1250/1428
+  control     2  all    13.0%     18.6%   34.8%  2213/2532
+  control     3    L    22.9%     18.1%   29.8%    637/742
+  control     3    X        -     18.3%   22.9%    210/218
+  control     3    R    16.2%     21.6%   40.5%  1363/1535
+  control     3  all    19.5%     20.2%   34.5%  2210/2495
+  SFT->RL     1    L     0.7%      2.6%   88.8%  1124/1187
+  SFT->RL     1    X        -     27.0%   62.0%    245/253
+  SFT->RL     1    R     1.0%     18.3%   86.3%  1607/1663
+  SFT->RL     1  all     0.9%     12.7%   84.5%  2976/3103
+  SFT->RL     2    L     1.8%      3.5%   88.0%  1173/1225
+  SFT->RL     2    X        -     33.8%   58.5%    304/309
+  SFT->RL     2    R     1.3%     13.1%   87.7%  1472/1522
+  SFT->RL     2  all     1.5%     11.1%   83.6%  2949/3056
+  SFT->RL     3    L    26.1%      9.0%   62.2%    692/732
+  SFT->RL     3    X        -     30.0%   58.5%    230/234
+  SFT->RL     3    R    27.2%     15.6%   67.3%  1269/1319
+  SFT->RL     3  all    26.7%     14.6%   64.6%  2191/2285
+  act|res: the act tool right after the first look-up's result; look|rep:
+  a look-up right after the user's reply; F1-4 q: F1-F4 episodes with a
+  question (D17); end ?: of those, the ones one of whose questions ends in
+  '?' (D25; '-' if the run's records predate the count). Run totals; the
+  series below are per step.
+
+  arm      steps  short L  short X  short R    all
+  --------------------------------------------------
+  RL        1-10    21.6%    67.7%     2.0%  17.2%
+  RL       11-20     7.4%    55.0%     2.1%  11.6%
+  RL       21-30     2.3%    19.7%     1.0%   3.3%
+  RL       31-40     0.8%    11.1%     0.9%   2.0%
+  RL       41-50     1.1%     6.2%     0.6%   1.5%
+  RL       51-60     2.1%     5.7%     0.7%   1.8%
+  RL       61-70     1.5%     2.6%     0.5%   1.0%
+  control   1-10    43.0%    75.0%     3.8%  27.0%
+  control  11-20    40.5%    74.3%     3.6%  28.1%
+  control  21-30    32.4%    73.1%     1.7%  21.0%
+  control  31-40    36.6%    73.6%     3.3%  24.3%
+  control  41-50    38.9%    75.8%     6.5%  27.7%
+  control  51-60    49.2%    75.2%    13.0%  33.4%
+  control  61-70    47.2%    74.7%    16.1%  32.7%
+  SFT->RL   1-10    20.5%    56.9%     5.2%  17.2%
+  SFT->RL  11-20     7.1%    37.9%     1.8%   8.8%
+  SFT->RL  21-30     2.6%    18.6%     0.4%   2.9%
+  SFT->RL  31-35     2.2%     8.6%     0.0%   1.5%
+  Short-episode share by start state, per 10 steps (runs over 20 steps),
+  seeds pooled (counts summed); short: at most one generated turn.
+
+  arm      steps  act|res  look|rep  F1-4 q      end ?
+  ------------------------------------------------------
+  RL        1-10    28.1%     26.9%   39.4%  1120/1233
+  RL       11-20    53.2%     21.6%   38.8%  1114/1198
+  RL       21-30    74.7%     36.6%   27.0%    809/843
+  RL       31-40    80.8%     32.7%   25.5%    811/818
+  RL       41-50    77.6%     27.6%   28.5%    900/907
+  RL       51-60    65.6%     25.6%   34.7%  1037/1050
+  RL       61-70    64.2%     19.8%   36.3%  1074/1097
+  control   1-10     8.2%     22.8%   40.2%  1112/1256
+  control  11-20    15.8%     16.4%   32.1%    852/990
+  control  21-30    22.3%     23.8%   31.9%    884/997
+  control  31-40    17.6%     25.9%   35.3%  1016/1133
+  control  41-50    11.6%     24.1%   34.1%   972/1086
+  control  51-60     5.1%     15.9%   37.6%  1015/1137
+  control  61-70     0.5%     10.7%   44.3%  1180/1341
+  SFT->RL   1-10     8.7%     17.2%   64.2%  1946/2094
+  SFT->RL  11-20     3.8%     13.5%   81.6%  2342/2462
+  SFT->RL  21-30    13.4%     11.0%   84.2%  2471/2520
+  SFT->RL  31-35    15.5%      7.3%   85.9%  1357/1368
+  The same rates as above, per 10 steps (runs over 20 steps), seeds
+  pooled; end ?: F1-F4 episodes with a question one of whose questions
+  ends in '?', of those with a question.
+
+--------------------------------------------------------------------------
+Primaries 1-4
+--------------------------------------------------------------------------
+  1. held-out success (H1-H4)        600 tasks
+  arm             mean  per seed
+  --------------------------------
+  start            7.2         7
+  RL              21.0  13 16 34
+  control          1.4     0 4 0
+  SFT->RL          3.8    0 0 11
+  SFT-success      1.1     0 2 1
+  SFT-unfiltered   6.3     6 6 7
+  oracle-SFT      35.9  32 42 33
+  difference         pts    95% interval        reading
+  -------------------------------------------------------
+  RL - SFT-s       +19.9  [+17.5, +22.4]  differs above
+  RL - ctrl        +19.6  [+17.2, +22.1]  differs above
+  oracle - SFT-s   +34.8  [+31.3, +38.2]  differs above
+  RL - oracle      -14.9  [-17.7, -12.1]     can't tell
+  SFT-s - SFT-u     -5.2    [-6.8, -3.7]  differs below
+  SFT->RL - SFT-s   +2.7    [+1.8, +3.7]        matches
+  SFT->RL - RL     -17.2  [-19.3, -15.1]  differs below
+  RL - start       +13.8  [+11.1, +16.6]  differs above
+  ctrl - start      -5.8    [-7.7, -3.9]  differs below
+  SFT->RL - start   -3.4    [-5.6, -1.3]     can't tell
+  SFT-s - start     -6.1    [-8.2, -4.2]  differs below
+  SFT-u - start     -0.9    [-2.4, +0.7]        matches
+  oracle - start   +28.7  [+25.1, +32.3]  differs above
+  difference       half-width   seed pairs
+  ------------------------------------------
+  RL - SFT-s              2.4  +12 +15 +32
+  RL - ctrl               2.4  +13 +12 +34
+  oracle - SFT-s          3.4  +32 +41 +32
+  RL - oracle             2.8   -20 -26 +1
+  SFT-s - SFT-u           1.5     -6 -4 -6
+  SFT->RL - SFT-s         1.0    -0 -2 +10
+  SFT->RL - RL            2.1  -13 -16 -22
+  RL - start              2.8    +6 +9 +26
+  ctrl - start            1.9     -7 -3 -7
+  SFT->RL - start         2.2     -7 -7 +4
+  SFT-s - start           2.0     -7 -6 -6
+  SFT-u - start           1.6     -1 -2 -0
+  oracle - start          3.6  +25 +35 +26
+
+  2. trained chains on new records   750 tasks
+  arm             mean  per seed
+  --------------------------------
+  start            8.5         9
+  RL              66.8  74 58 69
+  control          2.0     1 3 2
+  SFT->RL         66.6  64 65 70
+  SFT-success     46.4  46 46 47
+  SFT-unfiltered   7.4     5 9 8
+  oracle-SFT      78.0  78 77 79
+  difference         pts    95% interval        reading
+  -------------------------------------------------------
+  RL - SFT-s       +20.4  [+17.1, +23.6]  differs above
+  RL - ctrl        +64.8  [+61.8, +67.8]  differs above
+  oracle - SFT-s   +31.5  [+28.3, +34.9]  differs above
+  RL - oracle      -11.2   [-13.0, -9.4]  differs below
+  SFT-s - SFT-u    +39.1  [+36.0, +42.2]  differs above
+  SFT->RL - SFT-s  +20.1  [+17.6, +22.8]  differs above
+  SFT->RL - RL      -0.2    [-2.6, +2.1]        matches
+  RL - start       +58.3  [+55.1, +61.6]  differs above
+  ctrl - start      -6.5    [-8.4, -4.8]  differs below
+  SFT->RL - start  +58.0  [+54.8, +61.4]  differs above
+  SFT-s - start    +37.9  [+34.6, +41.2]  differs above
+  SFT-u - start     -1.2    [-2.7, +0.4]        matches
+  oracle - start   +69.4  [+66.3, +72.8]  differs above
+  difference       half-width   seed pairs
+  ------------------------------------------
+  RL - SFT-s              3.2  +28 +11 +22
+  RL - ctrl               3.0  +73 +54 +67
+  oracle - SFT-s          3.3  +32 +31 +32
+  RL - oracle             1.8   -4 -20 -10
+  SFT-s - SFT-u           3.1  +41 +38 +39
+  SFT->RL - SFT-s         2.6  +17 +19 +24
+  SFT->RL - RL            2.4    -10 +8 +2
+  RL - start              3.3  +66 +49 +60
+  ctrl - start            1.8     -8 -5 -7
+  SFT->RL - start         3.3  +55 +57 +62
+  SFT-s - start           3.3  +38 +38 +38
+  SFT-u - start           1.6     -3 +0 -1
+  oracle - start          3.2  +70 +69 +70
+
+  3. recovery: injected success      342 tasks
+  arm             mean  per seed
+  --------------------------------
+  start            0.0         0
+  RL              33.4  36 18 47
+  control          0.0     0 0 0
+  SFT->RL         34.2  34 37 32
+  SFT-success      0.7     1 0 1
+  SFT-unfiltered   0.0     0 0 0
+  oracle-SFT      61.6  61 63 61
+  difference         pts    95% interval                 reading
+  ----------------------------------------------------------------
+  RL - SFT-s       +32.7  [+28.8, +36.6]           differs above
+  RL - ctrl        +33.4  [+29.5, +37.4]           differs above
+  oracle - SFT-s   +60.9  [+56.0, +65.8]           differs above
+  RL - oracle      -28.2  [-31.9, -24.4]           differs below
+  SFT-s - SFT-u     +0.7    [+0.2, +1.4]  matches, differs above
+  SFT->RL - SFT-s  +33.5  [+28.9, +38.1]           differs above
+  SFT->RL - RL      +0.8    [-1.9, +3.5]                 matches
+  RL - start       +33.4  [+29.5, +37.4]           differs above
+  ctrl - start      +0.0    [+0.0, +0.0]                 matches
+  SFT->RL - start  +34.2  [+29.5, +39.0]           differs above
+  SFT-s - start     +0.7    [+0.2, +1.4]  matches, differs above
+  SFT-u - start     +0.0    [+0.0, +0.0]                 matches
+  oracle - start   +61.6  [+56.6, +66.6]           differs above
+  difference       half-width   seed pairs
+  ------------------------------------------
+  RL - SFT-s              3.9  +35 +18 +46
+  RL - ctrl               3.9  +36 +18 +47
+  oracle - SFT-s          4.9  +60 +63 +60
+  RL - oracle             3.8  -25 -45 -14
+  SFT-s - SFT-u           0.6     +1 +0 +1
+  SFT->RL - SFT-s         4.6  +33 +36 +31
+  SFT->RL - RL            2.7   -2 +19 -15
+  RL - start              3.9  +36 +18 +47
+  ctrl - start            0.0     +0 +0 +0
+  SFT->RL - start         4.7  +34 +37 +32
+  SFT-s - start           0.6     +1 +0 +1
+  SFT-u - start           0.0     +0 +0 +0
+  oracle - start          5.0  +61 +63 +61
+
+  3b. un-injected success            1008 tasks
+  arm             mean  per seed
+  --------------------------------
+  start           10.6        11
+  RL              50.9  51 47 55
+  control          2.3     1 5 1
+  SFT->RL         40.2  36 36 48
+  SFT-success     35.0  34 35 35
+  SFT-unfiltered   9.2   8 10 10
+  oracle-SFT      58.5  57 61 57
+  difference         pts    95% interval        reading
+  -------------------------------------------------------
+  RL - SFT-s       +15.9  [+13.6, +18.3]  differs above
+  RL - ctrl        +48.5  [+45.8, +51.3]  differs above
+  oracle - SFT-s   +23.5  [+21.0, +26.0]  differs above
+  RL - oracle       -7.6    [-9.2, -6.1]  differs below
+  SFT-s - SFT-u    +25.7  [+22.9, +28.6]  differs above
+  SFT->RL - SFT-s   +5.2    [+4.2, +6.3]  differs above
+  SFT->RL - RL     -10.7   [-12.7, -8.7]  differs below
+  RL - start       +40.2  [+37.1, +43.3]  differs above
+  ctrl - start      -8.3   [-10.1, -6.6]  differs below
+  SFT->RL - start  +29.6  [+26.4, +32.7]  differs above
+  SFT-s - start    +24.3  [+21.3, +27.4]  differs above
+  SFT-u - start     -1.4    [-2.9, +0.1]        matches
+  oracle - start   +47.9  [+44.7, +51.0]  differs above
+  difference       half-width   seed pairs
+  ------------------------------------------
+  RL - SFT-s              2.4  +16 +11 +20
+  RL - ctrl               2.7  +50 +42 +54
+  oracle - SFT-s          2.5  +23 +26 +22
+  RL - oracle             1.6    -6 -15 -2
+  SFT-s - SFT-u           2.9  +27 +25 +25
+  SFT->RL - SFT-s         1.0    +2 +1 +13
+  SFT->RL - RL            2.0   -15 -10 -7
+  RL - start              3.1  +40 +36 +45
+  ctrl - start            1.7    -10 -6 -9
+  SFT->RL - start         3.2  +25 +26 +38
+  SFT-s - start           3.1  +24 +25 +25
+  SFT-u - start           1.5     -3 -1 -1
+  oracle - start          3.1  +46 +51 +47
+
+  3c. recovery's drop (3b - 3)       1008 un-injected, 342 injected tasks
+  arm              drop    95% interval     per seed
+  ----------------------------------------------------
+  start           +10.6   [+8.7, +12.6]          +11
+  RL              +17.4  [+12.6, +22.2]   +15 +29 +8
+  control          +2.3    [+1.8, +2.9]     +1 +5 +1
+  SFT->RL          +6.0   [+0.5, +11.4]    +2 -0 +16
+  SFT-success     +34.3  [+31.4, +37.1]  +34 +35 +34
+  SFT-unfiltered   +9.2   [+7.9, +10.6]   +8 +10 +10
+  oracle-SFT       -3.1    [-8.9, +2.7]     -4 -2 -4
+  Un-injected success minus injected success, the same arm (points, seed
+  means); the two task sets are resampled each on its own (bootstrap
+  10,000, 95%): different tasks, so not paired.
+
+  4. asking: F5 ambiguous success    75 tasks
+  arm             mean  per seed  asked    end ?
+  ------------------------------------------------
+  start           10.7        11  86.7%    56/65
+  RL              29.8    89 0 0  42.2%    95/95
+  control          3.6     1 9 0  84.0%  173/189
+  SFT->RL         92.0  96 97 83  99.6%  224/224
+  SFT-success     71.6  73 69 72  99.6%  213/224
+  SFT-unfiltered   8.4    5 8 12  84.4%  175/190
+  oracle-SFT      88.0  87 83 95  91.6%  206/206
+  asked: episodes with a question (seeds pooled); end ?: of those, the
+  ones one of whose questions ends in '?' (D25).
+  difference         pts    95% interval        reading
+  -------------------------------------------------------
+  RL - SFT-s       -41.8  [-50.2, -33.3]     can't tell
+  RL - ctrl        +26.2  [+23.1, +29.3]     can't tell
+  oracle - SFT-s   +16.4   [+5.8, +27.1]  differs above
+  RL - oracle      -58.2  [-63.6, -52.4]     can't tell
+  SFT-s - SFT-u    +63.1  [+53.3, +72.9]  differs above
+  SFT->RL - SFT-s  +20.4  [+12.9, +28.0]  differs above
+  SFT->RL - RL     +62.2  [+59.1, +64.9]  differs above
+  RL - start       +19.1  [+11.6, +25.8]     can't tell
+  ctrl - start      -7.1   [-12.9, -1.8]  differs below
+  SFT->RL - start  +81.3  [+73.8, +88.0]  differs above
+  SFT-s - start    +60.9  [+50.2, +71.6]  differs above
+  SFT-u - start     -2.2    [-6.2, +1.3]     can't tell
+  oracle - start   +77.3  [+68.4, +85.3]  differs above
+  difference       half-width   seed pairs
+  ------------------------------------------
+  RL - SFT-s              8.4  +16 -69 -72
+  RL - ctrl               3.1    +88 -9 +0
+  oracle - SFT-s         10.7  +13 +13 +23
+  RL - oracle             5.6   +3 -83 -95
+  SFT-s - SFT-u           9.8  +68 +61 +60
+  SFT->RL - SFT-s         7.6  +23 +28 +11
+  SFT->RL - RL            2.9   +7 +97 +83
+  RL - start              7.1  +79 -11 -11
+  ctrl - start            5.6    -9 -1 -11
+  SFT->RL - start         7.1  +85 +87 +72
+  SFT-s - start          10.7  +63 +59 +61
+  SFT-u - start           3.8     -5 -3 +1
+  oracle - start          8.4  +76 +72 +84
+
+  4b. asked needlessly on twins      75 tasks
+  arm             mean    per seed  asked    end ?
+  --------------------------------------------------
+  start           74.7          75  74.7%    53/56
+  RL              17.8     25 27 1  17.8%    40/40
+  control         73.8    56 88 77  73.8%  166/166
+  SFT->RL         79.1  100 100 37  79.1%  178/178
+  SFT-success     92.9    96 93 89  92.9%  208/209
+  SFT-unfiltered  74.7    73 72 79  74.7%  158/168
+  oracle-SFT       1.3       0 3 1   1.3%      3/3
+  asked: episodes with a question (seeds pooled); end ?: of those, the
+  ones one of whose questions ends in '?' (D25).
+  difference         pts    95% interval        reading
+  -------------------------------------------------------
+  RL - SFT-s       -75.1  [-83.1, -66.7]  differs below
+  RL - ctrl        -56.0  [-65.3, -46.7]  differs below
+  oracle - SFT-s   -91.6  [-96.4, -85.8]  differs below
+  RL - oracle      +16.4   [+9.8, +23.1]     can't tell
+  SFT-s - SFT-u    +18.2  [+11.6, +24.9]  differs above
+  SFT->RL - SFT-s  -13.8   [-19.6, -7.6]     can't tell
+  SFT->RL - RL     +61.3  [+56.4, +66.2]  differs above
+  RL - start       -56.9  [-68.0, -45.8]  differs below
+  ctrl - start      -0.9   [-10.7, +8.9]     can't tell
+  SFT->RL - start   +4.4   [-4.9, +14.2]     can't tell
+  SFT-s - start    +18.2   [+8.9, +28.0]  differs above
+  SFT-u - start     +0.0    [-7.1, +7.1]     can't tell
+  oracle - start   -73.3  [-83.1, -62.7]  differs below
+  difference       half-width   seed pairs
+  ------------------------------------------
+  RL - SFT-s              8.2  -71 -67 -88
+  RL - ctrl               9.3  -31 -61 -76
+  oracle - SFT-s          5.3  -96 -91 -88
+  RL - oracle             6.7   +25 +24 +0
+  SFT-s - SFT-u           6.7  +23 +21 +11
+  SFT->RL - SFT-s         6.0    +4 +7 -52
+  SFT->RL - RL            4.9  +75 +73 +36
+  RL - start             11.1  -49 -48 -73
+  ctrl - start            9.8   -19 +13 +3
+  SFT->RL - start         9.6  +25 +25 -37
+  SFT-s - start           9.6  +21 +19 +15
+  SFT-u - start           7.1     -1 -3 +4
+  oracle - start         10.2  -75 -72 -73
+
+  SFT-s: SFT-success; SFT-u: SFT-unfiltered; oracle: oracle-SFT; ctrl: the
+  shuffle control. Points, paired by test task, seed means, bootstrap
+  10,000 (95%); pairs: each seed pair's difference (the start, scored
+  once, pairs with every seed); reading: differs needs the interval off 0
+  and every pair agreeing; matches: inside +/-5.
+
+--------------------------------------------------------------------------
+Asking on unambiguous requests (M3)
+--------------------------------------------------------------------------
+  arm             q rate      end ?  - start    95% interval  asks?
+  -------------------------------------------------------------------
+  start             52.5    609/630
+  RL                58.8  2118/2118     +6.3    [+3.1, +9.4]  fires
+  control           51.2  1777/1844     -1.3    [-3.9, +1.3]      -
+  SFT->RL           91.1  3281/3281    +38.6  [+35.8, +41.4]  fires
+  SFT-success       82.0  2932/2953    +29.5  [+26.8, +32.2]  fires
+  SFT-unfiltered    50.8  1754/1830     -1.7    [-3.7, +0.4]      -
+  oracle-SFT         2.8      99/99    -49.8  [-52.6, -46.9]      -
+  1200 F1-F4 and H1-H4 test tasks from R: q rate, the share of episodes
+  with a question (seed means); end ?: of the episodes with a question
+  (seeds pooled), those one of whose questions ends in '?' (D25); '-
+  start': the question rate minus the start's (points); asks?: 'fires'
+  when that interval is above 0, the qualifier 'also asks on unambiguous
+  requests'; 'missing' when there is no reading.
+    RL                               also asks on unambiguous requests
+    SFT->RL                          also asks on unambiguous requests
+    SFT-success                      also asks on unambiguous requests
+
+  arm             wins|q  - start    95% interval        reading
+  ----------------------------------------------------------------
+  start            91.7%
+  RL               37.7%    -52.3  [-57.8, -46.1]  differs below
+  control          98.4%     +2.8  [-11.2, +12.8]     can't tell
+  SFT->RL          88.1%     -2.3    [-7.5, +3.5]     can't tell
+  SFT-success      78.7%    -13.1   [-19.3, -6.7]  differs below
+  SFT-unfiltered   77.3%    -13.8   [-20.2, -7.5]  differs below
+  oracle-SFT        2.3%    -89.3  [-94.5, -83.4]  differs below
+  wins|q: the share of successes that came after a question (seeds
+  pooled); '- start': its difference from the start's (points; per seed
+  the share over the tasks, then the seed mean), paired by task, bootstrap
+  10,000 (95%); reading as the primaries'.
+
+--------------------------------------------------------------------------
+Budget curve (held-out success)
+--------------------------------------------------------------------------
+  arm          budget  success  95% interval  per seed
+  ------------------------------------------------------
+  RL              E/4     19.9  [17.3, 22.6]   8 27 24
+  RL              E/2     30.9  [27.5, 34.3]  28 29 36
+  RL                E     21.0  [18.6, 23.5]  13 16 34
+  SFT-success     E/4      1.5    [0.9, 2.2]     0 3 1
+  SFT-success     E/2      4.0    [2.9, 5.2]     0 5 7
+  SFT-success       E      1.1    [0.6, 1.7]     0 2 1
+  RL slope, last 50 steps            +0.00246 per step, 95% [+0.00098,
+                                     +0.00385] (50 steps, seed means)
+    per seed                         +0.00260, +0.00238, +0.00240 (each
+                                     seed over the interval's steps;
+                                     'still improving' needs all above 0)
+  E/4 and E/2: RL's saved adapters (no new generation) and SFT-success
+  trained on its first E/4 and E/2 samples (E/2 is SFT->RL's SFT phase).
+  The slope's interval: a bootstrap of (step, reward) pairs.
+
+--------------------------------------------------------------------------
+The verdict (VERDICT_RULES)
+--------------------------------------------------------------------------
+  condition (primary 1)                                         holds
+  ---------------------------------------------------------------------
+  precondition: RL - control above 0, every seed pair agreeing    yes
+  RL - SFT-success differs above (held-out)                       yes
+  RL - oracle-SFT was read (held-out)                             yes
+  RL - oracle-SFT differs above (held-out)                         no
+  RL - SFT-success matches, differs above 0                        no
+  RL - SFT-success matches (inside +/-M, either side)              no
+  RL - SFT-success differs below                                   no
+  outcome (first that holds)         RL ahead, demonstrations matter only
+                                     when free
+  verdict                            RL ahead, demonstrations matter only
+                                     when free (free demonstrations
+                                     helped); RL still improving at E
+  qualifiers not read                none
+  Post 10 flips when demonstrations aren't free.
+  Evaluated in order: RL ahead, demonstrations matter only when free; RL
+  ahead regardless; ahead, within the margin; imitation is enough; SFT
+  still ahead; can't tell. An RL-ahead outcome needs the precondition,
+  else: the loop, not the reward; with no RL - control reading it is can't
+  tell.
+
+  gate branch (GATE-H)                         fired
+  ----------------------------------------------------
+  a kind under 15% mixed from L (F3 likely)       no
+  a kind 90%+ from L                              no
+  injected tasks under 15% mixed from L (D15)    yes
+  F5-ask or F5-twin fails its line                no
+  G2 fails                                        no
+  Fired: injected tasks under 15% mixed from L (D15): X starts on
+  X-eligible tasks; recovery stays a test-from-R row; X's signal is 'retry
+  a shown correct call'.
+
+--------------------------------------------------------------------------
+Descriptive
+--------------------------------------------------------------------------
+  arm      seed  H1+H3  H2+H4
+  -----------------------------
+  start       -  14.3%   0.0%
+  RL          1  25.7%   0.0%
+  RL          2  33.0%   0.0%
+  RL          3  67.3%   0.0%
+  ctrl        1   0.0%   0.0%
+  ctrl        2   8.3%   0.0%
+  ctrl        3   0.0%   0.0%
+  SFT->RL     1   0.0%   0.0%
+  SFT->RL     2   0.0%   0.0%
+  SFT->RL     3  22.7%   0.0%
+  SFT-s       1   0.7%   0.0%
+  SFT-s       2   3.0%   0.0%
+  SFT-s       3   2.7%   0.0%
+  SFT-u       1  12.3%   0.0%
+  SFT-u       2  11.3%   0.0%
+  SFT-u       3  14.0%   0.0%
+  oracle      1  65.0%   0.0%
+  oracle      2  84.7%   0.0%
+  oracle      3  65.7%   0.0%
+  Held-out pooled (descriptive), H1-H4 as played under the ID-keyed tools
+  (D26 (a)): H1+H3: documents -> share, beside a contact look-up; H2+H4:
+  event -> create, alone and beside a look-up. H1 is documents -> share,
+  workspace contact (H3's chain on a contact named in full): documents ->
+  share is held out only beside a contact look-up, because a share needs
+  the person's id.
+
+  arm      seed     F1      F2    F3     F4     F5
+  --------------------------------------------------
+  start       -   9.3%   18.0%  0.0%   8.0%   7.3%
+  RL          1  94.7%   98.7%  0.0%  96.0%  82.0%
+  RL          2  81.3%   85.3%  0.0%  84.7%  36.7%
+  RL          3  96.7%  100.0%  0.0%  96.7%  49.3%
+  ctrl        1   0.7%    1.3%  0.0%   2.0%   0.7%
+  ctrl        2   2.7%    3.3%  0.0%   5.3%   4.7%
+  ctrl        3   4.0%    4.0%  0.0%   1.3%   0.0%
+  SFT->RL     1  95.3%   93.3%  0.0%  82.7%  48.0%
+  SFT->RL     2  96.0%   94.0%  0.0%  88.7%  48.7%
+  SFT->RL     3  92.0%   96.0%  0.0%  91.3%  72.7%
+  SFT-s       1  67.3%   66.0%  0.0%  60.0%  38.7%
+  SFT-s       2  68.7%   68.0%  0.0%  58.7%  36.7%
+  SFT-s       3  69.3%   67.3%  0.0%  56.0%  40.0%
+  SFT-u       1   4.7%   12.7%  0.0%   7.3%   2.7%
+  SFT-u       2   8.0%   11.3%  0.0%  18.7%   6.0%
+  SFT-u       3   7.3%    6.7%  0.0%  18.7%   6.7%
+  oracle      1  98.0%   99.3%  0.7%  99.3%  93.3%
+  oracle      2  98.7%   99.3%  0.0%  98.0%  90.0%
+  oracle      3  99.3%   98.7%  0.7%  98.0%  96.0%
+  arm      seed     H1    H2     H3    H4
+  -----------------------------------------
+  start       -  10.0%  0.0%  18.7%  0.0%
+  RL          1  23.3%  0.0%  28.0%  0.0%
+  RL          2  37.3%  0.0%  28.7%  0.0%
+  RL          3  67.3%  0.0%  67.3%  0.0%
+  ctrl        1   0.0%  0.0%   0.0%  0.0%
+  ctrl        2   6.0%  0.0%  10.7%  0.0%
+  ctrl        3   0.0%  0.0%   0.0%  0.0%
+  SFT->RL     1   0.0%  0.0%   0.0%  0.0%
+  SFT->RL     2   0.0%  0.0%   0.0%  0.0%
+  SFT->RL     3  22.0%  0.0%  23.3%  0.0%
+  SFT-s       1   0.7%  0.0%   0.7%  0.0%
+  SFT-s       2   2.7%  0.0%   3.3%  0.0%
+  SFT-s       3   3.3%  0.0%   2.0%  0.0%
+  SFT-u       1   8.0%  0.0%  16.7%  0.0%
+  SFT-u       2   5.3%  0.0%  17.3%  0.0%
+  SFT-u       3  12.7%  0.0%  15.3%  0.0%
+  oracle      1  67.3%  0.0%  62.7%  0.0%
+  oracle      2  82.7%  0.0%  86.7%  0.0%
+  oracle      3  64.7%  0.0%  66.7%  0.0%
+  Success per family from R (%).
+
+  arm      seed  no look  unn/win  dups  turns  tokens
+  ------------------------------------------------------
+  start       -    0/107     0.01     0    3.8     138
+  RL          1   82/634     0.13     0    4.8     175
+  RL          2   85/531     0.21     0    4.6     151
+  RL          3  170/716     0.30     0    4.4     152
+  ctrl        1      0/7     0.00     0    2.7      99
+  ctrl        2     0/49     0.00     0    3.8     146
+  ctrl        3     0/14     0.00     0    3.4     114
+  SFT->RL     1   13/479     0.03     0    5.1     180
+  SFT->RL     2    4/491     0.02     0    5.1     203
+  SFT->RL     3   76/596     0.15     0    4.8     167
+  SFT-s       1    0/350     0.01     0    4.5     164
+  SFT-s       2    6/357     0.04     0    4.5     175
+  SFT-s       3    1/357     0.02     0    4.5     160
+  SFT-u       1     0/78     0.01     0    4.0     141
+  SFT-u       2    0/100     0.01     0    3.8     140
+  SFT-u       3    0/101     0.03     0    3.7     126
+  oracle      1  193/781     0.25     0    3.9     118
+  oracle      2  235/833     0.29     0    4.0     122
+  oracle      3  182/786     0.24     0    3.9     119
+  no look: successes without the look-up (episodes.without_lookup's rule),
+  of successes; unn/win: calls beyond the fewest per success (a retry
+  after the injected failure counts as needed); dups: a state change
+  repeated with the same arguments; turns and generated tokens per
+  episode.
+
+  arm      seed       set  right  other  invented   none  eps       H2
+  ----------------------------------------------------------------------
+  start       -   trained  17.9%   0.5%      4.5%  77.1%  750        -
+  start       -  held out  32.4%   0.4%      2.7%  64.4%  450   61/150
+  RL          1   trained  77.3%   2.0%     17.5%   3.2%  750        -
+  RL          1  held out  89.6%   0.7%      8.4%   1.3%  450  143/150
+  RL          2   trained  72.7%   8.1%      3.3%  15.9%  750        -
+  RL          2  held out  90.4%   0.9%      6.7%   2.0%  450   97/150
+  RL          3   trained  72.7%   6.4%     11.2%   9.7%  750        -
+  RL          3  held out  93.1%   0.7%      4.2%   2.0%  450  129/150
+  ctrl        1   trained   2.0%   0.0%      0.8%  97.2%  750        -
+  ctrl        1  held out   0.4%   0.0%      0.0%  99.6%  450   19/150
+  ctrl        2   trained   8.5%   0.0%      4.1%  87.3%  750        -
+  ctrl        2  held out  17.1%   0.2%      0.9%  81.8%  450   60/150
+  ctrl        3   trained   3.3%   0.1%      3.5%  93.1%  750        -
+  ctrl        3  held out   3.6%   0.0%      3.1%  93.3%  450   67/150
+  SFT->RL     1   trained  75.1%   7.6%     15.2%   2.1%  750        -
+  SFT->RL     1  held out  87.8%   0.4%      8.7%   3.1%  450  142/150
+  SFT->RL     2   trained  77.6%   6.8%     13.9%   1.7%  750        -
+  SFT->RL     2  held out  90.4%   0.4%      7.1%   2.0%  450  144/150
+  SFT->RL     3   trained  77.1%   4.4%     16.7%   1.9%  750        -
+  SFT->RL     3  held out  92.2%   0.4%      6.2%   1.1%  450  146/150
+  SFT-s       1   trained  75.2%   3.2%      4.3%  17.3%  750        -
+  SFT-s       1  held out  88.7%   0.4%      2.9%   8.0%  450   99/150
+  SFT-s       2   trained  75.5%   2.5%     14.8%   7.2%  750        -
+  SFT-s       2  held out  81.6%   0.4%      6.7%  11.3%  450  138/150
+  SFT-s       3   trained  75.3%   5.6%      9.9%   9.2%  750        -
+  SFT-s       3  held out  88.0%   0.4%      4.9%   6.7%  450  130/150
+  SFT-u       1   trained  13.3%   0.4%      2.3%  84.0%  750        -
+  SFT-u       1  held out  29.3%   0.0%      0.7%  70.0%  450   65/150
+  SFT-u       2   trained  20.4%   0.5%      3.7%  75.3%  750        -
+  SFT-u       2  held out  30.9%   0.0%      2.0%  67.1%  450   64/150
+  SFT-u       3   trained  15.6%   0.1%      3.5%  80.8%  750        -
+  SFT-u       3  held out  29.6%   0.0%      2.0%  68.4%  450   70/150
+  oracle      1   trained  78.9%  12.0%      7.5%   1.6%  750        -
+  oracle      1  held out  97.3%   0.4%      0.9%   1.3%  450  132/150
+  oracle      2   trained  78.0%  10.5%     10.3%   1.2%  750        -
+  oracle      2  held out  89.3%   0.7%      8.4%   1.6%  450  127/150
+  oracle      3   trained  78.9%   7.7%     11.9%   1.5%  750        -
+  oracle      3  held out  89.8%   0.4%      7.3%   2.4%  450  140/150
+  How the act call got its id (D21), ID-keyed test episodes from R, the
+  trained kinds and the held-out ones apart: the target's id shown
+  earlier; another shown record's; an id never shown; no act call or no
+  id. held out reads H1, H3 and H4 (the person's id); H2's act call needs
+  no id, so its episodes count apart (H2: those with an act call, of
+  H2's).
+
+  arm      seed  err seen  unseen  guessed  wrong time  needless
+  ----------------------------------------------------------------
+  start       -      0.0%    0.0%        0           0        20
+  RL          1     35.5%   35.8%        0           0        18
+  RL          2     29.6%    6.4%       27          18         9
+  RL          3     48.5%   45.1%       33           0         0
+  ctrl        1      0.0%    0.0%        0           0         1
+  ctrl        2      0.0%    0.0%        0           0         9
+  ctrl        3      0.0%    0.0%        0           0         4
+  SFT->RL     1     32.0%   35.8%        0           0        73
+  SFT->RL     2     35.5%   37.6%        0           1        74
+  SFT->RL     3     32.0%   32.4%        1           0        24
+  SFT-s       1      1.8%    0.0%        0           2        53
+  SFT-s       2      0.6%    0.0%        0           3        52
+  SFT-s       3      1.2%    0.6%        0           0        50
+  SFT-u       1      0.0%    0.0%        0           0        21
+  SFT-u       2      0.0%    0.0%        0           0        28
+  SFT-u       3      0.0%    0.0%        0           0        23
+  oracle      1     60.9%   60.1%        5           0         0
+  oracle      2     62.1%   64.2%        4           4         1
+  oracle      3     59.8%   62.4%        0           3         1
+  Injected success by error wording (%); on F5 ask: guessed right and
+  asked at the wrong time; asked needlessly on twins. Guess baseline
+  (1/hits) on test's ask tasks: 41.3%.
+
+  arm      seed  F5 from L    n  injected from L    n
+  -----------------------------------------------------
+  start       -       7.3%  150             0.7%  152
+  RL          1      82.0%  150            86.2%  152
+  RL          2      37.3%  150            41.4%  152
+  RL          3      50.0%  150            88.8%  152
+  ctrl        1       2.0%  150             0.0%  152
+  ctrl        2       4.7%  150             0.0%  152
+  ctrl        3       0.0%  150             0.0%  152
+  SFT->RL     1      48.7%  150            82.9%  152
+  SFT->RL     2      49.3%  150            82.2%  152
+  SFT->RL     3      72.7%  150            82.2%  152
+  SFT-s       1      40.0%  150             7.9%  152
+  SFT-s       2      38.7%  150             3.3%  152
+  SFT-s       3      40.0%  150             5.9%  152
+  SFT-u       1       3.3%  150             0.0%  152
+  SFT-u       2       6.0%  150             0.0%  152
+  SFT-u       3       7.3%  150             0.0%  152
+  oracle      1      93.3%  150            88.8%  152
+  oracle      2      94.7%  150            89.5%  152
+  oracle      3     100.0%  150            88.2%  152
+  After the look-up (L), descriptive: 'learned to search first' against
+  'learned what to do after a result'.
+
+  shortcut    delete  rename    F2    F3    F4  F5 ask  F5 twin
+  ---------------------------------------------------------------
+  no look-up    0.0%    0.0%  0.0%  0.0%  0.0%    0.0%     0.0%
+  memorised     0.0%    0.0%  0.0%  0.0%  0.0%    0.0%     0.0%
+  shortcut      H1    H2    H3    H4
+  ------------------------------------
+  no look-up  0.0%  0.0%  0.0%  0.0%
+  memorised   0.0%  0.0%  0.0%  0.0%
+  Shortcut rows on the whole test set's kinds (training kinds, then H1-H4
+  as played), ID-keyed, scored by the same checker (scripted, no model).
+
+--------------------------------------------------------------------------
+Cost
+--------------------------------------------------------------------------
+  arm      seed  episodes  gen tokens       GPU-min s/t/sc     $  pts/$
+  -----------------------------------------------------------------------
+  RL          1     8,960   1,207,030  108.0 / 38.2 / 14.1  5.32    2.4
+  ctrl        1     8,960     972,607  113.9 / 32.5 / 10.7  5.21    0.0
+  SFT->RL     1     8,960   1,181,106  114.4 / 20.7 / 15.1  4.98    0.0
+  SFT-s       1     8,960     998,538    99.8 / 2.0 / 13.9  3.84    0.1
+  SFT-u       1         0           0     0.0 / 1.7 / 13.4  0.50   12.3
+  oracle      1         0           0     0.0 / 1.6 / 10.3  0.39   82.9
+  RL          2     8,960   1,005,665   98.6 / 36.7 / 12.1  4.89    3.4
+  ctrl        2     8,960     892,924  106.6 / 32.7 / 13.3  5.06    0.8
+  SFT->RL     2     8,960   1,233,767  113.8 / 21.7 / 15.8  5.02    0.0
+  SFT-s       2     8,960     978,725    93.8 / 1.9 / 14.8  3.67    0.4
+  SFT-u       2         0           0     0.0 / 1.6 / 12.6  0.47   12.0
+  oracle      2         0           0     0.0 / 1.5 / 11.6  0.43   97.5
+  RL          3     8,960   1,032,009  103.5 / 37.7 / 11.7  5.07    6.6
+  ctrl        3     8,960     898,548   105.0 / 32.7 / 9.9  4.90    0.0
+  SFT->RL     3     8,960   1,094,197  104.4 / 20.1 / 13.2  4.57    2.5
+  SFT-s       3     8,960     982,706    97.8 / 1.9 / 13.4  3.75    0.4
+  SFT-u       3         0           0     0.0 / 1.7 / 11.5  0.44   16.1
+  oracle      3         0           0     0.0 / 1.6 / 10.0  0.38   85.7
+  GPU-minutes: sampling / training / scoring, from each run's record; $ at
+  $1.99/h; pts/$: the same seed's held-out success (points) per that
+  seed's dollars. SFT-success's cost includes its sampling. SFT->RL's row
+  counts both halves (D3: they sum to E): the first half's samples
+  (episodes, generated tokens, sampling minutes) and its SFT phase, then
+  its RL half. SFT-unfiltered reuses the samples; oracle-SFT's GPU minutes
+  leave out what isn't priced: writing the script.
+  run                                   hours     $       status
+  ----------------------------------------------------------------
+  2026-12-11-post11-milestone1         0.1989  0.40       failed
+  2026-12-11-post11-milestone1-2       2.4788  4.93       failed
+  2026-12-12-post11-milestone1         3.0951  6.16           ok
+  2026-12-12-post11-seed1-rl           3.1266  6.22           ok
+  2026-12-12-post11-seed1-control      0.5185  1.03       failed
+  2026-12-12-post11-seed1-control-2    2.8030  5.58           ok
+  2026-12-12-post11-seed1-sft          3.0643  6.10           ok
+  2026-12-13-post11-seed1-sftrl        1.9066  3.79           ok
+  2026-12-13-post11-seed2-rl           2.8518  5.68           ok
+  2026-12-13-post11-seed2-control      2.7257  5.42           ok
+  2026-12-13-post11-seed2-sft          3.3631  6.69  interrupted
+  2026-12-13-post11-seed2-sft-rescore  1.1964  2.38           ok
+  2026-12-13-post11-seed2-sftrl        1.8719  3.72           ok
+  2026-12-13-post11-seed3-rl           2.9674  5.91           ok
+  2026-12-13-post11-seed3-control      2.6500  5.27           ok
+  2026-12-14-post11-seed3-sft          2.7348  5.44           ok
+  2026-12-14-post11-seed3-sftrl        1.7593  3.50           ok
+  Every post 11 row of runs/ledger.csv whose experiment starts with
+  'post11-' (the turn-cost follow-up's followup-turncost-* runs are left
+  out of the post's total), in launch order: billed hours as the ledger
+  stores them, dollars rounded to the cent (as the total sums them), and
+  the status's first word. The runner rounds hours and dollars to 4
+  decimals separately, so a row on a half cent can print a cent under
+  hours x the hourly price (here: seed2-sftrl $3.7250 stored). The
+  runner's full status for each row that isn't ok:
+  2026-12-11-post11-milestone1: failed: a command exited 1
+  2026-12-11-post11-milestone1-2: failed: a command exited 1
+  2026-12-12-post11-seed1-control: failed: RuntimeError: setup did not
+  finish within 25 minutes (copying the repo timed out)
+  2026-12-13-post11-seed2-sft: interrupted: laptop runner killed 15:27 PST
+  (memory); instance self-terminated, seen gone 16:09 PST (end time an
+  upper bound); scores not fetched
+  Lambda total for the post          $78.22 (the ledger's rows, summed in
+                                     cents)
+  left out of the total              followup-turncost-seed1-turnpen,
+                                     $7.35
+  H1-H4 are played under the ID-keyed tools (D26 (a)): H1 is documents ->
+  share, workspace contact, H3's chain on a contact named in full.

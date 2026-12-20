@@ -1,0 +1,732 @@
+==========================================================================
+tinytools ep-report (Milestone 1)
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Settings
+--------------------------------------------------------------------------
+  arm             seed  episodes  steps      lr  epochs
+  -------------------------------------------------------
+  RL                 1     2,560     20   3e-05       -
+  control            1     2,560     20   3e-05       -
+  SFT->RL            1       384      3   3e-05       -
+  samples            1   missing      -       -       -
+  M1 mini SFT        1   91 rows      6  0.0002       1
+  SFT-unfiltered     1   missing
+  oracle-SFT         1   missing
+  episodes: tries in the environment (E for RL, the control and the
+  samples; SFT->RL's RL half E/2); an SFT arm's rows and optimiser steps
+  instead.
+  M1 mini SFT                        Milestone 1 mini SFT (gate-set wins,
+                                     not an arm)
+  Milestone 1 has no SFT-success arm: its 'success' run is the mini SFT
+  item (4) trains on the start's gate-set successes (the epochs pick).
+  Every row below that names it reads that run, never SFT-success.
+
+  seed  schedule sha   same in all  gate tasks  SFT gate  step 1 = RL's
+  -----------------------------------------------------------------------
+  1     f57661e45fb4  yes, by step           0        91              -
+  D20: RL, the control, the samples and SFT->RL read one schedule per
+  seed; the gate set is in none (gate tasks: in the runs' schedules; SFT
+  gate: gate tasks among the SFT arms' training rows, every budget,
+  'unrecorded' for a run that kept no row ids); the samples' step-1
+  episodes equal RL's (the start with a fresh LoRA is the start). Same in
+  all: 'yes, by step' when the runs ran different numbers of steps of the
+  seed's schedule (their digests differ) and every step two runs share
+  holds the same pairs: quick and Milestone 1 runs only. M1 mini SFT
+  trains on gate tasks by design (not an arm).
+
+  arm          seed  oracle turns  of turns  share  masked
+  ----------------------------------------------------------
+  RL              1          1640      9759  16.8%   84.1%
+  control         1          1640      7546  21.7%   87.6%
+  SFT->RL         1           216      1426  15.1%   85.4%
+  M1 mini SFT     1            60       377  15.9%   83.5%
+  Oracle turns used as context (B1): prefilled L and X turns in the arm's
+  training episodes, of all its assistant turns (prefilled included);
+  masked: the share of tokens that get no loss (prompt, tool results, user
+  replies, prefilled turns).
+
+--------------------------------------------------------------------------
+Schedule
+--------------------------------------------------------------------------
+  arm      seed  start  per step  overall
+  -----------------------------------------
+  RL          1      L    19-56%    40.9%
+  RL          1      X     0-25%    11.6%
+  RL          1      R    31-75%    47.5%
+  control     1      L    19-56%    40.9%
+  control     1      X     0-25%    11.6%
+  control     1      R    31-75%    47.5%
+  SFT->RL     1      L    38-56%    43.8%
+  SFT->RL     1      X     0-12%     6.2%
+  SFT->RL     1      R    38-62%    50.0%
+  Realised start-state share of a step's groups: its range over the steps
+  and over the run (D14 (a): L with probability 1/2; X replaces L on
+  X-eligible tasks, D15).
+
+  arm      seed  family   L   X   R
+  -----------------------------------
+  RL          1      F1  29   9  27
+  RL          1      F2  27  11  33
+  RL          1      F3  25   7  31
+  RL          1      F4  19   5  27
+  RL          1      F5  31   5  34
+  control     1      F1  29   9  27
+  control     1      F2  27  11  33
+  control     1      F3  25   7  31
+  control     1      F4  19   5  27
+  control     1      F5  31   5  34
+  SFT->RL     1      F1   7   1   4
+  SFT->RL     1      F2   4   0   5
+  SFT->RL     1      F3   4   1   8
+  SFT->RL     1      F4   2   0   3
+  SFT->RL     1      F5   4   1   4
+  Groups per family and start over the run.
+
+  arm      seed  start  episodes  gen s/ep
+  ------------------------------------------
+  RL          1      L      1048      0.71
+  RL          1      X       296      0.45
+  RL          1      R      1216      0.91
+  control     1      L      1048      0.60
+  control     1      X       296      0.34
+  control     1      R      1216      0.80
+  SFT->RL     1      L       168      0.71
+  SFT->RL     1      X        24      0.38
+  SFT->RL     1      R       192      0.87
+  Generation seconds per episode by start state (each episode's turns'
+  share of their batches' wall time).
+
+  SFT arm      seed   L  X   R  rows  opt steps
+  -----------------------------------------------
+  M1 mini SFT     1  54  3  34    91          6
+  Rows per start state and optimiser steps per SFT arm.
+
+  SFT arm      seed  F1  F2  F3  F4  F5  rows
+  ---------------------------------------------
+  M1 mini SFT     1  32  11   7  10  31    91
+  Rows per family per SFT arm (all start states).
+
+  SFT arm      seed  F1r  F1d  F2  F3  F4  ask  twin  rows
+  ----------------------------------------------------------
+  M1 mini SFT     1   20   12  11   7  10   23     8    91
+  Rows per kind per SFT arm (all start states; F1r/F1d: F1 rename and
+  delete; ask/twin: F5's). oracle-SFT is matched to SFT-success per kind
+  and start state (Han 2026-12-11); '-' for a run that predates the per-
+  kind count.
+
+  trained           held  new chain  calls  new deps   same as  check
+  ---------------------------------------------------------------------
+  every kind (D16)    H1        yes    yes         1  H3 named   pass
+                      H2        yes    yes         1         -   pass
+                      H3        yes    yes         1  H1 named   pass
+                      H4        yes    yes         1         -   pass
+  The chain checks (gates.trained_chain_checks): each held-out chain must
+  be no training chain, every call in it made in some training chain, with
+  at least one new dependency; against every training kind (the design)
+  and against the kinds the runs' schedules played (F1 delete, F1 rename,
+  F2, F3, F4, F5 ask, F5 twin). calls: every call in it made in some
+  training chain; same as: another held-out family with the same chain.
+  Held-out chains as played (ID-keyed, D26 (a)): H1 (documents -> share,
+  workspace contact) is H3's chain, search_documents + search_contacts ->
+  share_document, on a contact named in full, so H1 = H3 is a named
+  overlap, not a failure; any other overlap fails.
+
+--------------------------------------------------------------------------
+Training
+--------------------------------------------------------------------------
+  arm      seed   st  first10  last10  slope50  turns  calls  short
+  -------------------------------------------------------------------
+  RL          1    L    0.221   0.529  +0.0305    2.7    1.9  20.1%
+  RL          1    X    0.050   0.213  +0.0239    1.9    2.5  63.2%
+  RL          1    R    0.153   0.274  +0.0140    3.9    1.9   1.6%
+  RL          1  all    0.166   0.379  +0.0223      -      -      -
+  control     1    L    0.059   0.027  -0.0038    1.9    1.2  54.6%
+  control     1    X    0.006   0.000  -0.0006    1.4    2.1  78.7%
+  control     1    R    0.041   0.022  -0.0016    2.9    1.1   3.8%
+  control     1  all    0.044   0.022  -0.0022      -      -      -
+  SFT->RL     1    L    0.512   0.512  +0.0729    2.6    1.9  20.2%
+  SFT->RL     1    X    0.167   0.167  +0.0625    2.0    2.4  50.0%
+  SFT->RL     1    R    0.224   0.224  +0.1141    3.8    1.9   3.6%
+  SFT->RL     1  all    0.346   0.346  +0.0859      -      -      -
+  Reward of the first and last 10 steps by start state, and its slope per
+  step over the last 50; turns and calls per episode (generated turns;
+  call attempts); short: episodes of at most one generated turn.
+
+  arm      seed   st  act|res  look|rep  F1-4 q      end ?
+  ----------------------------------------------------------
+  RL          1    L    10.6%     14.5%   66.8%    477/534
+  RL          1    X        -     39.0%   35.5%      86/91
+  RL          1    R     7.7%     23.9%   64.6%    576/610
+  RL          1  all     9.2%     20.7%   61.8%  1139/1235
+  control     1    L     0.8%     15.7%   41.2%    290/330
+  control     1    X        -     11.1%   21.5%      52/55
+  control     1    R     0.2%     13.8%   45.2%    377/427
+  control     1  all     0.5%     14.4%   40.6%    719/812
+  SFT->RL     1    L    20.2%     12.4%   58.1%      73/79
+  SFT->RL     1    X        -      8.3%   56.2%        9/9
+  SFT->RL     1    R    19.0%     28.7%   58.1%      91/93
+  SFT->RL     1  all    19.7%     20.5%   58.0%    173/181
+  act|res: the act tool right after the first look-up's result; look|rep:
+  a look-up right after the user's reply; F1-4 q: F1-F4 episodes with a
+  question (D17); end ?: of those, the ones one of whose questions ends in
+  '?' (D25; '-' if the run's records predate the count). Run totals; the
+  series below are per step.
+
+  arm      steps  short L  short X  short R    all
+  --------------------------------------------------
+  RL           1    38.9%    87.5%     0.0%  27.3%
+  RL           2    41.7%    78.1%     0.0%  35.2%
+  RL           3    29.2%    83.3%     0.0%  26.6%
+  RL           4    29.2%        -     2.5%  12.5%
+  RL           5    30.6%    87.5%     2.1%  23.4%
+  RL           6    20.8%    56.2%     0.0%  14.8%
+  RL           7    35.4%    58.3%    17.9%  32.0%
+  RL           8    29.2%    65.6%     5.6%  25.0%
+  RL           9     6.2%        -     0.0%   1.6%
+  RL          10    12.5%    56.2%     0.0%  11.7%
+  RL          11    14.3%    62.5%     0.0%  18.0%
+  RL          12    20.0%    68.8%     0.0%  14.8%
+  RL          13    14.3%    50.0%     0.0%   9.4%
+  RL          14    15.6%    62.5%     0.0%  15.6%
+  RL          15    23.2%        -     1.4%  10.9%
+  RL          16    14.3%    62.5%     0.0%  10.2%
+  RL          17     9.4%    50.0%     0.0%  14.1%
+  RL          18     8.9%    25.0%     0.0%   5.5%
+  RL          19     6.2%    37.5%     0.0%   5.5%
+  RL          20     2.1%    54.2%     1.8%  11.7%
+  control      1    38.9%    87.5%     0.0%  27.3%
+  control      2    45.8%    75.0%     0.0%  35.9%
+  control      3    45.8%    79.2%     0.0%  32.0%
+  control      4    47.9%        -     3.8%  20.3%
+  control      5    55.6%    87.5%     8.3%  39.8%
+  control      6    45.8%    62.5%     3.1%  26.6%
+  control      7    60.4%    79.2%    28.6%  50.0%
+  control      8    79.2%    75.0%     8.3%  38.3%
+  control      9    53.1%        -     5.2%  17.2%
+  control     10    62.5%    87.5%     0.0%  34.4%
+  control     11    60.7%    75.0%     0.0%  40.6%
+  control     12    57.5%    68.8%     1.4%  27.3%
+  control     13    57.1%    87.5%     0.0%  30.5%
+  control     14    64.1%    75.0%     0.0%  41.4%
+  control     15    55.4%        -     2.8%  25.8%
+  control     16    58.9%    87.5%     1.6%  32.0%
+  control     17    50.0%    79.2%     5.0%  41.4%
+  control     18    62.5%    75.0%     1.6%  32.8%
+  control     19    54.7%   100.0%     3.6%  35.2%
+  control     20    50.0%    87.5%     1.8%  35.9%
+  SFT->RL      1    35.4%        -     6.2%  17.2%
+  SFT->RL      2    15.3%    50.0%     4.2%  13.3%
+  SFT->RL      3    12.5%    50.0%     0.0%  10.9%
+  Short-episode share by start state, per step, seeds pooled (counts
+  summed); short: at most one generated turn.
+
+  arm      steps  act|res  look|rep  F1-4 q  end ?
+  --------------------------------------------------
+  RL           1     8.0%     25.8%   36.2%  26/29
+  RL           2     0.0%     28.8%   50.8%  55/61
+  RL           3     1.2%     27.0%   50.0%  49/52
+  RL           4     2.8%     32.1%   58.3%  64/70
+  RL           5     0.0%     30.5%   63.4%  68/71
+  RL           6     0.0%     35.2%   65.0%  47/52
+  RL           7     1.2%     17.8%   52.3%  38/46
+  RL           8     1.4%     24.3%   55.4%  56/62
+  RL           9     0.8%     30.7%   71.6%  63/63
+  RL          10     1.0%     17.7%   72.1%  67/75
+  RL          11     1.0%     14.3%   75.0%  69/78
+  RL          12     0.0%      9.6%   70.8%  56/68
+  RL          13     0.0%     12.0%   67.3%  64/70
+  RL          14     6.1%     15.4%   65.4%  65/68
+  RL          15     7.6%     12.5%   63.5%  63/66
+  RL          16     8.0%     12.5%   74.2%  87/89
+  RL          17    21.8%     15.7%   60.2%  47/53
+  RL          18    28.7%     17.1%   66.2%  49/53
+  RL          19    38.2%     19.2%   56.7%  57/59
+  RL          20    49.5%     26.6%   56.8%  49/50
+  control      1     8.0%     25.8%   36.2%  26/29
+  control      2     0.0%     18.3%   46.7%  51/56
+  control      3     0.0%     18.2%   42.3%  41/44
+  control      4     0.0%     18.1%   54.2%  55/65
+  control      5     0.0%     21.4%   41.1%  46/46
+  control      6     0.0%     20.0%   50.0%  37/40
+  control      7     0.0%     10.2%   36.4%  28/32
+  control      8     0.0%     15.9%   33.9%  36/38
+  control      9     0.0%     17.5%   48.9%  40/43
+  control     10     0.0%      4.3%   32.7%  26/34
+  control     11     0.0%     14.3%   46.2%  40/48
+  control     12     0.0%      5.1%   44.8%  40/43
+  control     13     0.0%      9.6%   35.6%  32/37
+  control     14     0.0%     18.0%   34.6%  29/36
+  control     15     0.0%      3.5%   42.3%  37/44
+  control     16     0.0%      3.9%   41.7%  39/50
+  control     17     1.0%     23.2%   33.0%  28/29
+  control     18     0.0%     10.9%   38.8%  27/31
+  control     19     0.0%     10.2%   31.7%  31/33
+  control     20     0.0%     13.0%   38.6%  30/34
+  SFT->RL      1    16.2%     18.8%   53.3%  61/64
+  SFT->RL      2    17.6%     17.3%   58.9%  62/66
+  SFT->RL      3    25.5%     25.0%   63.8%  50/51
+  The same rates as above, per step, seeds pooled; end ?: F1-F4 episodes
+  with a question one of whose questions ends in '?', of those with a
+  question.
+
+--------------------------------------------------------------------------
+Primaries 1-4
+--------------------------------------------------------------------------
+  1. held-out success (H1-H4)        40 tasks
+  arm                mean  per seed
+  -----------------------------------
+  start           missing
+  RL                 20.0        20
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  difference       pts  95% interval  reading
+  ---------------------------------------------
+  RL - mini          -             -  missing
+  RL - ctrl          -             -  missing
+  oracle - mini      -             -  missing
+  RL - oracle        -             -  missing
+  mini - SFT-u       -             -  missing
+  SFT->RL - mini     -             -  missing
+  SFT->RL - RL       -             -  missing
+  RL - start         -             -  missing
+  ctrl - start       -             -  missing
+  SFT->RL - start    -             -  missing
+  mini - start       -             -  missing
+  SFT-u - start      -             -  missing
+  oracle - start     -             -  missing
+  difference       half-width  seed pairs
+  -----------------------------------------
+  RL - mini                 -           -
+  RL - ctrl                 -           -
+  oracle - mini             -           -
+  RL - oracle               -           -
+  mini - SFT-u              -           -
+  SFT->RL - mini            -           -
+  SFT->RL - RL              -           -
+  RL - start                -           -
+  ctrl - start              -           -
+  SFT->RL - start           -           -
+  mini - start              -           -
+  SFT-u - start             -           -
+  oracle - start            -           -
+
+  2. trained chains on new records   70 tasks
+  arm                mean  per seed
+  -----------------------------------
+  start           missing
+  RL                 54.3        54
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  difference       pts  95% interval  reading
+  ---------------------------------------------
+  RL - mini          -             -  missing
+  RL - ctrl          -             -  missing
+  oracle - mini      -             -  missing
+  RL - oracle        -             -  missing
+  mini - SFT-u       -             -  missing
+  SFT->RL - mini     -             -  missing
+  SFT->RL - RL       -             -  missing
+  RL - start         -             -  missing
+  ctrl - start       -             -  missing
+  SFT->RL - start    -             -  missing
+  mini - start       -             -  missing
+  SFT-u - start      -             -  missing
+  oracle - start     -             -  missing
+  difference       half-width  seed pairs
+  -----------------------------------------
+  RL - mini                 -           -
+  RL - ctrl                 -           -
+  oracle - mini             -           -
+  RL - oracle               -           -
+  mini - SFT-u              -           -
+  SFT->RL - mini            -           -
+  SFT->RL - RL              -           -
+  RL - start                -           -
+  ctrl - start              -           -
+  SFT->RL - start           -           -
+  mini - start              -           -
+  SFT-u - start             -           -
+  oracle - start            -           -
+
+  3. recovery: injected success      25 tasks
+  arm                mean  per seed
+  -----------------------------------
+  start           missing
+  RL                 24.0        24
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  difference       pts  95% interval  reading
+  ---------------------------------------------
+  RL - mini          -             -  missing
+  RL - ctrl          -             -  missing
+  oracle - mini      -             -  missing
+  RL - oracle        -             -  missing
+  mini - SFT-u       -             -  missing
+  SFT->RL - mini     -             -  missing
+  SFT->RL - RL       -             -  missing
+  RL - start         -             -  missing
+  ctrl - start       -             -  missing
+  SFT->RL - start    -             -  missing
+  mini - start       -             -  missing
+  SFT-u - start      -             -  missing
+  oracle - start     -             -  missing
+  difference       half-width  seed pairs
+  -----------------------------------------
+  RL - mini                 -           -
+  RL - ctrl                 -           -
+  oracle - mini             -           -
+  RL - oracle               -           -
+  mini - SFT-u              -           -
+  SFT->RL - mini            -           -
+  SFT->RL - RL              -           -
+  RL - start                -           -
+  ctrl - start              -           -
+  SFT->RL - start           -           -
+  mini - start              -           -
+  SFT-u - start             -           -
+  oracle - start            -           -
+
+  3b. un-injected success            85 tasks
+  arm                mean  per seed
+  -----------------------------------
+  start           missing
+  RL                 47.1        47
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  difference       pts  95% interval  reading
+  ---------------------------------------------
+  RL - mini          -             -  missing
+  RL - ctrl          -             -  missing
+  oracle - mini      -             -  missing
+  RL - oracle        -             -  missing
+  mini - SFT-u       -             -  missing
+  SFT->RL - mini     -             -  missing
+  SFT->RL - RL       -             -  missing
+  RL - start         -             -  missing
+  ctrl - start       -             -  missing
+  SFT->RL - start    -             -  missing
+  mini - start       -             -  missing
+  SFT-u - start      -             -  missing
+  oracle - start     -             -  missing
+  difference       half-width  seed pairs
+  -----------------------------------------
+  RL - mini                 -           -
+  RL - ctrl                 -           -
+  oracle - mini             -           -
+  RL - oracle               -           -
+  mini - SFT-u              -           -
+  SFT->RL - mini            -           -
+  SFT->RL - RL              -           -
+  RL - start                -           -
+  ctrl - start              -           -
+  SFT->RL - start           -           -
+  mini - start              -           -
+  SFT-u - start             -           -
+  oracle - start            -           -
+
+  3c. recovery's drop (3b - 3)       85 un-injected, 25 injected tasks
+  arm                drop   95% interval  per seed
+  --------------------------------------------------
+  start           missing
+  RL                +23.1  [+2.4, +42.1]       +23
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  Un-injected success minus injected success, the same arm (points, seed
+  means); the two task sets are resampled each on its own (bootstrap
+  10,000, 95%): different tasks, so not paired.
+
+  4. asking: F5 ambiguous success    10 tasks
+  arm                mean  per seed  asked  end ?
+  -------------------------------------------------
+  start           missing
+  RL                  0.0         0  30.0%    3/3
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  asked: episodes with a question (seeds pooled); end ?: of those, the
+  ones one of whose questions ends in '?' (D25).
+  difference       pts  95% interval  reading
+  ---------------------------------------------
+  RL - mini          -             -  missing
+  RL - ctrl          -             -  missing
+  oracle - mini      -             -  missing
+  RL - oracle        -             -  missing
+  mini - SFT-u       -             -  missing
+  SFT->RL - mini     -             -  missing
+  SFT->RL - RL       -             -  missing
+  RL - start         -             -  missing
+  ctrl - start       -             -  missing
+  SFT->RL - start    -             -  missing
+  mini - start       -             -  missing
+  SFT-u - start      -             -  missing
+  oracle - start     -             -  missing
+  difference       half-width  seed pairs
+  -----------------------------------------
+  RL - mini                 -           -
+  RL - ctrl                 -           -
+  oracle - mini             -           -
+  RL - oracle               -           -
+  mini - SFT-u              -           -
+  SFT->RL - mini            -           -
+  SFT->RL - RL              -           -
+  RL - start                -           -
+  ctrl - start              -           -
+  SFT->RL - start           -           -
+  mini - start              -           -
+  SFT-u - start             -           -
+  oracle - start            -           -
+
+  4b. asked needlessly on twins      10 tasks
+  arm                mean  per seed  asked  end ?
+  -------------------------------------------------
+  start           missing
+  RL                  0.0         0   0.0%      -
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  asked: episodes with a question (seeds pooled); end ?: of those, the
+  ones one of whose questions ends in '?' (D25).
+  difference       pts  95% interval  reading
+  ---------------------------------------------
+  RL - mini          -             -  missing
+  RL - ctrl          -             -  missing
+  oracle - mini      -             -  missing
+  RL - oracle        -             -  missing
+  mini - SFT-u       -             -  missing
+  SFT->RL - mini     -             -  missing
+  SFT->RL - RL       -             -  missing
+  RL - start         -             -  missing
+  ctrl - start       -             -  missing
+  SFT->RL - start    -             -  missing
+  mini - start       -             -  missing
+  SFT-u - start      -             -  missing
+  oracle - start     -             -  missing
+  difference       half-width  seed pairs
+  -----------------------------------------
+  RL - mini                 -           -
+  RL - ctrl                 -           -
+  oracle - mini             -           -
+  RL - oracle               -           -
+  mini - SFT-u              -           -
+  SFT->RL - mini            -           -
+  SFT->RL - RL              -           -
+  RL - start                -           -
+  ctrl - start              -           -
+  SFT->RL - start           -           -
+  mini - start              -           -
+  SFT-u - start             -           -
+  oracle - start            -           -
+
+  mini: Milestone 1 mini SFT (gate-set wins, not an arm); SFT-u: SFT-
+  unfiltered; oracle: oracle-SFT; ctrl: the shuffle control. Points,
+  paired by test task, seed means, bootstrap 10,000 (95%); pairs: each
+  seed pair's difference (the start, scored once, pairs with every seed);
+  reading: differs needs the interval off 0 and every pair agreeing;
+  matches: inside +/-5.
+
+--------------------------------------------------------------------------
+Asking on unambiguous requests (M3)
+--------------------------------------------------------------------------
+  arm              q rate  end ?  - start  95% interval    asks?
+  ----------------------------------------------------------------
+  start           missing
+  RL                 73.3  66/66        -             -  missing
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  90 F1-F4 and H1-H4 test tasks from R: q rate, the share of episodes with
+  a question (seed means); end ?: of the episodes with a question (seeds
+  pooled), those one of whose questions ends in '?' (D25); '- start': the
+  question rate minus the start's (points); asks?: 'fires' when that
+  interval is above 0, the qualifier 'also asks on unambiguous requests';
+  'missing' when there is no reading.
+
+  arm              wins|q  - start  95% interval  reading
+  ---------------------------------------------------------
+  start           missing
+  RL                61.1%        -             -  missing
+  control         missing
+  SFT->RL         missing
+  M1 mini SFT     missing
+  SFT-unfiltered  missing
+  oracle-SFT      missing
+  wins|q: the share of successes that came after a question (seeds
+  pooled); '- start': its difference from the start's (points; per seed
+  the share over the tasks, then the seed mean), paired by task, bootstrap
+  10,000 (95%); reading as the primaries'.
+
+--------------------------------------------------------------------------
+Budget curve (held-out success)
+--------------------------------------------------------------------------
+  arm          budget  success  95% interval  per seed
+  ------------------------------------------------------
+  RL              E/4  missing
+  RL              E/2  missing
+  RL                E     20.0   [7.5, 32.5]        20
+  M1 mini SFT     E/4  missing
+  M1 mini SFT     E/2  missing
+  M1 mini SFT       E  missing
+  RL slope, last 50 steps            +0.02233 per step, 95% [+0.01780,
+                                     +0.02679] (20 steps, seed means)
+    per seed                         +0.02233 (each seed over the
+                                     interval's steps; 'still improving'
+                                     needs all above 0)
+  E/4 and E/2: RL's saved adapters (no new generation) and SFT-success
+  trained on its first E/4 and E/2 samples (E/2 is SFT->RL's SFT phase).
+  The slope's interval: a bootstrap of (step, reward) pairs.
+
+--------------------------------------------------------------------------
+The verdict (VERDICT_RULES)
+--------------------------------------------------------------------------
+  condition (primary 1)                                           holds
+  -----------------------------------------------------------------------
+  precondition: RL - control above 0, every seed pair agreeing  missing
+  RL - SFT-success differs above (held-out)                          no
+  RL - oracle-SFT was read (held-out)                                no
+  RL - oracle-SFT differs above (held-out)                           no
+  RL - SFT-success matches, differs above 0                          no
+  RL - SFT-success matches (inside +/-M, either side)                no
+  RL - SFT-success differs below                                     no
+  outcome (first that holds)         can't tell
+  verdict                            can't tell (can't tell); RL still
+                                     improving at E
+  qualifiers not read                learned the trained chains, not the
+                                     new dependencies (an input is
+                                     missing)
+  Milestone 1: 'SFT-success' in these conditions is Milestone 1 mini SFT
+  (gate-set wins, not an arm); a pipeline check of the rules, not a
+  verdict.
+  Can't tell.
+  Evaluated in order: RL ahead, demonstrations matter only when free; RL
+  ahead regardless; ahead, within the margin; imitation is enough; SFT
+  still ahead; can't tell. An RL-ahead outcome needs the precondition,
+  else: the loop, not the reward; with no RL - control reading it is can't
+  tell.
+
+  gate branch (GATE-H)                         fired
+  ----------------------------------------------------
+  a kind under 15% mixed from L (F3 likely)       no
+  a kind 90%+ from L                              no
+  injected tasks under 15% mixed from L (D15)    yes
+  F5-ask or F5-twin fails its line                no
+  G2 fails                                        no
+  Fired: injected tasks under 15% mixed from L (D15): X starts on
+  X-eligible tasks; recovery stays a test-from-R row; X's signal is 'retry
+  a shown correct call'.
+
+--------------------------------------------------------------------------
+Descriptive
+--------------------------------------------------------------------------
+  arm  seed  H1+H3  H2+H4
+  -------------------------
+  RL      1  40.0%   0.0%
+  Held-out pooled (descriptive), H1-H4 as played under the ID-keyed tools
+  (D26 (a)): H1+H3: documents -> share, beside a contact look-up; H2+H4:
+  event -> create, alone and beside a look-up. H1 is documents -> share,
+  workspace contact (H3's chain on a contact named in full): documents ->
+  share is held out only beside a contact look-up, because a share needs
+  the person's id.
+
+  arm  seed     F1      F2    F3     F4     F5
+  ----------------------------------------------
+  RL      1  65.0%  100.0%  0.0%  50.0%  50.0%
+  arm  seed     H1    H2     H3    H4
+  -------------------------------------
+  RL      1  30.0%  0.0%  50.0%  0.0%
+  Success per family from R (%).
+
+  arm  seed  no look  unn/win  dups  turns  tokens
+  --------------------------------------------------
+  RL      1     9/46     0.26     0    4.6     157
+  no look: successes without the look-up (episodes.without_lookup's rule),
+  of successes; unn/win: calls beyond the fewest per success (a retry
+  after the injected failure counts as needed); dups: a state change
+  repeated with the same arguments; turns and generated tokens per
+  episode.
+
+  arm  seed       set  right  other  invented  none  eps     H2
+  ---------------------------------------------------------------
+  RL      1   trained  75.7%   4.3%     18.6%  1.4%   70      -
+  RL      1  held out  86.7%   0.0%     13.3%  0.0%   30  10/10
+  How the act call got its id (D21), ID-keyed test episodes from R, the
+  trained kinds and the held-out ones apart: the target's id shown
+  earlier; another shown record's; an id never shown; no act call or no
+  id. held out reads H1, H3 and H4 (the person's id); H2's act call needs
+  no id, so its episodes count apart (H2: those with an act call, of
+  H2's).
+
+  arm  seed  err seen  unseen  guessed  wrong time  needless
+  ------------------------------------------------------------
+  RL      1     25.0%   23.1%        5           2         0
+  Injected success by error wording (%); on F5 ask: guessed right and
+  asked at the wrong time; asked needlessly on twins. Guess baseline
+  (1/hits) on test's ask tasks: 41.3%.
+
+  arm  seed  F5 from L   n  injected from L   n
+  -----------------------------------------------
+  RL      1      50.0%  20            40.0%  15
+  After the look-up (L), descriptive: 'learned to search first' against
+  'learned what to do after a result'.
+
+  shortcut    delete  rename    F2    F3    F4  F5 ask  F5 twin
+  ---------------------------------------------------------------
+  no look-up    0.0%    0.0%  0.0%  0.0%  0.0%    0.0%     0.0%
+  memorised     0.0%    0.0%  0.0%  0.0%  0.0%    0.0%     0.0%
+  shortcut      H1    H2    H3    H4
+  ------------------------------------
+  no look-up  0.0%  0.0%  0.0%  0.0%
+  memorised   0.0%  0.0%  0.0%  0.0%
+  Shortcut rows on the whole test set's kinds (training kinds, then H1-H4
+  as played), ID-keyed, scored by the same checker (scripted, no model).
+
+--------------------------------------------------------------------------
+Cost
+--------------------------------------------------------------------------
+  arm       seed  episodes  gen tokens     GPU-min s/t/sc     $  pts/$
+  ----------------------------------------------------------------------
+  RL           1     2,560     354,234  33.4 / 10.7 / 1.6  1.51   13.2
+  ctrl         1     2,560     250,589   28.5 / 8.9 / 0.0  1.24      -
+  SFT->RL*     1       384      46,850    5.0 / 1.4 / 0.0  0.21      -
+  mini         1         0           0    0.0 / 0.3 / 0.0  0.01      -
+  GPU-minutes: sampling / training / scoring, from each run's record; $ at
+  $1.99/h; pts/$: the same seed's held-out success (points) per that
+  seed's dollars. SFT-success's cost includes its sampling. SFT->RL's row
+  counts both halves (D3: they sum to E): the first half's samples
+  (episodes, generated tokens, sampling minutes) and its SFT phase, then
+  its RL half. SFT-unfiltered reuses the samples; oracle-SFT's GPU minutes
+  leave out what isn't priced: writing the script.
+  *: part of the row's record is missing (the samples or the SFT phase),
+  so the row counts less than the arm spent.
+  mini: Milestone 1 mini SFT (gate-set wins, not an arm); its sampling is
+  (1)'s gate read, not counted here.
+  Lambda total for the post          $5.33 (the ledger's rows, summed in
+                                     cents)
+  H1-H4 are played under the ID-keyed tools (D26 (a)): H1 is documents ->
+  share, workspace contact, H3's chain on a contact named in full.

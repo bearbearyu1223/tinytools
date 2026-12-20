@@ -1,0 +1,63 @@
+{
+  "quick": false,
+  "parts": {
+    "(0) item (0): the fp32 merge on CUDA": {
+      "status": "pass"
+    },
+    "(0b) preflight: one worst-case update": {
+      "status": "done",
+      "settings": "128 episodes (16 groups x G = 8), 6 turns x 512 tokens, context cap 2048, token budget 2048 (1 rows a micro-batch at the cap), engine batch 64, LoRA rank 16, fp32",
+      "rows": 128,
+      "tokens": 2048,
+      "scored": 2047,
+      "seconds": 140.012779008,
+      "bytes": 21668451840,
+      "token_budget": 2048,
+      "measure": "peak memory (allocated)",
+      "oom": null
+    },
+    "(1) G1 and G2 on the gate set": {
+      "status": "done",
+      "gate": 0,
+      "cold": 0,
+      "report": 0,
+      "gen_per_episode": 0.6536008430263156,
+      "gen_rate_from": "1391 s over 2128 gate episodes from L, X, R",
+      "step_estimate": 223.6736869153684,
+      "step_estimate_from": "generation 0.65 s/episode (1391 s over 2128 gate episodes from L, X, R) x 128 episodes + the preflight's update 140 s"
+    },
+    "(2) yield": {
+      "status": "done",
+      "episodes": 2128,
+      "distinct": 91
+    },
+    "(3) lr and G3": {
+      "status": "done",
+      "chosen": 3e-05,
+      "why": "3e-05 by 136 episodes",
+      "g3": {
+        "3e-05": [
+          35.833333333333336,
+          26.875,
+          45.0
+        ],
+        "1e-05": [
+          7.500000000000001,
+          4.375,
+          10.838541666666591
+        ]
+      },
+      "fit_checks": {
+        "3e-05": "20 steps x 224 s/step x 1.2 + 5 min: fits; estimate: generation 0.65 s/episode (1391 s over 2128 gate episodes from L, X, R) x 128 episodes + the preflight's update 140 s",
+        "1e-05": "20 steps x 170 s/step x 1.2 + 5 min: fits; measured: p95 of 20 fp32 steps"
+      }
+    },
+    "(4) SFT epochs": {
+      "status": "out of memory",
+      "error": "CUDA out of memory. Tried to allocate 260.00 MiB. GPU 0 has a total capacity of 39.49 GiB of which 127.56 MiB is free. Including non-PyTorch memory, this process has 39.36 GiB memory in use. Of the al",
+      "peak_bytes": 41587065856,
+      "settings": "128 episodes (16 groups x G = 8), 6 turns x 512 tokens, context cap 2048, token budget 2048 (1 rows a micro-batch at the cap), engine batch 64, LoRA rank 16, fp32"
+    }
+  },
+  "stopped": "out of memory during (4) SFT epochs"
+}

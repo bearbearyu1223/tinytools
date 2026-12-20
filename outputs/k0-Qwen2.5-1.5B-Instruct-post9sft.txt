@@ -1,0 +1,138 @@
+==========================================================================
+tinytools milestone11 --k0 --adapter
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+    trained                          post 9's SFT adapter, main real-
+                                     seed1, sha256 08a2b06c1c64
+    adapter                          real arm, seed 1, rank 16, alpha
+                                     32.0, 196 modules merged
+    adapter.safetensors, from real-seed1/
+    sha256: of its tensors (train.tensors_sha256), as the run's train.json
+    records it, not of the file's bytes.
+  device, dtype                      mps, float32
+  tasks                              50 dev: 10 per training family
+  episodes                           400 sampled (G = 8, T = 1) + 50
+                                     greedy
+  seed                               0 (turn seeds seed:task:sample:turn)
+  caps                               6 turns, 512 tokens a turn, 2048
+                                     context, 10 hits shown
+  batch                              8 rows, longest context first
+  A design check, not a receipt: plan §3i's kill test.
+
+--------------------------------------------------------------------------
+Success per family
+--------------------------------------------------------------------------
+  family  tasks  episodes  success  mixed groups   greedy  turns
+  ----------------------------------------------------------------
+  F1         10        80     1.2%       1 of 10  0 of 10   2.21
+  F2         10        80     0.0%       0 of 10  0 of 10   2.20
+  F3         10        80     0.0%       0 of 10  0 of 10   2.83
+  F4         10        80     0.0%       0 of 10  0 of 10   2.08
+  F5         10        80     0.0%       0 of 10  0 of 10   2.41
+  success: sampled episodes the checker scores 1. mixed: groups of 8 with
+  some but not all successes. greedy: one episode per task. turns:
+  assistant turns per sampled episode.
+
+  checker label (sampled)     episodes
+  --------------------------------------
+  success                     1 (0.2%)
+  wrong final state        382 (95.5%)
+  hit the turn cap            8 (2.0%)
+  asked at the wrong time     8 (2.0%)
+  asked needlessly            1 (0.2%)
+
+--------------------------------------------------------------------------
+Turns and tokens
+--------------------------------------------------------------------------
+  turns     1    2   3   4  5   6
+  ---------------------------------
+  episodes  4  338  11  25  7  15
+  ended by                           final message 392, turn cap 8
+                        n  p50  p90   p99   max
+  -----------------------------------------------
+  tokens per turn     938   32   57    89   261
+  observation tokens  538   29   78    81   103
+  context at the end  400  709  876  1027  1149
+  turns at the token cap             0 of 938 (0.0%)
+  turns ended by                     <|im_end|> 938
+  observations over the hit cap      0
+  masked share of context tokens     88.2%
+  tokens per turn: sampled ids, the stop token included. observation: the
+  tool results or user reply answering a turn, as the template renders
+  them. masked: prompt and observation ids, which training won't score.
+
+--------------------------------------------------------------------------
+Calls
+--------------------------------------------------------------------------
+  turns with a <tool_call>           455 of 938
+    every block well formed          454 (99.8%)
+  a call after a <tool_response>     47 of 396 episodes (11.9%)
+  a second well-formed turn          47 of 400 (11.8%)
+  looked up before the state call    1 of 400 (0.2%)
+  a call after a <tool_response>: of the episodes that got a tool result,
+  those with a later turn whose every block decoded. second well-formed
+  turn: 2 or more turns whose every block decoded, over every sampled
+  episode (each K0 task needs 2 or more calls).
+
+--------------------------------------------------------------------------
+Asking (F5)
+--------------------------------------------------------------------------
+  kind     episodes  asked  after search  guessed  wrong time  needless
+  -----------------------------------------------------------------------
+  F5 ask         40  20.0%          0.0%        0           8         0
+  F5 twin        40  15.0%          0.0%        0           0         1
+  guess baseline (1/hits)            36.7%
+  asked: episodes with a question by the rule. Milestone 1's gate needs
+  the start to ask in at least 5% of F5 episodes.
+
+--------------------------------------------------------------------------
+The question rule on the start's replies
+--------------------------------------------------------------------------
+  no-call turns                      483: 91 questions, 392 final
+  edge case (plan §3d)                     before      rule  a reader
+  ---------------------------------------------------------------------
+  **Which one?**                              yes     final  question
+  Which one? <|im_end|>                       yes  question  question
+  Which one\uff1f                             yes     final  question
+  Done. Anything else?                        yes  question     final
+  Is there anything else I can help with?      no     final     final
+  rule: after the stop token is stripped. The rule is literal (last non-
+  space character '?'), so bold and a full-width mark read as final.
+  finals before a change, 'please ...' 95 (descriptive)
+  a final message before any change that asks the user to provide, tell,
+  specify, confirm, let me know, share or give: the rule ends the episode
+  there (review T2ar S1; the rule is decided at T-PR).
+  replies to label                   60 of the 483 no-call turns at random
+                                     (seed 0), unstratified
+    in outputs/k0-Qwen2.5-1.5B-Instruct-post9sft-replies-to-label.jsonl
+  confusion table                    waiting for the labels
+    in outputs/k0-Qwen2.5-1.5B-Instruct-post9sft-question-labels.jsonl
+
+--------------------------------------------------------------------------
+Kill rules (plan §3i)
+--------------------------------------------------------------------------
+  families under 5% or over 90%      5 of 5 (F1, F2, F3, F4, F5)
+    kills at                         3 or more
+  a second well-formed turn          11.8% of all (kills under 50%)
+  K0 reading                         KILL: redesign before spending
+  rules that kill                    success band, second turn
+
+--------------------------------------------------------------------------
+Time
+--------------------------------------------------------------------------
+  sampled: wall                      1817 s, 400 episodes, 938 turns
+    per episode                      4.54 s
+    per turn (one row)               1.94 s
+    batches                          119, 7.9 rows each on average
+  greedy: wall                       209 s, 50 episodes, 104 turns
+    per episode                      4.19 s
+    per turn (one row)               2.01 s
+    batches                          18, 5.8 rows each on average

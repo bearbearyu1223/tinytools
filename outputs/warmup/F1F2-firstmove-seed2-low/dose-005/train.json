@@ -1,0 +1,49 @@
+{
+  "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "arm": "warmup",
+  "kind": "warmup",
+  "seed": "2",
+  "rank": "16",
+  "alpha": "32.0",
+  "targets": "q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj",
+  "dose": "5",
+  "families": "F1,F2",
+  "episodes": "320",
+  "batch_rows": "8",
+  "data_sha256": "f9d2799ecb2327fc49d376fcc39a4a76c1d30717faf44654a8b3ca4ba77f7a30",
+  "mix": "firstmove",
+  "shapes": "first move 320: the clean split's episodes, each cut after the first assistant turn (request -> search call, only it scored)",
+  "seen": "clean 40, ask 0, retry 0 (F1 delete 11/0/0, F1 rename 8/0/0, F2 21/0/0)",
+  "tag": "low",
+  "adapter_sha256": "31d5fe08d19268100da2fb2753a79541dc2e0ac88d537f9b9345ff7f6ca6487b",
+  "seen_counts": {
+    "clean": 40,
+    "ask": 0,
+    "retry": 0,
+    "by_kind": {
+      "F1 delete": {
+        "clean": 11,
+        "ask": 0,
+        "retry": 0
+      },
+      "F1 rename": {
+        "clean": 8,
+        "ask": 0,
+        "retry": 0
+      },
+      "F2": {
+        "clean": 21,
+        "ask": 0,
+        "retry": 0
+      }
+    }
+  },
+  "losses": [
+    0.5173854800318017,
+    0.45915574731165276,
+    0.0876849411215101,
+    0.010323284001185977,
+    0.012607962938777188
+  ],
+  "train_seconds": 112.5921597079141
+}

@@ -1,0 +1,174 @@
+==========================================================================
+tinytools warmup-train --mix firstmove --tag low
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct (cold),
+                                     LoRA rank 16, alpha 32
+    targets                          q_proj, k_proj, v_proj, o_proj,
+                                     gate_proj, up_proj, down_proj
+    optimizer                        AdamW lr 0.0002, cosine with 3%
+                                     warmup over 10 steps
+    batch                            8 episodes a step, micro-batches of
+                                     1100 tokens
+    seed                             1 (LoRA init and episode order)
+  device, dtype                      mps, float32
+  warm-up families                   F1, F2
+  episodes                           320: F1 delete 80, F1 rename 80, F2
+                                     160
+    generator seed                   101, ids wf-warmup-NNNN, own records
+                                     and ids
+    mix                              firstmove: the clean split's 320
+                                     episodes, each cut after the first
+                                     assistant turn
+    row                              system and tools, the user's request,
+                                     the assistant's search call ending
+                                     <|im_end|>; no tool result, act or
+                                     final message
+    scored                           that one assistant turn (the call and
+                                     its <|im_end|>)
+    order                            the clean mix's (post 9's shuffled
+                                     epochs, seed 1): each dose saw the
+                                     clean low run's episodes, cut
+    unseen                           F1 and F2 are warm for the first move
+                                     only; the act after the search is
+                                     trained in no family; F3, F4, F5 and
+                                     H1-H4 have no episode
+  K0i's start                        dose 5, fixed before K0i reads
+                                     anything; doses 3, 10 are information
+    tokens                           185343 in all, 6935 scored
+                                     (assistant), longest 842
+
+--------------------------------------------------------------------------
+Warm-up split checks
+--------------------------------------------------------------------------
+  requests also in train/dev/test    0 (must be 0)
+  target records sharing a word      0 (must be 0)
+  ids that are dev/test targets      0 (must be 0)
+  oracle search finds one record     320 of 320
+  oracle episodes scoring 1          320 of 320
+  injected failures                  0
+  rows cut after the search call     320 of 320
+  oracle episodes scoring 1: the whole episode, before the cut. rows cut:
+  prompt and one assistant turn, a single call to the chain's lookup,
+  ending <|im_end|> (its only one); no tool result.
+  shared word: a warm-up list word (place, project, name, event short
+  name) of a target record found in any train, dev or test request or
+  record.
+
+--------------------------------------------------------------------------
+Dose table: K0d's 50 dev tasks, greedy
+--------------------------------------------------------------------------
+  dose   F1   F2  F3   F4  F5  all  clean  inj  warm  unseen
+  ------------------------------------------------------------
+  0      0%   0%  0%   0%  0%   0%     0%   0%    0%      0%
+  3     10%  30%  0%  20%  0%  12%    17%   0%   20%      7%
+  5      0%   0%  0%   0%  0%   0%     0%   0%    0%      0%
+  10     0%   0%  0%   0%  0%   0%     0%   0%    0%      0%
+  success per family (10 tasks each), over all 50, on K0's clean and
+  injected tasks, and on the warm-up families and the unseen ones. Dose:
+  optimizer steps (8 episodes each); 0 is the cold model.
+
+  dose  F1 1st/id  F2 1st/id  F3 1st/id  F4 1st/id  F5 1st/id  turns
+  --------------------------------------------------------------------
+  0           1/0        0/0        0/0        0/0        0/0    4.3
+  3          10/2       10/3        8/0        6/5       10/2    3.6
+  5          10/0       10/0        7/0       10/1       10/0    3.7
+  10         10/0       10/0        6/0       10/0       10/0    3.5
+  1st/id: episodes (of 10) whose first call was the search / whose first
+  act call used the target's id from an earlier result. turns: assistant
+  turns per episode.
+
+  dose  warm clean  warm inj  unseen clean  unseen inj
+  ------------------------------------------------------
+  0        0 of 13    0 of 7       0 of 23      0 of 7
+  3        4 of 13    0 of 7       2 of 23      0 of 7
+  5        0 of 13    0 of 7       0 of 23      0 of 7
+  10       0 of 13    0 of 7       0 of 23      0 of 7
+  the 2x2: warm-up families / unseen families x K0's clean / injected
+  tasks (warm-up: F1, F2 for the first move only). Each dose's episodes:
+    outputs/warmup-F1F2-firstmove-seed1-low-dose<D>-episodes.jsonl
+
+  dose  lookup 1st  act id right  F5-ask asked  twin asked  search again
+  ------------------------------------------------------------------------
+  0        1 of 50       0 of 50        3 of 5      3 of 5       1 of 50
+  3       44 of 50      12 of 50        5 of 5      2 of 5       7 of 50
+  5       47 of 50       1 of 50        5 of 5      2 of 5      16 of 50
+  10      46 of 50       0 of 50        5 of 5      1 of 5      15 of 50
+  lookup 1st: episodes whose first call was the chain's lookup (the move
+  the warm-up trains). act id right: the first act call used the target's
+  id as an earlier result showed it. F5-ask asked: F5-ask tasks with a
+  question by the rule; twin asked: F5-twin tasks with one (needless).
+  search again: episodes making a lookup call identical to an earlier one
+  (name and arguments), what a model trained only on 'request -> search'
+  might do after every result.
+  The firstmove warm-up shows only the first call (the request, then the
+  search call): its F1 and F2 episodes are cut there, so F1 and F2 are
+  warm-up families for the first move only. The act after the search, the
+  final message, asking and retrying are trained in no family: everything
+  after the search is the cold model's behaviour plus whatever the first-
+  call training shifted.
+
+  dose  ask asked  ask solved  twin asked  inj retried  inj solved
+  ------------------------------------------------------------------
+  0        3 of 5      0 of 5      3 of 5      0 of 14     0 of 14
+  3        5 of 5      0 of 5      2 of 5      0 of 14     0 of 14
+  5        5 of 5      0 of 5      2 of 5      0 of 14     0 of 14
+  10       5 of 5      0 of 5      1 of 5      0 of 14     0 of 14
+  ask: F5-ask tasks (several contacts match; no F5 episode is in the warm-
+  up); asked: a question by the rule; solved: the checker's success (asked
+  after the search, then shared with the user's pick). twin asked: F5-twin
+  episodes with a question (needless). inj: K0's injected tasks; retried:
+  the failed call made again later in the episode; solved: success.
+
+  dose  same  call  failed  claims  other  ask  cap  no act
+  -----------------------------------------------------------
+  0        0     0      13       0      0    0    0       1
+  3        0     0       2       0      0    0    0      12
+  5        0     0       0       0      0    0    0      14
+  10       0     0       0       0      0    0    0      14
+  after the injected failure, on the injected tasks, reading the rest of
+  the episode: same: the failed call made again (same turn or later); else
+  the final message: failed: says it did not happen or there was a
+  problem; claims: states the change as done; other: anything else (a
+  promise, gibberish); with no final message: call: another call next (a
+  malformed retry counts here); ask: a question next; cap: no next turn;
+  no act: never called the act tool (idtasks.after_injected).
+
+--------------------------------------------------------------------------
+Training
+--------------------------------------------------------------------------
+  steps                              10 (0.2 epochs)
+  dose 3                             loss 0.1026, sha256 33061470823c
+    seen                             clean 24, ask 0, retry 0 (F1 delete
+                                     7/0/0, F1 rename 5/0/0, F2 12/0/0)
+    outputs/warmup/F1F2-firstmove-seed1-low/dose-003/adapter.safetensors
+  dose 5                             loss 0.0143, sha256 ffe9fb70971f
+    seen                             clean 40, ask 0, retry 0 (F1 delete
+                                     13/0/0, F1 rename 7/0/0, F2 20/0/0)
+    outputs/warmup/F1F2-firstmove-seed1-low/dose-005/adapter.safetensors
+  dose 10                            loss 0.0216, sha256 0094d6719644
+    seen                             clean 80, ask 0, retry 0 (F1 delete
+                                     21/0/0, F1 rename 16/0/0, F2 43/0/0)
+    outputs/warmup/F1F2-firstmove-seed1-low/dose-010/adapter.safetensors
+  first step's loss                  0.5267
+  loss: mean cross-entropy per assistant token of that step's episodes
+  (firstmove: the search call's tokens only); sha256 of the adapter's
+  tensors (train.tensors_sha256). seen: episodes trained on up to that
+  dose by shape (clean, ask, retry), then per kind clean/ask/retry.
+
+--------------------------------------------------------------------------
+Time
+--------------------------------------------------------------------------
+  training                           181 s, 18.06 s a step
+    check at dose 0                  433 s
+    check at dose 3                  527 s
+    check at dose 5                  438 s
+    check at dose 10                 418 s
+  all                                2007 s

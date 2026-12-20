@@ -1,0 +1,76 @@
+# Post 11's main run, seed 2, sft (T-PR, written by tinytools ep-prereg's
+# epprereg.experiment_toml; tests/test_epprereg.py checks this file is its text):
+# the start sampled at T = 1 on exactly RL seed 2's (task, start) pairs, in its order
+# (ep-sample); the five SFT trainings (SFT-success at E/2, the SFT->RL input, then E and
+# E/4; SFT-unfiltered; oracle-SFT); then each scored (SFT-success at E, E/4, E/2; SFT-
+# unfiltered; oracle-SFT).
+# Settings are epgrpo.MAIN's and epsft's as T-PR fixed them (E = 70 steps, lr 3e-05, epochs 1, fp32);
+# no command passes them, so the commit is the recipe (outputs/prereg.txt).
+# Hours (Milestone 1's fp32 step times, plus 0.4 h setup): median 3.73 h, p95 4.35 h.
+# Worst case: max_hours x price, 4.4 h x $1.99 = $8.76.
+# Resume: ep-grpo and ep-sample stop before the deadline with a checkpoint (exit 75). Copy the
+# fetched runs/<run>/outputs/... into outputs/ (with checkpoint/), commit them and launch again:
+# --skip-done passes what finished. The runner then ends EXIT 1 ('nothing they wrote matched')
+# for the skipped runs' patterns: expected after a relaunch. Never commit a finished run's
+# stale checkpoint/ (.gitignore).
+#   scripts/lambda.sh estimate post11-seed2-sft, then
+#   scripts/lambda.sh run post11-seed2-sft --share-laptop-key --approve 9
+name = "post11-seed2-sft"
+post = 11
+instance_type = "gpu_1x_a100_sxm4"  # 40 GB, as Milestone 1
+max_hours = 4.4  # the p95's 4.35 h, rounded up to 0.1
+expected_hours = 3.8  # the median's 3.73 h, rounded up to 0.1
+cap_usd = 9  # the worst case $8.76, rounded up
+commands = [
+  'export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True',
+  "uv run python -c \"from pathlib import Path; from tinytools import fp32start as S, gates as G, train as T; from tinytools.lora import load_adapter; d = T.tensors_sha256(load_adapter(S.start_adapter(Path.cwd(), False))[0]); print('start adapter tensors sha256', d[:12]); assert d == G.START_SHA, d\"",
+  'uv run tinytools ep-sample --seed 2 --batch-size 64 --skip-done --deadline-epoch "$TINYTOOLS_DEADLINE_EPOCH"',
+  'echo TINYTOOLS_FETCH_NOW',
+  'uv run tinytools ep-sft --arm success --seed 2 --budget E/2 --skip-done',
+  'uv run tinytools ep-sft --arm success --seed 2 --budget E --skip-done',
+  'uv run tinytools ep-sft --arm success --seed 2 --budget E/4 --skip-done',
+  'uv run tinytools ep-sft --arm unfiltered --seed 2 --skip-done',
+  'uv run tinytools ep-sft --arm oracle --seed 2 --skip-done',
+  'echo TINYTOOLS_FETCH_NOW',
+  'uv run tinytools ep-score --arm success --seed 2 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm success --seed 2 --budget E/4 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm success --seed 2 --budget E/2 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm unfiltered --seed 2 --batch-size 64 --skip-done',
+  'uv run tinytools ep-score --arm oracle --seed 2 --batch-size 64 --skip-done',
+]
+fetch = [
+  "outputs/epsft/sample-seed2/*.json",
+  "outputs/epsft/sample-seed2/*.jsonl",
+  "outputs/ep-sample-sample-seed2.txt",
+  "outputs/epsft/success-seed2-E2/*.json",
+  "outputs/epsft/success-seed2-E2/*.jsonl",
+  "outputs/epsft/success-seed2-E2/adapter.safetensors",
+  "outputs/ep-sft-success-seed2-E2.txt",
+  "outputs/epsft/success-seed2/*.json",
+  "outputs/epsft/success-seed2/*.jsonl",
+  "outputs/epsft/success-seed2/adapter.safetensors",
+  "outputs/ep-sft-success-seed2.txt",
+  "outputs/epsft/success-seed2-E4/*.json",
+  "outputs/epsft/success-seed2-E4/*.jsonl",
+  "outputs/epsft/success-seed2-E4/adapter.safetensors",
+  "outputs/ep-sft-success-seed2-E4.txt",
+  "outputs/epsft/unfiltered-seed2/*.json",
+  "outputs/epsft/unfiltered-seed2/*.jsonl",
+  "outputs/epsft/unfiltered-seed2/adapter.safetensors",
+  "outputs/ep-sft-unfiltered-seed2.txt",
+  "outputs/epsft/oracle-seed2/*.json",
+  "outputs/epsft/oracle-seed2/*.jsonl",
+  "outputs/epsft/oracle-seed2/adapter.safetensors",
+  "outputs/ep-sft-oracle-seed2.txt",
+  "outputs/epscore/success-seed2/*",
+  "outputs/ep-score-success-seed2.txt",
+  "outputs/epscore/success-seed2-E4/*",
+  "outputs/ep-score-success-seed2-E4.txt",
+  "outputs/epscore/success-seed2-E2/*",
+  "outputs/ep-score-success-seed2-E2.txt",
+  "outputs/epscore/unfiltered-seed2/*",
+  "outputs/ep-score-unfiltered-seed2.txt",
+  "outputs/epscore/oracle-seed2/*",
+  "outputs/ep-score-oracle-seed2.txt",
+]
+setup_record = "outputs/epsft/sample-seed2/run.json"

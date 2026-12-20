@@ -1,0 +1,62 @@
+==========================================================================
+tinytools milestone11 --logprob-check
+==========================================================================
+device        : cuda (NVIDIA A100-SXM4-40GB)
+torch         : 2.13.0+cu126
+platform      : Linux 6.8.0-60-generic (x86_64)
+device memory : 42.4 GB
+
+--------------------------------------------------------------------------
+Milestone 1 item (0): the start's log-probs against the laptop
+--------------------------------------------------------------------------
+  reference                          logprob-ref.json (mps, float32, torch
+                                     2.13.0)
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+  start adapter                      outputs/warmup/F1F2-firstmove-seed1-
+                                     low/dose-003/adapter.safetensors,
+                                     sha256 33061470823c
+  this run                           cuda (NVIDIA A100-SXM4-40GB), torch
+                                     2.13.0+cu126
+    fp32 matmuls                     TF32 matmuls on
+    determinism                      deterministic algorithms on,
+                                     CUBLAS_WORKSPACE_CONFIG=:4096:8
+  episodes                           20 (the reference's token ids)
+  merged fp32 weights = laptop's     yes (sha256 a23f1a1514d0, laptop
+                                     a23f1a1514d0)
+    vs exact merge, here             max |M - exact| 3.0e-08, 6,722,834 of
+                                     1,310,195,712 differ, 0 beyond 1 ulp
+                                     at scale, kept 1.0000
+    vs exact merge, laptop           max |M - exact| 3.0e-08, 6,722,834 of
+                                     1,310,195,712 differ, kept 1.0000
+  exact merge: W + (alpha / r) BA summed in float64, rounded once to
+  float32. A sha256 'no' is summation order alone (another CPU BLAS sums
+  B@A in another order) when both sides sit within float32 rounding of the
+  exact merge (max |M - exact| of order 1e-8, as the laptop's) and keep
+  1.0000; then the two machines' weights differ by at most the sum of the
+  two maxima.
+
+  pass test (as amended)             yes: every element within 1 float32
+                                     ulp (at its module's scale) of the
+                                     exact merge, kept 1.0000
+
+  Supporting readings (they do not decide item (0); amended 2026-12-10):
+  model pair                tokens  mean |d|  2x noise  slope  (1)  (2)
+  -----------------------------------------------------------------------
+  fp32 start                 1,902  2.33e-03  5.18e-03  1.001  yes  yes
+  bf16 merge (contrast)      1,902  3.80e-02  3.82e-02  0.933  yes   no
+  bf16 merge, fp32 compute   1,902  3.44e-02  5.18e-03  0.916   no   no
+  cuda vs the laptop, on the assistant tokens. mean |d|: the start's mean
+  absolute per-token log-prob difference from the laptop's fp32 start;
+  noise: the cold model's, the same tokens. (1) mean |d| <= 2x noise; (2)
+  slope >= 0.95: the warm-up's shift (start minus cold, per token)
+  regressed on the laptop's, least squares with an intercept.
+  bf16 merge (contrast): the start merged into bf16 weights and run in
+  bf16, its shift against the bf16 cold model and its noise the bf16 cold
+  model's: the path the plan replaced, expected to fail (2). bf16 merge,
+  fp32 compute: the same bf16-merged weights run in float32 as the fp32
+  rows run, its shift and noise against the fp32 cold model: what the
+  merge alone loses, against fp32's own kernel noise (the laptop's
+  reference prints its slope). Item (0) passes on the merge alone (the
+  pass test above).
+  item (0)                           PASS
+  wall                               128 s

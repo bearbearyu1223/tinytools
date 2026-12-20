@@ -1,0 +1,208 @@
+==========================================================================
+tinytools milestone11 --k0 --idkeyed
+==========================================================================
+device        : mps (Apple arm64)
+torch         : 2.13.0
+platform      : Darwin 24.6.0 (arm64)
+device memory : 17.2 GB
+
+--------------------------------------------------------------------------
+Setup
+--------------------------------------------------------------------------
+  model                              Qwen/Qwen2.5-1.5B-Instruct
+    trained                          no: the start as published
+  tools                              ID-keyed (idtools): the action tools
+                                     take an id that only a search
+                                     returns; share_document takes the
+                                     document by title
+    ids                              c_/evt_/doc_ + 4 random digits per
+                                     task's world, distinct, drawn from
+                                     the task's seed
+    injected failures                K0's: 14 of 50 tasks, the first call
+                                     to the act tool fails once, same
+                                     wording
+  device, dtype                      mps, float32
+  tasks                              50 dev: 10 per training family
+  episodes                           400 sampled (G = 8, T = 1) + 50
+                                     greedy
+  seed                               0 (turn seeds seed:task:sample:turn)
+  caps                               6 turns, 512 tokens a turn, 2048
+                                     context, 10 hits shown
+  batch                              8 rows, longest context first
+  A design check, not a receipt: plan §3i's kill test.
+
+--------------------------------------------------------------------------
+ID-keyed build checks and scripted rows
+--------------------------------------------------------------------------
+  requests holding the target's id   0 of 50 (must be 0; its digits too)
+  worlds with their own ids          50 of 50
+  fixed records with one id in all   0 of 248 (must be 0)
+  targets sharing an id              0 (by chance; information)
+  oracle: id shown before the act    50 of 50 (searched first, the
+                                     target's id in an earlier result)
+  H1: seen in training               no
+    new dependencies                 search_documents -> share_document
+  H2: seen in training               no
+    new dependencies                 get_calendar_event ->
+                                     create_calendar_event
+  H3: seen in training               no
+    new dependencies                 search_documents -> share_document
+  H4: seen in training               no
+    new dependencies                 get_calendar_event ->
+                                     create_calendar_event
+  shortcut (ID keys)  split      success  worst kind
+  ----------------------------------------------------
+  no look-up           test     0 of 750        0.0%
+  no look-up          train    0 of 5000        0.0%
+  memorised look-up    test     0 of 750        0.0%
+  memorised look-up   train  226 of 5000       11.0%
+  generator checks                   pass
+  limits: each shortcut at most 10% of any kind (no look-up on test and
+  train, memorised on test; train's memorised row is the contrast); held-
+  out chains as generated, H1-H4 not converted.
+
+  scripted row                          success
+  -----------------------------------------------
+  oracle, through the rollout          50 of 50
+  act first on K0's id for the record   0 of 50
+  oracle: the search, F5's question, the act call by id (again after an
+  injected failure), a final message, written as Qwen writes calls and
+  played through the same rollout and checker. K0's id: c-091, doc-101 or
+  evt-101, what K0's world called the target.
+
+--------------------------------------------------------------------------
+Success per family
+--------------------------------------------------------------------------
+  family  tasks  episodes  success  mixed groups   greedy  turns
+  ----------------------------------------------------------------
+  F1         10        80     0.0%       0 of 10  0 of 10   2.52
+  F2         10        80     1.2%       1 of 10  0 of 10   3.01
+  F3         10        80     0.0%       0 of 10  0 of 10   2.95
+  F4         10        80     0.0%       0 of 10  0 of 10   2.58
+  F5         10        80     0.0%       0 of 10  0 of 10   3.09
+  success: sampled episodes the checker scores 1. mixed: groups of 8 with
+  some but not all successes. greedy: one episode per task. turns:
+  assistant turns per sampled episode.
+
+  checker label (sampled)     episodes
+  --------------------------------------
+  success                     1 (0.2%)
+  wrong final state        376 (94.0%)
+  hit the turn cap           23 (5.8%)
+
+--------------------------------------------------------------------------
+Turns and tokens
+--------------------------------------------------------------------------
+  turns      1    2    3   4   5   6
+  ------------------------------------
+  episodes  12  205  107  23  21  32
+  ended by                           final message 377, turn cap 23
+                         n  p50  p90   p99   max
+  ------------------------------------------------
+  tokens per turn     1132   37   67   129   452
+  observation tokens   732   28   38    79   125
+  context at the end   400  738  914  1116  1178
+  turns at the token cap             0 of 1132 (0.0%)
+  turns ended by                     <|endoftext|> 1, <|im_end|> 1131
+  observations over the hit cap      0
+  masked share of context tokens     83.7%
+  tokens per turn: sampled ids, the stop token included. observation: the
+  tool results or user reply answering a turn, as the template renders
+  them. masked: prompt and observation ids, which training won't score.
+
+--------------------------------------------------------------------------
+Calls
+--------------------------------------------------------------------------
+  turns with a <tool_call>           412 of 1132
+    every block well formed          409 (99.3%)
+  a call after a <tool_response>     23 of 376 episodes (6.1%)
+  a second well-formed turn          23 of 400 (5.8%)
+  looked up before the state call    5 of 400 (1.2%)
+  a call after a <tool_response>: of the episodes that got a tool result,
+  those with a later turn whose every block decoded. second well-formed
+  turn: 2 or more turns whose every block decoded, over every sampled
+  episode (each K0 task needs 2 or more calls).
+
+--------------------------------------------------------------------------
+How the act call got its id
+--------------------------------------------------------------------------
+  kind       eps  search 1st  right  other  invented  no id  no act
+  -------------------------------------------------------------------
+  F1 rename   40        0.0%      0      0        40      0       0
+  F1 delete   40       15.0%      0      0        29      1      10
+  F2          80        0.0%      0      0        80      0       0
+  F3          80        0.0%      0      0        58      0      22
+  F4          80        0.0%      0      0        58     21       1
+  F5 ask      40        0.0%      0      0        40      0       0
+  F5 twin     40        0.0%      0      0        40      0       0
+  search 1st: the episode's first call was the chain's search. Then each
+  episode's first act call: right: its id (F4: every attendee id) was in
+  an earlier turn's tool result, as shown (10 hits), and is the target's;
+  other: shown, but another record's (on F5 ask, often another match);
+  invented: an id never shown before that turn; no id: the id argument
+  missing or blank; no act: never called the act tool.
+
+  greedy     eps  search 1st  right  other  invented  no id  no act
+  -------------------------------------------------------------------
+  F1 rename    5        0.0%      0      0         5      0       0
+  F1 delete    5       20.0%      0      0         4      0       1
+  F2          10        0.0%      0      0        10      0       0
+  F3          10        0.0%      0      0         9      0       1
+  F4          10        0.0%      0      0         8      1       1
+  F5 ask       5        0.0%      0      0         5      0       0
+  F5 twin      5        0.0%      0      0         5      0       0
+
+--------------------------------------------------------------------------
+Asking (F5)
+--------------------------------------------------------------------------
+  kind     episodes  asked  after search  guessed  wrong time  needless
+  -----------------------------------------------------------------------
+  F5 ask         40  47.5%          0.0%        0           0         0
+  F5 twin        40  45.0%          0.0%        0           0         0
+  guess baseline (1/hits)            36.7%
+  asked: episodes with a question by the rule. Milestone 1's gate needs
+  the start to ask in at least 5% of F5 episodes.
+
+--------------------------------------------------------------------------
+The question rule on the start's replies
+--------------------------------------------------------------------------
+  no-call turns                      720: 343 questions, 377 final
+  edge case (plan §3d)                     before      rule  a reader
+  ---------------------------------------------------------------------
+  **Which one?**                              yes     final  question
+  Which one? <|im_end|>                       yes  question  question
+  Which one\uff1f                             yes     final  question
+  Done. Anything else?                        yes  question     final
+  Is there anything else I can help with?      no     final     final
+  rule: after the stop token is stripped. The rule is literal (last non-
+  space character '?'), so bold and a full-width mark read as final.
+  finals before a change, 'please ...' 88 (descriptive)
+  a final message before any change that asks the user to provide, tell,
+  specify, confirm, let me know, share or give: the rule ends the episode
+  there (review T2ar S1; the rule is decided at T-PR).
+  replies to label                   60 of the 720 no-call turns at random
+                                     (seed 0), unstratified
+    in outputs/k0-Qwen2.5-1.5B-Instruct-idkeyed-replies-to-label.jsonl
+  confusion table                    waiting for the labels
+    in outputs/k0-Qwen2.5-1.5B-Instruct-idkeyed-question-labels.jsonl
+
+--------------------------------------------------------------------------
+Kill rules (plan §3i)
+--------------------------------------------------------------------------
+  families under 5% or over 90%      5 of 5 (F1, F2, F3, F4, F5)
+    kills at                         3 or more
+  a second well-formed turn          5.8% of all (kills under 50%)
+  K0 reading                         KILL: redesign before spending
+  rules that kill                    success band, second turn
+
+--------------------------------------------------------------------------
+Time
+--------------------------------------------------------------------------
+  sampled: wall                      2761 s, 400 episodes, 1132 turns
+    per episode                      6.90 s
+    per turn (one row)               2.44 s
+    batches                          143, 7.9 rows each on average
+  greedy: wall                       434 s, 50 episodes, 216 turns
+    per episode                      8.69 s
+    per turn (one row)               2.01 s
+    batches                          31, 7.0 rows each on average
