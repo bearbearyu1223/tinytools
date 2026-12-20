@@ -1,7 +1,9 @@
 """Post 11's figure parsers, title rules and renders, on the committed captures
 (outputs/ep-report.txt, outputs/tasks-workflows.txt, Milestone 1's gate report and
 episode view, the K0 / P-AS captures). The training figure also needs the GRPO step
-records (outputs/epgrpo, gathered, not committed); its tests skip without them."""
+records (outputs/epgrpo), and every render and alt-text test needs the scorings
+(outputs/epscore) for held-out success by kind. Both are gathered by
+scripts/gather_post11.sh, not committed; the tests that need them skip without them."""
 
 import dataclasses
 import inspect
@@ -10,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tinytools import epscore as SC
 from tinytools import epstats as ES
 from tinytools import figures11 as F
 from tinytools.figures import CaptureError
@@ -19,6 +22,10 @@ from tinytools.warmview import STOP_NOTE
 REPORT = F.REPORT.read_text()
 TASKS = F.TASKS_CAPTURE.read_text()
 HAVE_RUNS = (F.RUNS / "rl-seed1" / "steps.jsonl").exists()
+HAVE_SCORES = (SC.out_dir(F.ROOT, False) / SC.score_label("start", None, False)
+               / "R.jsonl").exists()
+needs_scores = pytest.mark.skipif(
+    not HAVE_SCORES, reason="outputs/epscore's scorings are not here (run scripts/gather_post11.sh)")
 
 
 # -- the palette ---------------------------------------------------------------------
@@ -593,6 +600,7 @@ def test_episode_shapes_text(shapes):
     assert "context the model isn't trained on" in cap
 
 
+@needs_scores
 def test_alt_capture_keeps_the_shapes_receipt():
     lines = F.alt_capture_lines(F.figure_texts(REPORT))
     i = lines.index("Figure episode-shapes")
@@ -772,6 +780,8 @@ def test_ask_shortcuts():
 def test_every_figure_renders_in_both_themes(name, tmp_path: Path):
     if name in ("training", "rl-behaviour") and not HAVE_RUNS:
         pytest.skip("outputs/epgrpo's step records are not here")
+    if not HAVE_SCORES:
+        pytest.skip("outputs/epscore's scorings are not here")
     paths = F.make_figures(name, out=tmp_path)
     assert sorted(p.name for p in paths) == [f"{name}-dark.png", f"{name}-light.png"]
     assert all(p.stat().st_size > 10_000 for p in paths)
@@ -916,6 +926,7 @@ def test_asking_alt_covers_the_guessing_panel(settings, prim):
     assert "filter-and-imitate 35.0 to 0.7" in ralt
 
 
+@needs_scores
 def test_recovery_and_asking_captions_reach_the_alt_capture():
     body = "\n".join(F.alt_capture_lines(F.figure_texts(REPORT)))
     block = body.split("Figure asking")[1].split("Figure episode-compare")[0]
@@ -969,6 +980,7 @@ def test_turn_view_refuses_a_turn_count_off_the_cap():
 
 # -- the alt-text capture (fd7803cf5) ------------------------------------------------
 
+@needs_scores
 def test_alt_capture_is_every_figure_and_fits():
     texts = F.figure_texts(REPORT)
     assert [f.name for f in texts] == list(F.NAMES)
@@ -984,12 +996,14 @@ def test_alt_capture_is_every_figure_and_fits():
     assert "look-up first 298/400" in body
 
 
+@needs_scores
 def test_alt_capture_is_deterministic():
     a = F.alt_capture_lines(F.figure_texts(REPORT))
     b = F.alt_capture_lines(F.figure_texts(REPORT))
     assert a == b
 
 
+@needs_scores
 def test_make_figures_writes_the_alt_capture(tmp_path: Path):
     F.make_figures("task-map", out=tmp_path)
     got = (tmp_path / F.ALT_CAPTURE.name).read_text().splitlines()
@@ -1062,6 +1076,8 @@ def test_spell_names_the_filtered_arm_as_the_post_does():
 
 @pytest.fixture(scope="module")
 def kinds(settings, prim):
+    if not HAVE_SCORES:
+        pytest.skip("outputs/epscore's scorings are not here")
     return F.parse_heldout_kinds(REPORT, settings, prim)
 
 
@@ -1137,6 +1153,7 @@ def test_pct_cell():
 RL1 = "  RL          1  23.3%  0.0%  28.0%  0.0%"
 
 
+@needs_scores
 def test_heldout_kinds_catch_h1_h3_swapped_in_a_row(settings, prim):
     # f2bd6fde4: same row mean, same H1+H3 pool, every cell a count of 150; only the
     # scorings' own per-kind counts catch it
@@ -1147,6 +1164,7 @@ def test_heldout_kinds_catch_h1_h3_swapped_in_a_row(settings, prim):
     F.parse_heldout_kinds(bad, settings, prim, root=None)  # the pool checks alone pass
 
 
+@needs_scores
 def test_heldout_kinds_catch_offsetting_moves_inside_a_pool(settings, prim):
     bad = REPORT.replace(RL1, "  RL          1  25.3%  0.0%  26.0%  0.0%")
     with pytest.raises(CaptureError, match="not the scorings' own counts"):
@@ -1194,6 +1212,7 @@ def test_verdict_subtitle_defines_e(prim):
     assert "E:" not in F.verdict_subtitle(prim, "RL ahead", 50)
 
 
+@needs_scores
 def test_main_result_alt_uses_the_posts_names(settings, prim):
     hk = F.parse_heldout_kinds(REPORT, settings, prim)
     alt = F.main_result_alt(prim, hk)
@@ -1256,6 +1275,7 @@ def test_turncap_hatching_means_failure(turns):
     assert "a plain box" in alt and "hatched bars, failures" in alt
 
 
+@needs_scores
 def test_no_alt_or_caption_keeps_a_format_field():
     # an f-string that lost its prefix leaves {name} behind; JSON braces hold quotes
     field = re.compile(r"\{[A-Za-z_][\w\[\], ]*\}")
@@ -1541,6 +1561,7 @@ def test_verdict_path_note_counts_the_seeds(prim):
     assert "two seeds of three had RL ahead" in F.verdict_path(v, two).test1[1].note
 
 
+@needs_scores
 def test_alt_capture_carries_the_verdict_path_caption():
     body = "\n".join(F.alt_capture_lines(F.figure_texts(REPORT)))
     block = body.split("Figure verdict-path")[1].split("Figure budget-curve")[0]
