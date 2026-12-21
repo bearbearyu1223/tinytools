@@ -172,7 +172,9 @@ def main() -> None:
         print(f"  {'arm':14s} {'looked':>7s} {'undated':>8s} {'first':>6s} {'contacts':>9s}")
         for name, rel in SRCS.items():
             c = collections.Counter()
-            for r in map(json.loads, open(ROOT / rel)):
+            with open(ROOT / rel) as fh:
+                rows = [json.loads(x) for x in fh]
+            for r in rows:
                 if r["kind"] == kind:
                     c.update(k for k, v in lookup_flags(r).items() if v)
                     c["n"] += 1
