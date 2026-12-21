@@ -63,3 +63,35 @@ F3
   RL E/2         (not scored on this set)
   RL E              128    128      0  2026-03-11 (128)
   SFT->RL E         131    131      0  2026-03-11 (131)
+
+Whether each episode looked the event up, per arm, of 150 R tasks: looked
+= any get_calendar_event call; undated = it looked, and no look-up passed
+a date; first = its first call is the look-up; contacts = its first call
+is search_contacts.
+
+H2
+  arm             looked  undated  first  contacts
+  start               68        0     68         9
+  oracle-SFT          90        0     89        33
+  SFT-success E      102        0    101        16
+  RL E/2             101        0    100         8
+  RL E               102        0    102         9
+  SFT->RL E           96        0     96         5
+
+H4
+  arm             looked  undated  first  contacts
+  start                6        0      6       134
+  oracle-SFT           6        0      6       144
+  SFT-success E        4        0      4       144
+  RL E/2              15        0     15       131
+  RL E                11        0     11       135
+  SFT->RL E           21        0     21       118
+
+F3
+  arm             looked  undated  first  contacts
+  start               93        0     93         2
+  oracle-SFT         143        1    136        10
+  SFT-success E      111        0    111         5
+  RL E/2         (not scored on this set)
+  RL E               129        1    128         4
+  SFT->RL E          131        0    128         2

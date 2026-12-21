@@ -28,3 +28,23 @@ def test_calls_reads_each_tool_call():
 def test_say_wraps_to_the_report_width(capsys):
     H.say("word " * 40)
     assert all(len(x) <= 74 for x in capsys.readouterr().out.splitlines())
+
+
+def _ep(*texts):
+    return {"turns": [{"text": x} for x in texts]}
+
+
+def test_lookup_flags_reads_whether_and_how_the_event_was_looked_up():
+    look = '<tool_call>{"name": "get_calendar_event", "arguments": {"title": "x"}}</tool_call>'
+    dated = ('<tool_call>{"name": "get_calendar_event", "arguments": '
+             '{"date": "2026-03-11", "title": "x"}}</tool_call>')
+    contact = '<tool_call>{"name": "search_contacts", "arguments": {"query": "Hedda"}}</tool_call>'
+    book = '<tool_call>{"name": "create_calendar_event", "arguments": {}}</tool_call>'
+    assert H.lookup_flags(_ep(contact, book)) == {
+        "looked": False, "undated": False, "first": False, "contacts first": True}
+    assert H.lookup_flags(_ep(look, "no call", book)) == {
+        "looked": True, "undated": True, "first": True, "contacts first": False}
+    # one dated look-up is enough to make the episode dated
+    assert H.lookup_flags(_ep(contact, look, dated))["undated"] is False
+    assert H.lookup_flags(_ep("only text")) == {
+        "looked": False, "undated": False, "first": False, "contacts first": False}

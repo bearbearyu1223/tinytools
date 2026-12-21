@@ -7,7 +7,8 @@ event; episodes that passed a date to the look-up; episodes that called the act 
 start, and both. It also replays every held-out task's oracle (ID-keyed, as scored) to
 show the tasks are solvable. Last, per arm and kind, the dates the event look-ups
 passed: how many episodes passed today's date (the clock the system prompt states),
-how many another date, and the most common date passed.
+how many another date, and the most common date passed. And per arm and kind, whether
+the episodes looked the event up at all, and what their first call was.
 
     uv run python scripts/h24_check.py > outputs/post11-h24-check.txt
 """
@@ -58,6 +59,19 @@ def calls(text: str) -> list[dict]:
         except (json.JSONDecodeError, ValueError):
             pass
     return out
+
+
+def lookup_flags(r: dict) -> dict[str, bool]:
+    """One episode's event look-up: looked = any get_calendar_event call; undated = it
+    looked, and no look-up passed a date; first = its first call is the look-up;
+    contacts first = its first call is search_contacts. Pure."""
+    cs = [c for turn in r["turns"] for c in calls(turn["text"])]
+    ev = [c for c in cs if c.get("name") == "get_calendar_event"]
+    first = cs[0].get("name") if cs else None
+    return {"looked": bool(ev),
+            "undated": bool(ev) and not any((c.get("arguments") or {}).get("date") for c in ev),
+            "first": first == "get_calendar_event",
+            "contacts first": first == "search_contacts"}
 
 
 def main() -> None:
@@ -146,6 +160,27 @@ def main() -> None:
             t = top.most_common(1)
             print(f"  {name:14s} {n_today + n_other:6d} {n_today:6d} {n_other:6d}  "
                   + (f"{t[0][0]} ({t[0][1]})" if t else "-"))
+
+    print()
+    say("Whether each episode looked the event up, per arm, of 150 R tasks: looked = any "
+        "get_calendar_event call; undated = it looked, and no look-up passed a date; "
+        "first = its first call is the look-up; contacts = its first call is "
+        "search_contacts.")
+    for kind in ("H2", "H4", "F3"):
+        print()
+        print(f"{kind}")
+        print(f"  {'arm':14s} {'looked':>7s} {'undated':>8s} {'first':>6s} {'contacts':>9s}")
+        for name, rel in SRCS.items():
+            c = collections.Counter()
+            for r in map(json.loads, open(ROOT / rel)):
+                if r["kind"] == kind:
+                    c.update(k for k, v in lookup_flags(r).items() if v)
+                    c["n"] += 1
+            if not c["n"]:
+                print(f"  {name:14s} (not scored on this set)")
+                continue
+            print(f"  {name:14s} {c['looked']:7d} {c['undated']:8d} {c['first']:6d} "
+                  f"{c['contacts first']:9d}")
 
 
 if __name__ == "__main__":
