@@ -164,9 +164,9 @@ G1: signal from after the look-up (start, L and X)
   F5 twin             5 of 160 (3%)           no
   The plan's branch (3c): a kind at 90%+ success from L fires, and its L
   starts become R starts for every arm (still scored); F5 ask and twin are
-  exempt from automatic branches and go back to Han (D16). A kind that
-  fires changes the schedule G1.5 assumes (half L, half R on every kind);
-  G1.5 above does not apply it.
+  exempt from automatic branches and go back to the author (D16). A kind
+  that fires changes the schedule G1.5 assumes (half L, half R on every
+  kind); G1.5 above does not apply it.
 
   G1                                 PASS (G1.1, G1.3a, G1.3b and G1.5;
                                      G1.2 and G1.4 trigger branches)

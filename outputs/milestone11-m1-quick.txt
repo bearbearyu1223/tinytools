@@ -83,9 +83,9 @@ Setup
   ((1)'s R episodes), paired by task, bootstrap 10,000: passes when the
   95% lower bound is above 0. act|res: the act tool right after the first
   look-up's result.
-  lr forward                         neither lr passes G3: back to Han
-                                     before T-PR (quick mode goes on with
-                                     1e-05)
+  lr forward                         neither lr passes G3: back to the
+                                     author before T-PR (quick mode goes
+                                     on with 1e-05)
 
 --------------------------------------------------------------------------
 (4) SFT epochs: a mini SFT-success at 1 and 3 epochs, scored on dev
@@ -140,8 +140,8 @@ Setup
   shuffle control     +0.0  [+0.0, +0.0]         no      2/8      2/8
   L-only              +0.0  [+0.0, +0.0]         no      2/8      2/8
   Scored as G3 at the chosen lr. The control's lower bound above 0 makes
-  G3's reading 'the loop, not only the reward' (to Han before T-PR);
-  L-only is carry-over, quoted with its interval, never a gate.
+  G3's reading 'the loop, not only the reward' (to the author before
+  T-PR); L-only is carry-over, quoted with its interval, never a gate.
 
 --------------------------------------------------------------------------
 (8) The SFT->RL handover
@@ -188,8 +188,8 @@ Setup
   fp32 s/step                        median 41.0, p95 48.5 (11 steps)
   steps E                            0 (3 seeds $86.10 of $52, 14.4 h a
                                      seed at the median x 1.25)
-  70-step floor                      FIRES: Han gets fp32's and option
-                                     (a)'s prices before T-PR
+  70-step floor                      FIRES: the author gets fp32's and
+                                     option (a)'s prices before T-PR
   max_hours a seed (p95)             14.4
   bf16 path beside                   0 steps at the cap (median 29.4
                                      s/step; timing only)

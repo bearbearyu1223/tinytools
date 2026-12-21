@@ -127,5 +127,5 @@ Stopped: out of memory
                                      token budget 2048 (1 rows a micro-
                                      batch at the cap), engine batch 64,
                                      LoRA rank 16, fp32
-  Milestone 1                        stops here, back to Han: what was
-                                     measured is kept in the record
+  Milestone 1                        stops here, back to the author: what
+                                     was measured is kept in the record

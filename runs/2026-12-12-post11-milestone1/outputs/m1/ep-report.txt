@@ -117,8 +117,8 @@ Schedule
   M1 mini SFT     1   20   12  11   7  10   23     8    91
   Rows per kind per SFT arm (all start states; F1r/F1d: F1 rename and
   delete; ask/twin: F5's). oracle-SFT is matched to SFT-success per kind
-  and start state (Han 2026-12-11); '-' for a run that predates the per-
-  kind count.
+  and start state (decided 2026-12-11); '-' for a run that predates the
+  per-kind count.
 
   trained           held  new chain  calls  new deps   same as  check
   ---------------------------------------------------------------------

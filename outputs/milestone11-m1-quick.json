@@ -18,7 +18,7 @@
     "(3) lr and G3": {
       "status": "done",
       "chosen": 1e-05,
-      "why": "neither lr passes G3: back to Han before T-PR (quick mode goes on with 1e-05)",
+      "why": "neither lr passes G3: back to the author before T-PR (quick mode goes on with 1e-05)",
       "g3": {
         "3e-05": [
           0.0,

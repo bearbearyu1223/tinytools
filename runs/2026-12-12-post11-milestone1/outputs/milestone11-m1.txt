@@ -178,8 +178,8 @@ Setup
   shuffle control     -1.0    [-3.3, +1.2]         no    1/400   10/367
   L-only             +24.4  [+17.3, +31.9]        yes    1/371   10/367
   Scored as G3 at the chosen lr. The control's lower bound above 0 makes
-  G3's reading 'the loop, not only the reward' (to Han before T-PR);
-  L-only is carry-over, quoted with its interval, never a gate.
+  G3's reading 'the loop, not only the reward' (to the author before
+  T-PR); L-only is carry-over, quoted with its interval, never a gate.
 
 --------------------------------------------------------------------------
 (8) The SFT->RL handover
@@ -226,8 +226,8 @@ Setup
   fp32 s/step                        median 126.7, p95 169.2 (98 steps)
   steps E                            36 (3 seeds $51.41 of $52, 8.6 h a
                                      seed at the median x 1.25)
-  70-step floor                      FIRES: Han gets fp32's and option
-                                     (a)'s prices before T-PR
+  70-step floor                      FIRES: the author gets fp32's and
+                                     option (a)'s prices before T-PR
   max_hours a seed (p95)             9.0
   bf16 path beside                   52 steps at the cap (median 87.2
                                      s/step; timing only)

@@ -46,7 +46,7 @@ Setup
                                      which 101.56 MiB is free. Including
                                      non-PyTorch memory, this process has
                                      39.39 GiB memory in use. Of the al
-  Milestone 1                        stops here, back to Han: the
+  Milestone 1                        stops here, back to the author: the
                                      preflight ran out of memory: CUDA out
                                      of memory. Tried to allocate 280.00
                                      MiB. GPU 0 has a total capacity of

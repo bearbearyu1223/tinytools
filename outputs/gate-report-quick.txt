@@ -116,11 +116,11 @@ G1: signal from after the look-up (start, L and X)
     dev, rule v0                     unread
   G1.2 F5 ask mixed from L           >= 3 of 20
     reading                          0 of 2
-      status                         under: back to Han
+      status                         under: back to the author
     dev, rule v0                     10 of 20
   G1.2 F5 twin mixed from L          >= 3 of 20
     reading                          0 of 2
-      status                         under: back to Han
+      status                         under: back to the author
     dev, rule v0                     4 of 20
   G1.3a F5 ask asked+solved; mixed   >= 5% and >= 5 of 20
     reading                          0 of 4 (0%); 0 of 2
